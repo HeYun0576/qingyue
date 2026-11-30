@@ -22,7 +22,7 @@ app.on('browser-window-created',(_event,win)=>{
       let state;
       do {
         await new Promise(resolve=>setTimeout(resolve,500));
-        state=await win.webContents.executeJavaScript("({charts:document.querySelectorAll('.qy-chart-canvas svg').length,metrics:document.querySelectorAll('.qy-metric').length,slider:!!document.querySelector('.qy-calculator-input input'),image:[...document.images].some(i=>i.src.startsWith('data:image/png')&&i.complete&&i.naturalWidth>0),errors:[...document.querySelectorAll('.qy-rich-error')].map(e=>e.textContent)})");
+        state=await win.webContents.executeJavaScript("(()=>{for(const image of document.images)image.loading='eager';return ({charts:document.querySelectorAll('.qy-chart-canvas svg').length,metrics:document.querySelectorAll('.qy-metric').length,slider:!!document.querySelector('.qy-calculator-input input'),image:[...document.images].some(i=>i.src.startsWith('data:image/png')&&i.complete&&i.naturalWidth>0),errors:[...document.querySelectorAll('.qy-rich-error')].map(e=>e.textContent)});})()");
         if(state.charts>=13 && state.metrics>=5 && state.slider && state.image && !state.errors.length)break;
       }while(Date.now()<deadline);
       if(!state||state.charts<13||state.metrics<5||!state.slider||!state.image||state.errors.length)throw new Error(JSON.stringify(state));
