@@ -36,10 +36,9 @@ Portable, offline Markdown & text reader/editor for Windows — split-pane editi
 
 | 版本 | 极速便携 ZIP（推荐） | 单文件便携 EXE | 安装版 EXE |
 | --- | --- | --- | --- |
+| **Lite 0.3.0-alpha.3（最新预览版）** | [下载 ZIP · 4.57 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-Portable-x64.zip) | — | [下载安装包 · 4.12 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-Setup-x64.exe) |
 | 完整版 2.0.0（稳定版） | [下载 ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-2.0.0-Fast-Portable-x64.zip) | [下载 EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Portable-x64.exe) | [下载安装包](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Setup-x64.exe) |
 | Lite 0.2.0（原稳定版） | [下载 ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Fast-Portable-x64.zip) | [下载 EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Portable-x64.exe) | [下载安装包](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Setup-x64.exe) |
-
-| **Lite 0.3.0-alpha.3（最新预览版）** | [下载 ZIP · 4.57 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-Portable-x64.zip) | — | [下载安装包 · 4.12 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-Setup-x64.exe) |
 
 ZIP 解压到固定目录即可运行；新 Lite 便携版运行 `QingYue-Lite.exe`，保留同目录的便携标记和数据目录。新 Lite 需已安装 WebView2 140 或更新版本；安装版缺少运行时可联网安装。原稳定版 Full/Lite 自带 Electron，可继续使用。
 

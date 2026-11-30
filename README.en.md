@@ -38,10 +38,9 @@ Windows x64 packages:
 
 | Edition | Fast portable ZIP — recommended | Single-file portable EXE | NSIS installer |
 | --- | --- | --- | --- |
+| **Lite 0.3.0-alpha.3 (latest preview)** | [ZIP · 4.57 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-Portable-x64.zip) | — | [Setup · 4.12 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-Setup-x64.exe) |
 | Full 2.0.0 (stable) | [Download ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-2.0.0-Fast-Portable-x64.zip) | [Download EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Portable-x64.exe) | [Download Setup](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Setup-x64.exe) |
 | Lite 0.2.0 (stable) | [Download ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Fast-Portable-x64.zip) | [Download EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Portable-x64.exe) | [Download Setup](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Setup-x64.exe) |
-
-| **Lite 0.3.0-alpha.3 (latest preview)** | [ZIP · 4.57 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-Portable-x64.zip) | — | [Setup · 4.12 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-Setup-x64.exe) |
 
 Extract the ZIP to a permanent folder. For the new Lite, run `QingYue-Lite.exe` and keep the portable marker and data folder. It needs WebView2 140 or later; the installer can obtain the runtime when online. Existing stable Electron builds remain available.
 
