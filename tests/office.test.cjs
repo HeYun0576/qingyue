@@ -53,3 +53,13 @@ test('Office search indexes Word paragraphs and Excel cells', async () => {
   const result = (await searchOffice(xlsxPath, '关键字'))[0];
   assert.equal(result.sheetName, '数据'); assert.equal(result.row, 3); assert.equal(result.cellColumn, 2);
 });
+
+test('Word exporter includes PNG image resources', async () => {
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'qy-word-image-'));
+  try {
+    const target=path.join(directory,'image.docx');
+    await writeDocx(target,[{type:'image',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII='}]);
+    const reopened=await readDocx(target);
+    assert.match(reopened.html,/data:image\/png;base64,/);
+  } finally { await fs.rm(directory,{recursive:true,force:true}); }
+});

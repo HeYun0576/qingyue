@@ -6,6 +6,9 @@ const { pathToFileURL } = require('node:url');
 const iconv = require('iconv-lite');
 const { isSupported, SUPPORTED_EXTENSIONS } = require('./file-types.cjs');
 const workspace = require('./workspace.cjs');
+const { createMediaAccess, inside } = require('./media-access.cjs');
+const mediaAccess = createMediaAccess();
+const crypto = require('node:crypto');
 const { isLite, appName, dataDirectory, updateChannel } = require('./edition.cjs');
 const {
   registerFileAssociations,
@@ -230,10 +233,9 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    protocol.handle('qingyue-file', (request) => {
+    protocol.handle('qingyue-file', async (request) => {
       try {
-        const url = new URL(request.url);
-        const localPath = decodeURIComponent(url.pathname.slice(1));
+        const localPath = await mediaAccess.resolve(request.url, request.method);
         return net.fetch(pathToFileURL(localPath).toString());
       } catch {
         return new Response('Not found', { status: 404 });
@@ -321,6 +323,7 @@ ipcMain.handle('file:read', async (_event, input) => {
   if (stats.size > limit * 1024 * 1024) throw new Error(`文件超过 ${limit} MB，为避免卡顿暂不打开。`);
   const buffer = await fsp.readFile(resolved);
   const decoded = decodeText(buffer);
+  await mediaAccess.allowDocument(resolved);
   const { splitEmbeddedAssets } = await import('./embedded-assets.mjs');
   const bodySize = /\.(md|markdown|mdown|mkd|mdx)$/i.test(resolved) ? Buffer.byteLength(splitEmbeddedAssets(decoded.content).body) : stats.size;
   return {
@@ -336,7 +339,12 @@ ipcMain.handle('file:read', async (_event, input) => {
 
 ipcMain.handle('file:write', async (_event, payload) => {
   const resolved = path.resolve(payload.path);
-  await fsp.writeFile(resolved, encodeText(payload.content, payload.encoding || 'utf8'));
+  const temporary = path.join(path.dirname(resolved), '.qingyue-' + crypto.randomUUID() + '.tmp');
+  try {
+    await fsp.writeFile(temporary, encodeText(payload.content, payload.encoding || 'utf8'), { flag:'wx' });
+    await fsp.rename(temporary, resolved);
+  } finally { await fsp.unlink(temporary).catch(()=>undefined); }
+  await mediaAccess.allowDocument(resolved);
   const stats = await fsp.stat(resolved);
   return { path: resolved, name: path.basename(resolved), size: stats.size, modifiedAt: stats.mtimeMs };
 });
@@ -344,6 +352,7 @@ ipcMain.handle('file:write', async (_event, payload) => {
 ipcMain.handle('file:stat', async (_event, filePath) => {
   const resolved = path.resolve(filePath);
   const stats = await fsp.stat(resolved);
+  if (stats.isFile()) await mediaAccess.allowMedia(resolved);
   return { path: resolved, name: path.basename(resolved), size: stats.size, modifiedAt: stats.mtimeMs, isFile: stats.isFile() };
 });
 
@@ -366,7 +375,9 @@ ipcMain.handle('file:read-document-image', async (_event, payload) => {
   const root = path.dirname(doc);
   const reference = decodeURIComponent(payload.reference);
   if (!/^[^:?#]+\.assets[\\/]/i.test(reference) || path.isAbsolute(reference)) throw new Error('仅支持迁移文档相对 .assets 图片');
-  const source = await fsp.realpath(path.resolve(root, reference));
+  const candidate = path.resolve(root, reference);
+  if (!inside(root,candidate)) throw new Error('图片资源路径不安全');
+  const source = await fsp.realpath(candidate);
   const relative = path.relative(root, source);
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative) || !/\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(source)) throw new Error('图片资源路径不安全');
   const stat = await fsp.stat(source);
@@ -422,9 +433,22 @@ ipcMain.handle('session:save', (_event, payload) => {
   sessionWriteQueue = sessionWriteQueue.catch(() => undefined).then(() => workspace.saveSession(app.getPath('userData'), payload));
   return sessionWriteQueue;
 });
-ipcMain.handle('session:load', () => workspace.loadSession(app.getPath('userData')));
-ipcMain.handle('session:archive', () => workspace.archiveSession(app.getPath('userData')));
-ipcMain.handle('session:archived', () => workspace.loadArchivedSession(app.getPath('userData')));
+async function authorizeSessionMedia(session) {
+  for (const tab of session?.tabs || []) if (tab.path) await mediaAccess.allowDocument(tab.path).catch(()=>undefined);
+  return session;
+}
+ipcMain.handle('session:load', async () => {
+  await sessionWriteQueue.catch(()=>undefined);
+  return authorizeSessionMedia(await workspace.loadSession(app.getPath('userData')));
+});
+ipcMain.handle('session:archive', () => {
+  sessionWriteQueue = sessionWriteQueue.catch(()=>undefined).then(()=>workspace.archiveSession(app.getPath('userData')));
+  return sessionWriteQueue;
+});
+ipcMain.handle('session:archived', async () => {
+  await sessionWriteQueue.catch(()=>undefined);
+  return authorizeSessionMedia(await workspace.loadArchivedSession(app.getPath('userData')));
+});
 ipcMain.handle('history:save', (_event, payload) => workspace.saveHistory(app.getPath('userData'), payload));
 ipcMain.handle('history:list', (_event, identity) => workspace.listHistory(app.getPath('userData'), identity));
 ipcMain.handle('history:read', (_event, payload) => workspace.readHistory(app.getPath('userData'), payload.identity, payload.file));
@@ -442,6 +466,7 @@ ipcMain.handle('export:pdf', async (_event, payload) => {
   const printWindow = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
   try {
     await printWindow.loadFile(temporary);
+    await printWindow.webContents.executeJavaScript("Promise.race([Promise.all(Array.from(document.images, image => { image.loading = 'eager'; return image.decode().catch(() => undefined); })), new Promise(resolve => setTimeout(resolve, 5000))])");
     const buffer = await printWindow.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: .5, bottom: .5, left: .55, right: .55 } });
     await fsp.writeFile(resolved, buffer);
   } finally {

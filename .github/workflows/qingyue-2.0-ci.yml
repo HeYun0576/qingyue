@@ -29,3 +29,9 @@ jobs:
       - run: pnpm run build:web
       - run: pnpm run build:lite
       - run: pnpm run stage:lite
+      - name: Electron smoke (full)
+        run: pnpm exec electron tests/electron-smoke.cjs
+      - name: Electron smoke (Lite)
+        run: pnpm exec electron tests/electron-smoke.cjs
+        env:
+          QINGYUE_EDITION: lite

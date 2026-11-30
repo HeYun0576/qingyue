@@ -150,8 +150,9 @@ function historyDirectory(userData, identity) {
 }
 async function saveHistoryNow(directory,snapshot) {
   const assetsDirectory = path.join(directory,'assets');
+  const { splitEmbeddedAssets } = await assetsApi();
+  if (Buffer.byteLength(splitEmbeddedAssets(snapshot.content).body) > 5 * 1024 * 1024) return false;
   const compact = await compactContent(snapshot.content,assetsDirectory);
-  if (Buffer.byteLength(compact.content) > 5 * 1024 * 1024) return false;
   await fsp.mkdir(directory, { recursive: true });
   let timestamp = Date.now();
   while (true) {

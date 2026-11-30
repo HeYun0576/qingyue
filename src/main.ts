@@ -15,6 +15,7 @@ import { readStartupSettings, type StartupSettings } from './startup-policy';
 import { splitEmbeddedAssets, serializeEmbeddedAssets, embeddedReferences, addEmbeddedAsset, imageBytes, MAX_IMAGE_BYTES } from '../electron/embedded-assets.mjs';
 import { imageExtensions, prepareImage, assetAlt } from './assets/images';
 import { renderRichBlocks, disposeRichBlocks, staticRichExport } from './renderer/rich-renderer';
+import { rasterizeVisual } from './renderer/export-images';
 
 if (!__LITE__) await import('./editor-workers');
 
@@ -769,6 +770,7 @@ function toAssetUrl(filePath: string) {
 }
 
 function renderMarkdown() {
+  window.clearTimeout(renderTimer); renderTimer=0;
   if (currentDocumentKind !== 'text' || !markdownDocument) return;
   const source = normalizeEmbeddedAudio(editor.getValue());
   const html = md.render(source, { references: embeddedReferences(activeTab()?.embeddedAssets) });
@@ -1145,6 +1147,34 @@ function serializeWordBlocks(root: HTMLElement = wordEditor) {
   return blocks;
 }
 
+async function serializeWordExportBlocks(root: HTMLElement) {
+  const blocks: unknown[] = [];
+  let total = 0;
+  for (const element of [...root.children]) {
+    const visual = element.matches('.qy-rich-block,.mermaid-diagram')
+      ? element.querySelector<SVGElement|HTMLImageElement>('svg,img')
+      : null;
+    const images = visual ? [visual] : [...element.querySelectorAll<HTMLImageElement>('img')];
+    if (element instanceof HTMLImageElement) images.unshift(element);
+    if (!visual) {
+      const wrap = document.createElement('div'); wrap.append(element.cloneNode(true));
+      blocks.push(...serializeWordBlocks(wrap));
+    }
+    for (const image of images) {
+      try {
+        const data = await rasterizeVisual(image, appShell.dataset.theme === 'dark');
+        total += data.length;
+        if(total > 40*1024*1024) throw new Error('Word 图片总量超限，请分拆文档');
+        blocks.push({type:'image',data});
+      } catch(error) {
+        if (total > 40*1024*1024) throw error;
+        blocks.push({type:'paragraph',runs:[{text:'[图片或图表未能导出：'+(error instanceof Error?error.message:'无法生成快照')+']'}]});
+      }
+    }
+  }
+  return blocks;
+}
+
 function columnLabel(column: number) {
   let value = column;
   let result = '';
@@ -1283,11 +1313,18 @@ async function openFile(filePath?: string) {
 async function saveCurrent(saveAs = false): Promise<boolean> {
   if (!activeTab()) { showToast('请先打开或新建文档'); return false; }
   if (currentDocumentKind !== 'text') return saveOffice(saveAs);
+  const savingTab = activeTab();
   let destination = currentPath;
   if (!destination || saveAs) destination = await window.qingyue.saveAsDialog(currentName === '欢迎使用轻阅.md' ? '未命名.md' : currentName);
-  if (!destination) return false;
+  if (!destination || activeTab() !== savingTab) return false;
   try {
-    const result = await window.qingyue.writeFile({ path: destination, content: textWithAssets(), encoding: currentEncoding });
+    if (markdownDocument && currentPath && destination.replace(/[\\/][^\\/]*$/, '').toLowerCase() !== currentPath.replace(/[\\/][^\\/]*$/, '').toLowerCase()) {
+      const relativeImage = md.parse(editor.getValue(), { references: embeddedReferences(savingTab?.embeddedAssets) }).some(token => token.children?.some(child => child.type === 'image' && isRelativeReference(child.attrGet('src') || '')));
+      if (relativeImage && !window.confirm('此文档仍有外部相对路径图片，跨目录另存可能导致图片失效。建议先在图片资源面板迁移旧图片。继续另存？')) return false;
+    }
+    const savedContent = textWithAssets();
+    const result = await window.qingyue.writeFile({ path: destination, content: savedContent, encoding: currentEncoding });
+    if (activeTab() !== savingTab) { showToast('文件已写入，请切回原标签检查保存状态'); return true; }
     const newName = result.name || destination.split(/[\\/]/).pop() || currentName;
     if (destination !== currentPath || newName !== currentName) {
       currentPath = destination;
@@ -1295,8 +1332,9 @@ async function saveCurrent(saveAs = false): Promise<boolean> {
       const tab = activeTab();
       if (tab) { tab.path = destination; tab.name = newName; }
       filenameEl.textContent = newName;
-      setDirty(false);
-    } else setDirty(false);
+      setDirty(textWithAssets() !== savedContent);
+    } else setDirty(textWithAssets() !== savedContent);
+    if (markdownDocument) renderMarkdown();
     rememberRecent(destination);
     showToast('文件已保存');
     return true;
@@ -2409,9 +2447,13 @@ async function exportHtmlDocument() {
     const source = media.getAttribute('src') || '';
     if (!source.startsWith('qingyue-file:')) continue;
     try {
-      const blob = await (await fetch(source)).blob();
+      const response = await fetch(source);
+      if (!response.ok) throw new Error('资源读取失败');
+      const blob = await response.blob();
       media.setAttribute('src', await new Promise<string>((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsDataURL(blob); }));
-    } catch { media.remove(); }
+    } catch {
+      const notice = document.createElement('span'); notice.textContent='[本地资源无法读取]'; media.replaceWith(notice);
+    }
   }
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(currentName)}</title><style>body{margin:0;background:${background};color:${color};font:15px/1.82 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}.document{max-width:${getComputedStyle(appShell).getPropertyValue('--reading-width') || '820px'};margin:auto;padding:54px 44px 100px}h1{font-size:30px;border-bottom:1px solid #ddd;padding-bottom:14px}h2{margin-top:40px;font-size:23px}h3{margin-top:30px;font-size:19px}pre{padding:18px;overflow:auto;white-space:pre-wrap;background:rgba(127,127,127,.1);border-radius:8px}code{font-family:Consolas,monospace}blockquote{padding:12px 18px;border-left:4px solid #6594ff;background:rgba(101,148,255,.1)}table{width:100%;border-collapse:collapse}th,td{padding:9px 12px;border:1px solid #dfe1e5}img,svg{max-width:100%;height:auto}.qy-rich-block{margin:20px 0;padding:14px;border:1px solid #94a3b84d;border-radius:10px;break-inside:avoid}.qy-metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.qy-metric{padding:12px;border:1px solid #94a3b84d;border-radius:8px}.qy-metric-label{display:block;font-size:12px;opacity:.75}.qy-metric-value{display:block;font-size:22px}.qy-calculator-input{display:flex;justify-content:space-between;gap:12px;margin:10px 0}.qy-chart-canvas{width:100%;height:360px;overflow:hidden}.qy-rich-title{margin:0 0 12px}audio{width:min(520px,100%)}@media print{.document{padding:0}}</style></head><body><article class="document">${clone.innerHTML}</article></body></html>`;
 }
@@ -2431,10 +2473,12 @@ async function exportMarkdown(format: ExportFormat) {
   if (!activeTab()) return showToast('请先打开或新建文档');
   const option = exportFormatOptions.find((item) => item.id === format);
   if (option?.available && !option.available()) return showToast('当前文件类型不支持该导出格式');
-  if (markdownDocument) { renderMarkdown(); await renderMermaidDiagrams(true); }
+  const exportTab = activeTab();
+  if (markdownDocument) { if (renderTimer || currentView === 'edit') renderMarkdown(); await renderMermaidDiagrams(true); }
+  if (activeTab() !== exportTab) return showToast('文档已切换，请重新导出');
   const stem = currentName.replace(/\.[^.]+$/, '');
   const destination = await window.qingyue.saveAsDialog(`${stem}.${format}`);
-  if (!destination) return;
+  if (!destination || activeTab() !== exportTab) return;
   try {
     if (format === 'md') await window.qingyue.writeFile({ path: destination, content: documentToMarkdown(), encoding: 'utf8' });
     else if (format === 'txt') {
@@ -2446,7 +2490,7 @@ async function exportMarkdown(format: ExportFormat) {
       const exportRoot = createExportRoot();
       const blocks = currentDocumentKind === 'text' && !markdownDocument
         ? editor.getValue().split(/\r?\n/).map((text) => ({ type: 'paragraph', runs: [{ text }] }))
-        : serializeWordBlocks(exportRoot);
+        : await serializeWordExportBlocks(exportRoot);
       await window.qingyue.writeDocx({ path: destination, blocks });
     } else {
       const html = await exportHtmlDocument();

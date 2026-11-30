@@ -3,7 +3,7 @@ const path = require('node:path');
 const mammoth = require('mammoth');
 const ExcelJS = require('exceljs');
 const {
-  AlignmentType, Document, HeadingLevel, LevelFormat, Packer, Paragraph,
+  AlignmentType, Document, HeadingLevel, ImageRun, LevelFormat, Packer, Paragraph,
   ShadingType, Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType,
 } = require('docx');
 
@@ -24,7 +24,19 @@ function wordRuns(runs = []) {
 
 function buildWordDocument(blocks = []) {
   const children = [];
+  let imageBytes = 0;
   for (const block of blocks) {
+    if (block.type === 'image') {
+      if (typeof block.data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(block.data) || block.data.length > 12 * 1024 * 1024) throw new Error('Word 图片格式或大小无效');
+      const bytes = Buffer.from(block.data,'base64');
+      imageBytes += bytes.length;
+      if (imageBytes > 32 * 1024 * 1024 || bytes.length < 24 || !bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw new Error('Word 图片资源超限或不是 PNG');
+      const w = bytes.readUInt32BE(16), h = bytes.readUInt32BE(20);
+      if (!w || !h || w > 4096 || h > 4096) throw new Error('Word 图片尺寸无效');
+      const ratio = Math.min(1,600/w,780/h);
+      children.push(new Paragraph({alignment:AlignmentType.CENTER,children:[new ImageRun({type:'png',data:bytes,transformation:{width:Math.max(1,Math.round(w*ratio)),height:Math.max(1,Math.round(h*ratio))}})]}));
+      continue;
+    }
     if (block.type === 'table') {
       const columnCount = Math.max(1, ...(block.rows || []).map((row) => row.length));
       const baseWidth = Math.floor(A4_CONTENT_WIDTH / columnCount);
