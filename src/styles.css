@@ -749,3 +749,71 @@ pre:hover .copy-code { opacity: 1; }
  .settings-card .startup-settings > label.settings-field { grid-template-columns:1fr; gap:5px; }
  .settings-card #app-version { margin-left:0; }
 }
+
+
+/* Compact single-page desktop settings and shortcuts. Keep scrolling available
+   only at exceptionally small accessibility viewports rather than clipping actions. */
+.app-shell .settings-card{width:min(1000px,calc(100vw - 32px));max-height:calc(100dvh - 24px)}
+.settings-card .settings-heading{min-height:62px;padding:11px 17px;gap:10px}
+.settings-card .settings-heading .modal-symbol{flex-basis:36px;width:36px;height:36px}
+.settings-card .settings-heading h2{font-size:18px}
+.settings-card .settings-heading p{font-size:11px;margin-top:2px}
+.settings-card .settings-scroll{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto;align-items:start;align-content:start;gap:10px;padding:12px;overflow:auto;scrollbar-gutter:auto}
+.settings-card .settings-section{padding:11px;min-width:0}
+.settings-card .association-section{grid-column:1;grid-row:1}
+.settings-card .settings-section[aria-labelledby="startup-title"]{grid-column:2;grid-row:1 / span 2}
+.settings-card .settings-section[aria-labelledby="appearance-title"]{grid-column:1;grid-row:2}
+.settings-card .settings-section[aria-labelledby="shortcuts-title"]{grid-column:1/-1;grid-row:3}
+.settings-card .settings-section-header{gap:8px}
+.settings-card .settings-section-icon{width:29px;height:29px;flex-basis:29px}
+.settings-card .settings-section-icon svg{width:17px;height:17px}
+.settings-card .settings-section-copy h3{font-size:13px}
+.settings-card .settings-section-copy p{font-size:11px;line-height:1.4;margin-top:2px}
+.settings-card .settings-section-actions{gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.settings-card .association-section .settings-section-header{flex-wrap:wrap}
+.settings-card .association-section .settings-section-copy{flex:1 1 130px}
+.settings-card .association-status{font-size:10px;padding:4px 6px}
+.settings-card .button{min-height:28px;font-size:11px;padding:0 8px}
+.settings-card .extension-list{gap:4px;margin:8px 0}
+.settings-card .extension-list span{padding:3px 5px;font-size:10px}
+.settings-card .settings-note{padding:6px 8px;gap:5px}
+.settings-card .settings-note p{font-size:10px;line-height:1.4}
+.settings-card .settings-note svg{width:13px;height:13px;flex-basis:13px;margin-top:0}
+.settings-card .settings-footer{padding-top:8px;margin-top:8px;gap:6px}
+.settings-card .settings-footer-actions{gap:5px}
+.settings-card #app-version{font-size:10px;margin-left:0}
+.app-shell .settings-card .appearance-settings{margin-top:8px;padding:8px;gap:0}
+.settings-card .appearance-settings label{font-size:11px;gap:5px;padding:0 7px}
+.settings-card .appearance-settings label:first-child{padding-left:0}
+.settings-card .appearance-settings label:last-child{padding-right:0}
+.settings-card .appearance-settings select,.settings-card .startup-settings select{height:28px;font-size:11px;padding:0 6px}
+.settings-card .appearance-settings input[type=range]{height:25px}
+.settings-card .startup-settings{margin-top:7px}
+.settings-card .startup-settings > label.settings-field{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:6px 0}
+.settings-card .startup-settings .checkbox-setting{margin:8px 0 4px;font-size:11px}
+.settings-card .startup-hint{font-size:10px;line-height:1.45}
+.settings-card .startup-actions{gap:5px;margin-top:8px;padding-top:8px}
+.app-shell .utility-card.shortcut-card{width:min(1080px,calc(100vw - 32px));max-height:calc(100dvh - 24px);padding:16px}
+.shortcut-card h2{margin-bottom:8px;font-size:18px}
+.shortcut-card .shortcut-manager-hint{font-size:11px;margin:0 0 9px}
+.shortcut-card .shortcut-manager{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-height:none;overflow:visible;padding:0}
+.shortcut-card .shortcut-manager label{grid-template-columns:minmax(0,1fr) minmax(92px,1fr);gap:4px;padding:5px 6px;font-size:11px;min-width:0}
+.shortcut-card .shortcut-manager label span{min-width:0;overflow-wrap:anywhere}
+.shortcut-card .shortcut-capture{padding:4px 3px;font-size:10px;min-width:0}
+.shortcut-card .shortcut-manager-status{min-height:16px;margin:6px 0 3px;font-size:11px}
+.shortcut-card .modal-actions{justify-content:flex-end}
+.shortcut-card .modal-actions .button{min-height:29px}
+@media(min-width:800px) and (max-height:650px){
+ .settings-card .settings-heading{min-height:54px;padding:8px 13px}
+ .settings-card .settings-scroll{padding:8px;gap:7px}
+ .settings-card .settings-section{padding:8px}
+ .settings-card .settings-section-copy p{font-size:10px}
+ .settings-card .settings-footer{margin-top:6px;padding-top:6px}
+ .shortcut-card .shortcut-manager{gap:4px}
+ .shortcut-card .shortcut-manager label{padding:3px 5px}
+ .app-shell .utility-card.shortcut-card{padding:12px}
+}
+@media(max-width:760px){
+ .settings-card .settings-scroll{display:flex;flex-direction:column;align-items:stretch}
+ .shortcut-card .shortcut-manager{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

@@ -45,7 +45,14 @@ fn allowed_folder(host:&Host,p:&str)->Result<PathBuf>{let p=storage::canonical(&
 fn allow_write(host:&Host,p:&Path)->Result<PathBuf>{let parent=storage::canonical(p.parent().ok_or("缺少目录")?)?;let out=parent.join(p.file_name().ok_or("缺少文件名")?);if out.exists()&&storage::canonical(&out)?!=out{return Err("拒绝写入链接路径".into())}host.grants.lock().map_err(err)?.writes.insert(out.clone());Ok(out)}
 fn allowed_write(host:&Host,p:&str)->Result<PathBuf>{let raw=absolute(p)?;let parent=storage::canonical(raw.parent().ok_or("缺少目录")?)?;let p=parent.join(raw.file_name().ok_or("缺少文件名")?);if p.exists()&&storage::canonical(&p)?!=p{return Err("拒绝写入链接路径".into())}let g=host.grants.lock().map_err(err)?;if g.writes.contains(&p)||g.files.contains(&p)&&storage::supported(&p){Ok(p)}else{Err("请先通过保存对话框授权目标".into())}}
 fn remember_grants(host:&Host){if let Ok(g)=host.grants.lock(){let v=json!({"files":g.files.iter().filter(|p|storage::supported(p)).take(2000).collect::<Vec<_>>(),"folders":g.folders.iter().take(100).collect::<Vec<_>>()});if let Ok(b)=serde_json::to_vec(&v){let _=storage::atomic(&host.data.join("grants.json"),&b);}}}
-fn restore_grants(host:&Host){let Ok(b)=storage::read_limit(&host.data.join("grants.json"),MIB)else{return};let Ok(v)=serde_json::from_slice::<Value>(&b)else{return};if let Some(files)=v["files"].as_array(){for f in files.iter().take(2000){if let Some(p)=f.as_str(){let _=allow_file(host,Path::new(p));}}}if let Some(folders)=v["folders"].as_array(){for f in folders.iter().take(100){if let Some(p)=f.as_str(){let _=allow_folder(host,Path::new(p));}}}}
+fn restore_grants(host:&Host){
+ let Ok(b)=storage::read_limit(&host.data.join("grants.json"),MIB)else{return};
+ let Ok(v)=serde_json::from_slice::<Value>(&b)else{return};
+ let Ok(mut grants)=host.grants.lock()else{return};
+ // Stored paths were canonical at grant time. Actual IO still canonicalizes and checks authorization.
+ if let Some(files)=v["files"].as_array(){for item in files.iter().take(2000){if let Some(p)=item.as_str(){let p=PathBuf::from(p);if p.is_absolute()&&storage::supported(&p){if storage::is_md(&p){if let Some(dir)=p.parent(){grants.media_roots.insert(dir.to_owned());}}grants.files.insert(p);}}}}
+ if let Some(folders)=v["folders"].as_array(){for item in folders.iter().take(100){if let Some(p)=item.as_str(){let p=PathBuf::from(p);if p.is_absolute(){grants.folders.insert(p);}}}}
+}
 fn authorize_session(host:&Host,v:&Value){if let Some(p)=v["projectRoot"].as_str(){let _=allow_folder(host,Path::new(p));}if let Some(tabs)=v["tabs"].as_array(){for t in tabs.iter().take(200){if let Some(p)=t["path"].as_str(){let p=Path::new(p);if p.is_absolute()&&storage::supported(p){let _=allow_file(host,p);}}}}}
 fn queue_args(host:&Host,args:impl Iterator<Item=String>,cwd:&Path)->Vec<String>{args.filter(|s|!s.starts_with('-')).filter_map(|s|{let p=PathBuf::from(s);let p=if p.is_absolute(){p}else{cwd.join(p)};if !storage::supported(&p){return None}allow_file(host,&p).ok().map(|x|x.to_string_lossy().into_owned())}).collect()}
 fn open_url(url:&str)->Result<()>{if !["https://","http://","mailto:"].iter().any(|prefix|url.starts_with(prefix)){return Err("仅允许 HTTP(S) 或邮件链接".into())}open::that_detached(url).map_err(err)}
@@ -83,7 +90,7 @@ fn sync_command(host:&Host,op:&str,p:Value)->Result<Value>{
  "open_dialog"=>{let Some(path)=rfd::FileDialog::new().set_title("打开文件").pick_file()else{return Ok(Value::Null)};let path=allow_file(host,&path)?;remember_grants(host);Ok(json!(path))}
  "folder_dialog"=>{let Some(path)=rfd::FileDialog::new().set_title("打开文件夹").pick_folder()else{return Ok(Value::Null)};let path=allow_folder(host,&path)?;remember_grants(host);Ok(json!(path))}
  "save_dialog"=>{let suggested=Path::new(input(&p)?);let mut dialog=rfd::FileDialog::new().set_title("保存 / 另存为").set_file_name(storage::name(suggested));let extension=storage::ext(suggested);if !extension.is_empty(){dialog=dialog.add_filter(extension.to_uppercase(),&[extension.as_str()]);}let Some(path)=dialog.save_file()else{return Ok(Value::Null)};Ok(json!(allow_write(host,&path)?))}
- "read_file"=>{let path=allowed_file(host,input(&p)?,false)?;if !storage::supported(&path){return Err("Lite 仅支持文本文件".into())}let(content,encoding)=storage::decode(&storage::read_limit(&path,32*MIB)?)?;let large=if storage::is_md(&path){storage::split_assets(&content).0.len()>8*MIB}else{content.len()>8*MIB};let path=allow_file(host,&path)?;remember_grants(host);let mut v=storage::metadata(&path)?;v["content"]=json!(content);v["encoding"]=json!(encoding);v["largeMode"]=json!(large);Ok(v)}
+ "read_file"=>{let path=allowed_file(host,input(&p)?,false)?;if !storage::supported(&path){return Err("Lite 仅支持文本文件".into())}let(content,encoding)=storage::decode(&storage::read_limit(&path,32*MIB)?)?;let large=if storage::is_md(&path){storage::split_assets(&content).0.len()>8*MIB}else{content.len()>8*MIB};let path=allow_file(host,&path)?;let mut v=storage::metadata(&path)?;v["content"]=json!(content);v["encoding"]=json!(encoding);v["largeMode"]=json!(large);Ok(v)}
  "write_file"|"export_html"=>{let path=allowed_write(host,field(&p,"path")?)?;let text=field(&p,if op=="write_file"{"content"}else{"html"})?;if text.len()>64*MIB{return Err("文档保存容量超限".into())}storage::atomic(&path,&storage::encode(text,p["encoding"].as_str().unwrap_or("utf8")))?;if storage::supported(&path){let _=allow_file(host,&path);remember_grants(host);}storage::metadata(&path)}
  "stat_file"=>storage::metadata(&allowed_file(host,input(&p)?,false)?),
  "read_binary"=>Ok(json!(STANDARD.encode(storage::read_limit(&allowed_file(host,input(&p)?,true)?,24*MIB)?))),
@@ -99,7 +106,7 @@ fn sync_command(host:&Host,op:&str,p:Value)->Result<Value>{
  "load_tree"=>{let root=allowed_folder(host,input(&p)?)?;let items=storage::walk(&root,5000)?;Ok(json!({"root":root,"truncated":items.len()>=5000,"items":items}))}
  "search_folder"=>storage::search(&allowed_folder(host,field(&p,"root")?)?,field(&p,"query")?,p["matchCase"].as_bool().unwrap_or(false)),
  "replace_folder"=>storage::replace(&allowed_folder(host,field(&p,"root")?)?,field(&p,"search")?,field(&p,"replacement")?,p["matchCase"].as_bool().unwrap_or(false)),
- "save_session"=>{let _g=host.store_lock.lock().map_err(err)?;storage::save_session(&host.data,p)}
+ "save_session"=>{let _g=host.store_lock.lock().map_err(err)?;let result=storage::save_session(&host.data,p)?;remember_grants(host);Ok(result)}
  "load_session"|"load_archived_session"=>{let _g=host.store_lock.lock().map_err(err)?;let v=storage::load_session(&host.data,op=="load_archived_session")?;authorize_session(host,&v);Ok(v)}
  "archive_session"=>{let _g=host.store_lock.lock().map_err(err)?;storage::archive_session(&host.data)}
  "save_history"=>{let _g=host.store_lock.lock().map_err(err)?;storage::save_history(&host.data,p)}
@@ -111,6 +118,7 @@ fn sync_command(host:&Host,op:&str,p:Value)->Result<Value>{
  "open_external"=>{open_url(input(&p)?)?;Ok(Value::Null)}
  "reveal_file"=>{let path=allowed_file(host,input(&p)?,false)?;std::process::Command::new("explorer.exe").arg(format!("/select,{}",path.display())).spawn().map_err(err)?;Ok(Value::Null)}
  "default_apps"=>{open::that_detached("ms-settings:defaultapps").map_err(err)?;Ok(Value::Null)}
+ "association_cleanup"=>registry::cleanup_stale(),
  "association_status"=>Ok(registry::status(&std::env::current_exe().map_err(err)?)),
  "association_register"=>registry::register(&std::env::current_exe().map_err(err)?),
  "association_unregister"=>registry::unregister(&std::env::current_exe().map_err(err)?),
@@ -124,6 +132,7 @@ async fn qingyue_command(window:WebviewWindow,app:tauri::AppHandle,host:tauri::S
  match op.as_str(){
  "startup_files"=>Ok(json!(std::mem::take(&mut *host.pending.lock().map_err(err)?))),
  "renderer_ready"=>{let mut pending=host.pending.lock().map_err(err)?;host.ready.store(true,Ordering::SeqCst);startup_log(&host.data,"renderer-ipc-ready");Ok(json!(std::mem::take(&mut *pending)))}
+ "frontend_first_document"=>{startup_log(&host.data,if payload.as_bool()==Some(true){"first-document-visible"}else{"first-document-empty"});Ok(Value::Null)}
  "frontend_ready"=>{startup_log(&host.data,if payload.as_bool()==Some(true){"frontend-ready opened=true"}else{"frontend-ready opened=false"});Ok(Value::Null)}
  "frontend_failed"=>{startup_log(&host.data,"frontend-startup-failed");Ok(Value::Null)}
  #[cfg(feature="ci-smoke")]

@@ -27,12 +27,13 @@ function memory(){
  }catch(error){console.warn('Memory diagnostic unavailable:',String(error));return null;}
 }
 (async()=>{try{
- const deadline=Date.now()+(mode==='production'?90000:180000);let outcome=null,readyMs=null;
+ const deadline=Date.now()+(mode==='production'?90000:180000);let outcome=null,readyMs=null,firstDocumentMs=null;
  while(Date.now()<deadline){
   const logText=read(log);
   if(spawnError)throw spawnError;
   if(child.exitCode!==null||child.signalCode!==null)throw Error('Native process exited before test completion: '+child.exitCode+' / '+child.signalCode);
   if(logText.includes('frontend-startup-failed')||logText.includes('native-startup-failed:')||logText.includes('native-panic:'))throw Error('Native/frontend startup failure; see startup log');
+  if(firstDocumentMs===null&&logText.includes('first-document-visible'))firstDocumentMs=Date.now()-start;
   if(readyMs===null&&logText.includes('frontend-ready opened=true'))readyMs=Date.now()-start;
   if(mode==='production'&&readyMs!==null){outcome={ok:true,steps:['Production executable loaded a real Markdown file and initialized frontend IPC']};break;}
   if(mode==='integration'&&fs.existsSync(resultPath)){outcome=JSON.parse(read(resultPath));break;}
@@ -46,7 +47,7 @@ function memory(){
   assert.ok(fs.readFileSync(path.join(fixtureDir,'native-smoke.html'),'utf8').includes('QingYue native smoke'));
   assert.equal(fs.readFileSync(path.join(fixtureDir,'native-smoke-copy.md'),'utf8'),fs.readFileSync(fixture,'utf8'));
  }
- const measurement={runtime:'Tauri/WebView2',mode,startupReadyMs:readyMs,exeBytes:fs.statSync(exe).size,memory:memory(),...outcome};
+ const measurement={runtime:'Tauri/WebView2',mode,startupReadyMs:readyMs,firstDocumentMs,exeBytes:fs.statSync(exe).size,memory:memory(),...outcome};
  fs.writeFileSync(report,JSON.stringify(measurement,null,2));console.log(JSON.stringify(measurement,null,2));
  }finally{
  const logText=read(log);console.log('=== Native startup log ===\n'+logText+'\n=== Native stdout/stderr ===\n'+nativeOutput);

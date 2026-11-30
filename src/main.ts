@@ -224,9 +224,9 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
             <div class="settings-section-actions"><span class="association-status" id="association-status" data-registered="unknown">检查中</span><button class="button primary" id="association-button" disabled>注册文件关联</button></div>
           </div>
           <div class="extension-list"><span class="extension-label">关联类型</span><span>Markdown</span><span>JSON / YAML</span>${__LITE__ ? '' : '<span>Word / Excel</span>'}<span>代码文件</span><span>TXT / LOG</span><span>CSV / 配置</span></div>
-          <div class="settings-note">${icons.info}<p>仅注册当前 Windows 用户，无需管理员权限。BAT、CMD、PowerShell 等可执行脚本不改变双击执行行为；仍可在轻阅中打开编辑。</p></div>
+          <div class="settings-note">${icons.info}<p>仅注册当前用户，不改变 BAT、CMD、PowerShell 的执行行为。</p></div>
           <div class="settings-footer">
-            <div class="settings-footer-actions">${__TAURI_LITE__ ? '<button class="button ghost" id="import-legacy-button">导入旧 Lite 恢复数据</button>' : ''}<button class="button ghost" id="default-apps-button">系统默认应用设置</button></div>
+            <div class="settings-footer-actions">${__TAURI_LITE__ ? '<button class="button ghost" id="import-legacy-button">导入旧数据</button><button class="button ghost" id="cleanup-associations-button">清理失效关联</button>' : ''}<button class="button ghost" id="default-apps-button">默认应用</button></div>
             <span id="app-version"></span>
           </div>
         </section>
@@ -244,7 +244,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
             <label class="settings-field"><span>Markdown 默认模式</span><select id="default-view-select"><option value="preview">阅读</option><option value="edit">编辑</option><option value="split">分栏</option></select></label>
             <label class="settings-field"><span>启动时</span><select id="startup-mode-select"><option value="restore">恢复上次状态（推荐）</option><option value="empty">全新打开（无文件）</option><option value="blank">新建空白 Markdown</option></select></label>
             <label class="checkbox-setting"><input type="checkbox" id="remember-folder-check"><span>记住上次文件夹及打开 / 关闭状态</span></label>
-            <p class="startup-hint">恢复标签、当前文档、阅读位置、分栏比例、目录宽度及侧栏状态。双击文件时优先显示该文件。</p>
+            <p class="startup-hint">恢复标签、阅读位置、分栏及侧栏状态；双击时优先打开指定文件。</p>
             <div class="startup-actions"><button class="button primary" id="save-startup-settings">保存设置</button><button class="button ghost" id="restore-previous-session">恢复上次标签</button><button class="button ghost" id="clear-project">关闭并忘记文件夹</button></div>
           </div>
         </section>
@@ -358,11 +358,13 @@ let tabs: TabState[] = [];
 let activeTabId = '';
 let startupSettings: StartupSettings = readStartupSettings(localStorage);
 let projectRoot: string | null = null;
+let projectTreeLoaded=false,projectLoadGeneration=0;
 let sessionTimer = 0;
 let historyTimer = 0;
 let restoringSession = true;
 let mermaidPromise: Promise<typeof import('mermaid')> | null = null;
 let mermaidTask: Promise<void> = Promise.resolve();
+let markdownGeneration=0;
 type SpeechQueueItem = { text: string; element?: HTMLElement; line?: number };
 let speechQueue: SpeechQueueItem[] = [];
 let speechIndex = 0;
@@ -932,8 +934,9 @@ const md = new MarkdownIt({
   breaks: false,
   highlight(code, language) {
     try {
+      if(['mermaid','echarts','graph','dashboard','qingyue-ui','svg'].includes(language)||code.length>131072)return escapeHtml(code);
       if (language && hljs.getLanguage(language)) return hljs.highlight(code, { language, ignoreIllegals: true }).value;
-      return hljs.highlightAuto(code).value;
+      return code.length>32768?escapeHtml(code):hljs.highlightAuto(code).value;
     } catch { return escapeHtml(code); }
   },
 })
@@ -1114,6 +1117,7 @@ async function hydrateNativeImages(root:HTMLElement){
 function renderMarkdown() {
   window.clearTimeout(renderTimer); renderTimer=0;
   if (currentDocumentKind !== 'text' || !markdownDocument) return;
+  markdownGeneration++;
   const source = normalizeEmbeddedAudio(editor.getValue());
   const html = md.render(source, { references: embeddedReferences(activeTab()?.embeddedAssets) });
   clearRenderedHighlights();
@@ -1141,7 +1145,10 @@ function renderMarkdown() {
 }
 
 function renderMermaidDiagrams(force = false): Promise<void> {
+  const generation=markdownGeneration,tab=activeTab();
   const run = async () => {
+    if(!force)await yieldForDocumentPaint();
+    if(generation!==markdownGeneration||tab!==activeTab())return;
     if (currentDocumentKind !== 'text' || !markdownDocument || (!force && currentView === 'edit')) return;
     await Promise.all([renderMermaidNow(force), renderRichBlocks(preview, appShell.dataset.theme || 'light')]);
     scheduleDocumentFind();
@@ -1844,7 +1851,7 @@ function renderUpdateState(state: UpdateState) {
   const progressBar = progress.querySelector<HTMLElement>('span')!;
   const indicator=document.querySelector<HTMLElement>('#update-indicator')!;
   indicator.hidden=__TAURI_LITE__||!state.supported||!['available','ready'].includes(state.status);
-  document.querySelector('#settings-update-toggle')!.setAttribute('title',indicator.hidden?'软件更新':'有新版本可用');
+  document.querySelector('#settings-update-toggle')!.setAttribute('title',__TAURI_LITE__?'查看新版本（GitHub Releases）':indicator.hidden?'软件更新':'有新版本可用');
   if (__TAURI_LITE__) {
     description.textContent = '当前为预览版，暂不支持应用内自动更新。请前往下载页面手动升级。';
     button.textContent = '查看新版本'; button.disabled = false; button.dataset.action = 'releases'; progress.hidden = true; return;
@@ -1872,7 +1879,7 @@ function renderUpdateState(state: UpdateState) {
 function showUtility(title: string) {
   activeUtilityCleanup?.(); activeUtilityCleanup = null;
   utilityModal.querySelector('.utility-card')?.classList.remove('wide');
-  utilityModal.querySelector('.utility-card')?.classList.remove('creative-card');
+  utilityModal.querySelector('.utility-card')?.classList.remove('creative-card','shortcut-card');
   utilityTitle.textContent = title;
   utilityContent.innerHTML = '';
   utilityModal.hidden = false;
@@ -2026,9 +2033,9 @@ function runShortcutCommand(id: string) {
 function showShortcutManager() {
   settingsModal.hidden = true;
   const content = showUtility('自定义快捷键');
-  utilityModal.querySelector('.utility-card')?.classList.add('wide');
+  utilityModal.querySelector('.utility-card')?.classList.add('wide','shortcut-card');
   const values: Record<string, string> = Object.fromEntries(shortcutCommands.map((item) => [item.id, shortcutFor(item.id)]));
-  content.innerHTML = `<p class="shortcut-manager-hint">快捷键只在轻阅窗口内生效，不注册为 Windows 全局热键。点击输入框后按下新组合；重复组合会被阻止。</p><div class="shortcut-manager">${shortcutCommands.map((item) => `<label><span>${escapeHtml(item.label)}</span><input class="shortcut-capture" data-shortcut-id="${item.id}" readonly value="${escapeHtml(shortcutDisplay(values[item.id]))}" title="点击后按下快捷键"></label>`).join('')}</div><p class="shortcut-manager-status" id="shortcut-manager-status"></p><div class="modal-actions"><button class="button ghost" id="shortcut-reset">恢复默认</button><button class="button primary" id="shortcut-save">保存快捷键</button></div>`;
+  content.innerHTML = `<p class="shortcut-manager-hint">点击输入框设置组合键，仅在轻阅内生效；重复组合会被阻止。</p><div class="shortcut-manager">${shortcutCommands.map((item) => `<label><span>${escapeHtml(item.label)}</span><input class="shortcut-capture" data-shortcut-id="${item.id}" readonly value="${escapeHtml(shortcutDisplay(values[item.id]))}" title="点击后按下快捷键"></label>`).join('')}</div><p class="shortcut-manager-status" id="shortcut-manager-status"></p><div class="modal-actions"><button class="button ghost" id="shortcut-reset">恢复默认</button><button class="button primary" id="shortcut-save">保存快捷键</button></div>`;
   const status = content.querySelector<HTMLElement>('#shortcut-manager-status')!;
   const refreshInputs = () => content.querySelectorAll<HTMLInputElement>('.shortcut-capture').forEach((input) => { input.value = shortcutDisplay(values[input.dataset.shortcutId!]); });
   content.querySelectorAll<HTMLInputElement>('.shortcut-capture').forEach((input) => input.addEventListener('keydown', (event) => {
@@ -2890,12 +2897,15 @@ function showExportMenu() {
 }
 
 async function loadProject(root: string) {
+  const generation=++projectLoadGeneration;projectTreeLoaded=false;
   projectRoot = root;
   setProjectOpen(true);
   if (startupSettings.rememberFolder) localStorage.setItem('qingyue-project-root', root);
   document.querySelector<HTMLElement>('#project-name')!.textContent = root.split(/[\\/]/).pop() || root;
   fileTree.innerHTML = '<div class="utility-empty">正在读取文件夹…</div>';
   const tree = await window.qingyue.loadTree(root);
+  if(generation!==projectLoadGeneration||root!==projectRoot)return;
+  projectTreeLoaded=true;
   fileTree.innerHTML = '';
   tree.items.forEach((item) => {
     const row = document.createElement('button'); row.className = `tree-item ${item.type}`; row.style.paddingLeft = `${8 + item.depth * 13}px`;
@@ -3044,8 +3054,10 @@ function showEmptyWorkspace() {
   renderTabs(); setOutlineOpen(false);
 }
 
-async function restoreSavedTabs(session: SavedSession | null) {
+async function restoreSavedTabs(session: SavedSession | null, yieldBetween=false) {
+  let processed=0;
   for (const saved of session?.tabs || []) {
+    if(yieldBetween&&processed++%3===0){renderTabs();await yieldForDocumentPaint();}
     if (saved.path && tabs.some((tab) => tab.path?.toLowerCase() === String(saved.path).toLowerCase())) continue;
     if (tabs.some((tab) => tab.id === saved.id)) continue;
     try {
@@ -3057,6 +3069,7 @@ async function restoreSavedTabs(session: SavedSession | null) {
           const file = largeMode ? await window.qingyue.readLargeFile(String(saved.path)) : await window.qingyue.readFile(String(saved.path));
           content = file.content; encoding = file.encoding; largeMode = Boolean(file.largeMode);
         }
+        if((saved.path&&tabs.some(tab=>tab.path?.toLowerCase()===String(saved.path).toLowerCase()))||tabs.some(tab=>tab.id===saved.id))continue;
         if (saved.assetRecoveryWarning) showToast('恢复图片缓存缺失，已保留正文，请从原文档检查图片', 'error');
         const tab = createTextTab(String(saved.name || '恢复文档.md'), saved.path ? String(saved.path) : null, content, encoding, largeMode, Boolean(saved.dirty), String(saved.id || newTabId()), false);
         tab.view = ['edit', 'split', 'preview'].includes(String(saved.view)) ? saved.view as ViewMode : tab.view;
@@ -3068,9 +3081,11 @@ async function restoreSavedTabs(session: SavedSession | null) {
         const common = { id: String(saved.id || newTabId()), path: String(saved.path), name: String(saved.name), encoding: 'office', dirty: Boolean(saved.dirty), largeMode: false, activeSheetIndex: Number(saved.activeSheetIndex) || 0, officeCopyRequired: saved.officeCopyRequired !== false, view: 'edit' as ViewMode, previewScrollTop: Number(saved.previewScrollTop) || 0, cursorLine: 1, cursorColumn: 1, bookmarks: [], annotations: [] };
         if (saved.kind === 'docx') {
           const file = await window.qingyue.readDocx(String(saved.path));
+          if(tabs.some(tab=>tab.id===saved.id||tab.path?.toLowerCase()===String(saved.path).toLowerCase()))continue;
           tabs.push({ ...common, kind: 'docx', docxHtml: DOMPurify.sanitize(typeof saved.docxHtml === 'string' ? saved.docxHtml : file.html) });
         } else {
           const file = await window.qingyue.readXlsx(String(saved.path));
+          if(tabs.some(tab=>tab.id===saved.id||tab.path?.toLowerCase()===String(saved.path).toLowerCase()))continue;
           const changes = Array.isArray(saved.excelChanges) ? saved.excelChanges as ExcelChange[] : [];
           tabs.push({ ...common, kind: 'xlsx', sheets: file.sheets, excelChanges: new Map(changes.map((change) => [excelChangeKey(change.sheetName, change.row, change.column), change])) });
         }
@@ -3088,6 +3103,7 @@ async function openExternalFiles(paths: string[]) {
 }
 
 function clearProject() {
+  projectLoadGeneration++;projectTreeLoaded=false;
   projectRoot = null;
   localStorage.removeItem('qingyue-project-root');
   localStorage.removeItem('qingyue-project-open');
@@ -3115,42 +3131,57 @@ async function restorePreviousSession() {
   } finally { restoringSession = false; scheduleSessionSave(); }
 }
 
-async function restoreSession(initialPaths: string[]) {
-  restoringSession = true;
-  const initialModel = editor.getModel();
-  editor.setModel(null); initialModel?.dispose();
-  try {
-    const session = await window.qingyue.loadSession() as SavedSession | null;
-    const restoringPreviousState = startupSettings.startupMode === 'restore';
-    if (restoringPreviousState) await restoreSavedTabs(session);
-    else await window.qingyue.archiveSession();
-    if (initialPaths.length) await openExternalFiles(initialPaths);
-    else if (tabs.length) activateTab(tabs.find((tab) => tab.id === session?.activeTabId)?.id || tabs[0].id);
-    if (!tabs.length) {
-      if (!initialPaths.length && startupSettings.startupMode === 'blank') newFile();
-      else showEmptyWorkspace();
-    }
-    if (startupSettings.rememberFolder) {
-      const root = localStorage.getItem('qingyue-project-root') || session?.projectRoot;
-      if (root) {
-        try {
-          await loadProject(root);
-          const rememberedOpen = localStorage.getItem('qingyue-project-open');
-          const shouldOpen = restoringPreviousState && typeof session?.projectOpen === 'boolean'
-            ? session.projectOpen
-            : rememberedOpen !== 'false';
-          setProjectOpen(shouldOpen);
-        } catch { clearProject(); }
-      }
-    }
-    if (restoringPreviousState) restoreWorkspaceState(session);
-    else { setOutlineOpen(false); renderOutlineWidth(); setEditorRatio(editorRatio, false); }
-  } catch (error) {
-    if (!tabs.length) showEmptyWorkspace();
-    showToast('启动恢复失败，可从“历史”或“恢复上次标签”重试', 'error');
-    // A corrupt recovery file must not block explicit file opens.
-    if (initialPaths.length) await openExternalFiles(initialPaths);
-  } finally { restoringSession = false; scheduleSessionSave(); }
+function yieldForDocumentPaint():Promise<void>{
+ return new Promise(resolve=>{
+  let done=false;
+  const finish=()=>{if(!done){done=true;clearTimeout(timer);resolve();}};
+  const timer=window.setTimeout(finish,50);
+  requestAnimationFrame(()=>window.setTimeout(finish,0));
+ });
+}
+async function restoreSession(initialPaths:string[]){
+ restoringSession=true;
+ const initialModel=editor.getModel();editor.setModel(null);initialModel?.dispose();
+ try{
+  const session=await window.qingyue.loadSession() as SavedSession|null;
+  const restoringPreviousState=startupSettings.startupMode==='restore';
+  const saved=restoringPreviousState?(session?.tabs||[]):[];
+  const wanted=new Set(initialPaths.map(path=>path.toLowerCase()));
+  // Preserve dirty recovery for the requested file, while not reading unrelated tabs first.
+  const priority=initialPaths.length?saved.filter(t=>typeof t.path==='string'&&wanted.has(t.path.toLowerCase())):saved.filter(t=>t.id===session?.activeTabId).slice(0,1);
+  if(!initialPaths.length&&!priority.length&&saved.length)priority.push(saved[0]);
+  if(priority.length)await restoreSavedTabs({...session,tabs:priority});
+  if(initialPaths.length)await openExternalFiles(initialPaths);
+  else if(tabs.length)activateTab(tabs.find(t=>t.id===session?.activeTabId)?.id||tabs[0].id);
+  if(!tabs.length){if(!initialPaths.length&&startupSettings.startupMode==='blank')newFile();else showEmptyWorkspace();}
+  await yieldForDocumentPaint();
+  appShell.dataset.firstDocumentReady=activeTab()?'true':'false';
+  if(__TAURI_LITE__)void window.qingyueNative?.reportFirstDocument(Boolean(activeTab())).catch(console.error);
+  if(!restoringPreviousState)await window.qingyue.archiveSession();
+  else{
+   const remaining=saved.filter(t=>!priority.includes(t));
+   if(remaining.length)await restoreSavedTabs({...session,tabs:remaining},true);
+   if(!activeTab()&&tabs.length)activateTab(tabs.find(t=>t.id===session?.activeTabId)?.id||tabs[0].id);
+   const order=new Map(saved.map((t,i)=>[String(t.id),i]));
+   tabs.sort((x,y)=>(order.get(x.id)??Number.MAX_SAFE_INTEGER)-(order.get(y.id)??Number.MAX_SAFE_INTEGER));
+   renderTabs();
+  }
+  if(startupSettings.rememberFolder&&!projectRoot){
+   const root=localStorage.getItem('qingyue-project-root')||session?.projectRoot;
+   if(root){
+    const rememberedOpen=localStorage.getItem('qingyue-project-open');
+    const shouldOpen=restoringPreviousState&&typeof session?.projectOpen==='boolean'?session.projectOpen:rememberedOpen!=='false';
+    if(shouldOpen){try{await loadProject(root);}catch{clearProject();}}
+    else{projectRoot=root;projectTreeLoaded=false;document.querySelector<HTMLElement>('#project-name')!.textContent=root.split(/[\\/]/).pop()||root;setProjectOpen(false);}
+   }
+  }
+  if(restoringPreviousState)restoreWorkspaceState(session);
+  else{setOutlineOpen(false);renderOutlineWidth();setEditorRatio(editorRatio,false);}
+ }catch(error){
+  if(!tabs.length)showEmptyWorkspace();
+  showToast('启动恢复失败，可从“历史”或“恢复上次标签”重试','error');
+  if(initialPaths.length)await openExternalFiles(initialPaths);
+ }finally{restoringSession=false;scheduleSessionSave();}
 }
 
 document.querySelector('#save-startup-settings')!.addEventListener('click', () => {
@@ -3271,11 +3302,22 @@ document.querySelector('#creative-button')?.addEventListener('click', showCreati
 document.querySelector('#help-button')!.addEventListener('click', showHelp);
 document.querySelector('#settings-button')!.addEventListener('click', showSettings);
 document.querySelector('#import-legacy-button')?.addEventListener('click',async()=>{try{if(!window.confirm('选择旧 QingYueLite-Data 文件夹。只复制恢复和历史数据到新目录，不修改旧版本；新版本恢复目录必须为空。继续？'))return;if(await window.qingyueNative?.importLegacy()){showToast('导入成功，正在恢复旧版标签。');await restorePreviousSession();}}catch(e){showToast(String(e),'error');}});
+document.querySelector('#cleanup-associations-button')?.addEventListener('click',async()=>{
+ const button=document.querySelector<HTMLButtonElement>('#cleanup-associations-button')!;
+ button.disabled=true;
+ try{
+  const result=await window.qingyueNative!.cleanupAssociations();
+  await showSettings();showToast(result.removed?'已清理 '+result.removed+' 项失效关联，保留有效版本与文档数据':'未发现可安全清理的失效关联');
+ }catch(error){showToast('清理关联失败：'+String(error),'error');}finally{button.disabled=false;}
+});
 document.querySelector('#shortcut-settings-button')!.addEventListener('click', showShortcutManager);
 document.querySelectorAll<HTMLButtonElement>('.view-tab').forEach((button) => button.addEventListener('click', () => applyView(button.dataset.mode as ViewMode)));
 document.querySelector('#outline-button')!.addEventListener('click', () => setOutlineOpen(!outlinePanel.classList.contains('open')));
 document.querySelector('#outline-close')!.addEventListener('click', () => setOutlineOpen(false));
-document.querySelector('#project-button')!.addEventListener('click', () => setProjectOpen(!projectPanel.classList.contains('open')));
+document.querySelector('#project-button')!.addEventListener('click',()=>{
+ const opening=!projectPanel.classList.contains('open');setProjectOpen(opening);
+ if(opening&&projectRoot&&!projectTreeLoaded)void loadProject(projectRoot).catch(()=>{clearProject();showToast('无法读取原文件夹','error');});
+});
 document.querySelector('#project-close')!.addEventListener('click', () => setProjectOpen(false));
 document.querySelector('#open-folder-button')!.addEventListener('click', chooseProject);
 document.querySelector('#project-search-button')!.addEventListener('click', searchProject);
@@ -3315,7 +3357,11 @@ document.querySelectorAll<HTMLButtonElement>('#confirm-modal [data-choice]').for
 }));
 
 document.querySelector('#settings-close')!.addEventListener('click',()=>{setSettingsUpdateOpen(false);settingsModal.hidden=true;});
-document.querySelector('#settings-update-toggle')!.addEventListener('click',event=>{event.stopPropagation();setSettingsUpdateOpen(document.querySelector<HTMLElement>('#settings-update-popover')!.hidden);});
+document.querySelector('#settings-update-toggle')!.addEventListener('click',event=>{
+ event.stopPropagation();
+ if(__TAURI_LITE__){void window.qingyue.openExternal('https://github.com/HeYun0576/qingyue/releases').catch(error=>showToast(String(error),'error'));return;}
+ setSettingsUpdateOpen(document.querySelector<HTMLElement>('#settings-update-popover')!.hidden);
+});
 settingsModal.addEventListener('click',event=>{
   if(event.target===settingsModal){setSettingsUpdateOpen(false);settingsModal.hidden=true;}
   else if(event.target instanceof Element&&!event.target.closest('#settings-update-popover,#settings-update-toggle'))setSettingsUpdateOpen(false);
@@ -3324,7 +3370,7 @@ document.querySelector('#default-apps-button')!.addEventListener('click', () => 
 document.querySelector('#update-button')!.addEventListener('click', async () => {
   const button = document.querySelector<HTMLButtonElement>('#update-button')!;
   const action = button.dataset.action || 'check';
-  if (action === 'releases') return void window.qingyue.openExternal(__TAURI_LITE__ ? 'https://github.com/HeYun0576/qingyue/actions/workflows/lite-tauri.yml' : 'https://github.com/HeYun0576/qingyue/releases');
+  if (action === 'releases') return void window.qingyue.openExternal('https://github.com/HeYun0576/qingyue/releases').catch(error=>showToast(String(error),'error'));
   if (action === 'disabled') return;
   button.disabled = true;
   try {
