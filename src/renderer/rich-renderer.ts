@@ -92,10 +92,17 @@ async function renderBlock(root: HTMLElement, host: HTMLElement, kind: string, s
   if (!host.isConnected || !root.contains(host)) return;
   const canvas=node('div',undefined,'qy-chart-canvas'); host.append(canvas);
   const chart=echarts.init(canvas,theme==='dark'?'dark':undefined,{renderer:'svg',width:Math.max(300,host.clientWidth||width),height:360});
-  const resize=new ResizeObserver(()=>{if (canvas.clientWidth>0 && !chart.isDisposed()) chart.resize({width:canvas.clientWidth,height:360});});
-  register(root,()=>{resize.disconnect();chart.dispose();});
+  let frame=0,lastWidth=Math.max(300,host.clientWidth||width);
+  const resize=new ResizeObserver(()=>{
+    if(frame)return;
+    frame=requestAnimationFrame(()=>{
+      frame=0;const next=canvas.clientWidth;
+      if(next>0&&next!==lastWidth&&!chart.isDisposed()){lastWidth=next;chart.resize({width:next,height:360});}
+    });
+  });
   try {chart.setOption(options as EChartsOption,{notMerge:true,lazyUpdate:false});resize.observe(canvas);}
-  catch(error){resize.disconnect();chart.dispose();throw error;}
+  catch(error){resize.disconnect();if(frame)cancelAnimationFrame(frame);chart.dispose();throw error;}
+  register(root,()=>{resize.disconnect();if(frame)cancelAnimationFrame(frame);if(!chart.isDisposed())chart.dispose();});
   const imageUri=()=>chart.getDataURL({type:'svg',excludeComponents:['toolbox']});
   exportButton(host,'导出 SVG',()=>saveImage(imageUri(),'svg'));
   exportButton(host,'导出 PNG',async()=>{

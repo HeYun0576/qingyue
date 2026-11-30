@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: studio-verify-${{ github.ref }}
   cancel-in-progress: true
@@ -22,9 +23,27 @@ jobs:
           node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Dependency advisory inventory (report only)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release/audit | Out-Null
+          pnpm audit --json 2> release/audit/pnpm-audit-stderr.txt | Out-File -Encoding utf8 release/audit/pnpm-audit.json
+          $code=$LASTEXITCODE
+          Set-Content release/audit/pnpm-audit-exit.txt $code
+          Write-Host "pnpm audit exit code: $code (inspect artifact, not a clean bill of health)"
+          exit 0
+      - name: Upload dependency advisory inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Studio-0.9-dependency-audit
+          path: release/audit/
+          if-no-files-found: warn
       - run: pnpm run typecheck
       - run: pnpm run test
       - run: pnpm run build:studio
+      - name: Studio navigation, IPC and export safety smoke
+        run: pnpm exec electron tests/security-smoke.cjs
       - name: Studio component creation smoke
         run: pnpm exec electron tests/studio-smoke.cjs
       - name: Studio editable whiteboard and mindmap scene smoke
@@ -43,6 +62,11 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Verify actual packaged Studio runtime
         run: node scripts/studio-package-smoke.cjs
+      - name: Actual Studio install, custom-path upgrade and uninstall
+        shell: pwsh
+        run: ./scripts/test-studio-upgrade.ps1
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: pnpm run build:web
       - name: Full renderer regression
         run: pnpm exec electron tests/electron-smoke.cjs
@@ -79,30 +103,30 @@ jobs:
       - name: Upload Studio preview artifacts (no Release publication)
         uses: actions/upload-artifact@v4
         with:
-          name: QingYue-Studio-0.8.0-alpha.1-Windows-x64
+          name: QingYue-Studio-0.9.0-alpha.1-Windows-x64
           path: |
-            release/studio/QingYue-Studio-0.8.0-alpha.1-Portable-x64.exe
-            release/studio/QingYue-Studio-0.8.0-alpha.1-Setup-x64.exe
+            release/studio/QingYue-Studio-0.9.0-alpha.1-Portable-x64.exe
+            release/studio/QingYue-Studio-0.9.0-alpha.1-Setup-x64.exe
           if-no-files-found: error
           retention-days: 30
       - name: Upload synthetic publication examples
         uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.8-publication-demo
+          name: Studio-0.9-publication-demo
           path: release/studio-publication-demo/
           if-no-files-found: error
           retention-days: 30
       - name: Upload actual advanced chart demonstration
         uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.8-advanced-demo
+          name: Studio-0.9-advanced-demo
           path: release/studio-advanced-demo/
           if-no-files-found: error
           retention-days: 30
       - name: Upload actual editable scene demonstration
         uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.8-scenes-demo
+          name: Studio-0.9-scenes-demo
           path: release/studio-scenes-demo/
           if-no-files-found: error
           retention-days: 30

@@ -80,7 +80,7 @@ interface Window {
     writeXlsx(payload: { path: string; sourcePath: string; changes: Array<{ sheetName: string; row: number; column: number; value: string }> }): Promise<OfficeFileBase>;
     loadTree(root: string): Promise<{ root: string; items: Array<{ type: 'file' | 'directory'; name: string; path: string; relative: string; depth: number }>; truncated: boolean }>;
     searchFolder(payload: { root: string; query: string; matchCase: boolean }): Promise<Array<{ path: string; relative: string; line: number; column: number; preview: string; matchKind?: 'text' | 'filename' | 'office'; officeKind?: 'docx' | 'xlsx'; sheetName?: string; row?: number; cellColumn?: number }>>;
-    replaceFolder(payload: { root: string; search: string; replacement: string; matchCase: boolean }): Promise<{ changed: string[]; backupRoot: string | null }>;
+    replaceFolder(payload: { root: string; search: string; replacement: string; matchCase: boolean }): Promise<{ changed: string[]; backupRoot: string | null; skipped?: {path:string;reason:string}[] }>;
     saveSession(payload: unknown): Promise<boolean>;
     loadSession(): Promise<unknown>;
     saveHistory(payload: { identity: string; name: string; content: string }): Promise<boolean>;

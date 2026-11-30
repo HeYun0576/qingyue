@@ -3,7 +3,7 @@ const rootKeys = new Set(['title','legend','tooltip','grid','xAxis','yAxis','rad
 const seriesTypes = new Set(['bar','line','pie','scatter','effectScatter','radar','heatmap','boxplot','candlestick','sankey','funnel','gauge','treemap','tree','graph','sunburst','pictorialBar','lines','parallel','themeRiver']);
 const blocked = new Set(['__proto__','prototype','constructor','link','url','href','image','renderItem','formatter','itemFormatter','valueFormatter','extraCssText','transform','graphic','toolbox','map','geo','media','baseOption']);
 export function parseRichJson(source) {
-  if (source.length > 512 * 1024) throw new Error('图表配置超过 512 KiB');
+  if (source.length > 512 * 1024 || new TextEncoder().encode(source).length > 512 * 1024) throw new Error('图表配置超过 512 KiB');
   const data = JSON.parse(source);
   let count = 0;
   function walk(value, depth) {

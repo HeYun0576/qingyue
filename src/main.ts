@@ -16,6 +16,7 @@ import { splitEmbeddedAssets, serializeEmbeddedAssets, embeddedReferences, addEm
 import { imageExtensions, prepareImage, assetAlt, safeSvg } from './assets/images';
 import { renderRichBlocks, disposeRichBlocks, staticRichExport } from './renderer/rich-renderer';
 import { rasterizeVisual } from './renderer/export-images';
+import {MAX_MERMAID_BLOCKS,MAX_MERMAID_BYTES,validateMermaidSource} from './renderer/diagram-guard.mjs';
 import {findLiteral,wrapMatch,type SearchMatch} from '../electron/search-core.mjs';
 import {findRendered,clearRenderedHighlights,paintRenderedHighlights,revealRenderedHit,appendHighlightedText,type RangeHit} from './renderer/document-search';
 
@@ -378,6 +379,7 @@ let restoringSession = true;
 let mermaidPromise: Promise<typeof import('mermaid')> | null = null;
 let mermaidTask: Promise<void> = Promise.resolve();
 let markdownGeneration=0;
+let previewStale=false;
 let studioVisualEnabled=false;
 let studioVisualController:import('./studio/visual-editor').VisualController|null=null;
 type SpeechQueueItem = { text: string; element?: HTMLElement; line?: number };
@@ -764,11 +766,19 @@ async function closeTabs(ids: string[]) {
   captureActiveTab();
   const candidates = tabs.filter((tab) => ids.includes(tab.id));
   if (!candidates.length) return;
-  const dirtyTabs = candidates.filter((tab) => tab.dirty);
-  if (dirtyTabs.length && !window.confirm(`${dirtyTabs.length} 个标签包含未保存内容。关闭后仍可从历史版本恢复，确定继续吗？`)) return;
-  await Promise.all(dirtyTabs.filter((tab) => tab.kind === 'text' && tab.model).map((tab) => window.qingyue.saveHistory({
-    identity: tab.path || tab.id, name: tab.name, content: textWithAssets(tab),
-  })));
+  if(candidates.some(tab=>savingTabs.has(tab.id)||closingTabs.has(tab.id)))return showToast('文档正在保存或关闭，请稍后重试');
+  const dirtyTabs=candidates.filter(tab=>tab.dirty);
+  if(dirtyTabs.length&&!window.confirm(dirtyTabs.length+' 个标签包含未保存内容。文本将先写入本地历史；Office 未保存内容没有文本历史备份。确定关闭吗？'))return;
+  const snapshots=candidates.map(tab=>({tab,model:tab.model,dirty:tab.dirty,content:tab.dirty&&tab.kind==='text'&&tab.model?textWithAssets(tab):undefined,office:tab.kind==='docx'?tab.docxHtml:tab.kind==='xlsx'?JSON.stringify(Array.from(tab.excelChanges||[])):undefined}));
+  candidates.forEach(tab=>closingTabs.add(tab.id));
+  try{
+    for(const item of snapshots){
+      if(item.dirty&&item.content!==undefined&&!await window.qingyue.saveHistory({identity:item.tab.path||item.tab.id,name:item.tab.name,content:item.content}))throw Error('未保存内容无法写入历史，请先保存或另存副本');
+    }
+    captureActiveTab();
+    if(snapshots.some(({tab,model,dirty,content,office})=>!tabs.includes(tab)||tab.model!==model||tab.dirty!==dirty||(content!==undefined&&textWithAssets(tab)!==content)||(tab.kind==='docx'&&tab.docxHtml!==office)||(tab.kind==='xlsx'&&JSON.stringify(Array.from(tab.excelChanges||[]))!==office)))throw Error('关闭期间文档已变化，已保留标签');
+  }catch(error){showToast(String(error),'error');return;}
+  finally{candidates.forEach(tab=>closingTabs.delete(tab.id));}
   const activeIndex = tabs.findIndex((tab) => tab.id === activeTabId);
   const activeClosing = ids.includes(activeTabId);
   tabs = tabs.filter((tab) => !ids.includes(tab.id));
@@ -1139,7 +1149,7 @@ function renderMarkdown() {
   window.clearTimeout(renderTimer); renderTimer=0;
   if(__STUDIO__){if(!flushStudioVisualDraft())return;disposeStudioVisual();}
   if (currentDocumentKind !== 'text' || !markdownDocument) return;
-  markdownGeneration++;
+  previewStale=false;markdownGeneration++;
   const source = normalizeEmbeddedAudio(editor.getValue());
   const html = md.render(source, { references: embeddedReferences(activeTab()?.embeddedAssets) });
   clearRenderedHighlights();
@@ -1186,11 +1196,11 @@ async function renderMermaidNow(force = false, root:HTMLElement = preview, darkO
   const blocks = [...root.querySelectorAll<HTMLElement>('pre code.language-mermaid')];
   if (!blocks.length) return;
   try {
-    mermaidPromise ||= import('mermaid');
+    mermaidPromise ||= import('mermaid').catch(error=>{mermaidPromise=undefined;throw error;});
     const { default: mermaid } = await mermaidPromise;
     const dark = darkOverride ?? (appShell.dataset.theme === 'dark');
     mermaid.initialize({
-      startOnLoad: false, securityLevel: 'strict', theme: 'base', htmlLabels: true,
+      startOnLoad: false, securityLevel: 'strict', theme: 'base', htmlLabels: true,maxTextSize:MAX_MERMAID_BYTES,maxEdges:500,
       fontFamily: 'Segoe UI, Microsoft YaHei UI, sans-serif',
       themeVariables: {
         darkMode: dark, background: dark ? '#20252d' : '#ffffff',
@@ -1208,6 +1218,8 @@ async function renderMermaidNow(force = false, root:HTMLElement = preview, darkO
       container.className = 'mermaid-diagram';
       container.dataset.source = source;
       try {
+        if(index>=MAX_MERMAID_BLOCKS)throw Error('每篇文档最多渲染 '+MAX_MERMAID_BLOCKS+' 个 Mermaid 图表');
+        validateMermaidSource(source);
         const { svg: diagram } = await mermaid.render(`qingyue-mermaid-${Date.now()}-${index}`, source);
         // Some Mermaid diagrams use XHTML labels inside SVG foreignObject. SVG-only
         // sanitization removed that text; allow safe HTML while still stripping scripts.
@@ -1366,9 +1378,9 @@ function updateActiveOutlineItem() {
   });
 }
 
-function scheduleRender() {
-  window.clearTimeout(renderTimer);
-  renderTimer = window.setTimeout(renderMarkdown, 120);
+function scheduleRender(){
+  previewStale=true;window.clearTimeout(renderTimer);renderTimer=0;
+  if(currentDocumentKind==='text'&&markdownDocument&&currentView!=='edit')renderTimer=window.setTimeout(renderMarkdown,120);
 }
 
 function setDirty(value: boolean) {
@@ -1400,7 +1412,8 @@ function updateStats() {
   const value = editor.getValue();
   const lines = editor.getModel()?.getLineCount() || 1;
   if (markdownDocument) {
-    const plain = value.replace(/```[\s\S]*?```/g, '').replace(/[#>*_`\[\]()-]/g, ' ').trim();
+    const visible=value.includes('[qy-studio-scene-')?value.replace(/^\[qy-studio-scene-[a-f0-9]{32}\]: #qy-studio-scene-v1-[A-Za-z0-9_-]+\r?$/gm,''):value;
+    const plain = visible.replace(/```[\s\S]*?```/g, '').replace(/[#>*_`\[\]()-]/g, ' ').trim();
     const cjk = plain.match(/[\u3400-\u9fff\uf900-\ufaff]/g)?.length || 0;
     const words = plain.replace(/[\u3400-\u9fff\uf900-\ufaff]/g, ' ').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g)?.length || 0;
     documentStats.textContent = `${cjk + words} 字 · ${lines} 行`;
@@ -1421,7 +1434,7 @@ function applyView(mode: ViewMode) {
   document.querySelectorAll<HTMLButtonElement>('.view-tab[data-mode]').forEach((button) => button.classList.toggle('active', button.dataset.mode === mode && (!__STUDIO__||!studioVisualEnabled)));
   if(__STUDIO__)syncStudioVisualMode();
   if (activeTab()) activeTab()!.view = mode;
-  requestAnimationFrame(() => { editor.layout(); if (mode !== 'edit') void renderMermaidDiagrams(); if(!findPanel.hidden){syncFindScope();refreshDocumentFind(true,true);} });
+  requestAnimationFrame(() => {if(currentView!==mode)return;editor.layout();if(mode!=='edit'){if(previewStale||renderTimer)renderMarkdown();else void renderMermaidDiagrams();}if(!findPanel.hidden){syncFindScope();refreshDocumentFind(true,true);} });
   scheduleSessionSave();
 }
 
@@ -1705,6 +1718,7 @@ function diskVersionOf(value:unknown):DiskVersion|undefined {
   return typeof v.revision==='string'&&/^[a-f0-9]{64}$/.test(v.revision)&&typeof v.size==='number'&&Number.isFinite(v.size)&&v.size>=0&&typeof v.modifiedAt==='number'&&Number.isFinite(v.modifiedAt)?{revision:v.revision,size:v.size,modifiedAt:v.modifiedAt}:undefined;
 }
 const savingTabs=new Set<string>();
+const closingTabs=new Set<string>();
 let diskCheckRunning=false;
 const pathKey=(p:string)=>p.replace(/\\/g,'/').toLowerCase();
 function renderDiskConflict(){
@@ -1739,7 +1753,7 @@ async function checkActiveDisk(force=false){
   const tab=activeTab();
   if(diskCheckRunning||appShell.dataset.ready!=='true'||loadingContent||document.hidden||!tab||tab.kind!=='text'||!tab.path||!tab.model||!tab.diskVersion||savingTabs.has(tab.id))return;
   const path=tab.path,model=tab.model,version=tab.diskVersion;
-  const current=()=>activeTab()===tab&&tab.path===path&&tab.model===model&&tab.diskVersion===version&&!savingTabs.has(tab.id);
+  const current=()=>activeTab()===tab&&tab.path===path&&tab.model===model&&tab.diskVersion===version&&!savingTabs.has(tab.id)&&!closingTabs.has(tab.id);
   diskCheckRunning=true;
   try{
     const stat=await window.qingyue.statFile(path);
@@ -1768,16 +1782,16 @@ async function checkActiveDisk(force=false){
 }
 async function reloadActiveDisk(){
   const tab=activeTab();
-  if(!tab||tab.kind!=='text'||!tab.path||!tab.model||savingTabs.has(tab.id)||diskCheckRunning)return;
+  if(!tab||tab.kind!=='text'||!tab.path||!tab.model||savingTabs.has(tab.id)||closingTabs.has(tab.id)||diskCheckRunning||!utilityModal.hidden||!settingsModal.hidden||!confirmModal.hidden)return;
   if(__STUDIO__&&!flushStudioVisualDraft())return;
   if((tab.dirty||tab.bookmarks.length||tab.annotations.length)&&!window.confirm('重新读取将替换当前编辑内容；未保存文本会先写入本地历史。现有书签和批注保留原行号，可能需要重新定位。继续吗？'))return;
   const model=tab.model,path=tab.path,original=textWithAssets(tab),baseline=tab.diskVersion;
   diskCheckRunning=true;
   try{
     const file=tab.largeMode?await window.qingyue.readLargeFile(path):await window.qingyue.readFile(path);
-    if(activeTab()!==tab||tab.model!==model||tab.path!==path||tab.diskVersion!==baseline||textWithAssets(tab)!==original||savingTabs.has(tab.id))throw Error('读取期间文档已变化，请重试');
+    if(activeTab()!==tab||tab.model!==model||tab.path!==path||tab.diskVersion!==baseline||textWithAssets(tab)!==original||savingTabs.has(tab.id)||closingTabs.has(tab.id)||!utilityModal.hidden||!settingsModal.hidden||!confirmModal.hidden||(__STUDIO__&&studioVisualController?.editing()))throw Error('读取期间文档已变化，请重试');
     if(tab.dirty&&!await window.qingyue.saveHistory({identity:path,name:tab.name,content:original}))throw Error('未保存内容无法备份，请先另存副本');
-    if(activeTab()!==tab||tab.model!==model||tab.path!==path||tab.diskVersion!==baseline||textWithAssets(tab)!==original||savingTabs.has(tab.id))throw Error('读取期间文档已变化，请重试');
+    if(activeTab()!==tab||tab.model!==model||tab.path!==path||tab.diskVersion!==baseline||textWithAssets(tab)!==original||savingTabs.has(tab.id)||closingTabs.has(tab.id)||!utilityModal.hidden||!settingsModal.hidden||!confirmModal.hidden||(__STUDIO__&&studioVisualController?.editing()))throw Error('读取期间文档已变化，请重试');
     applyDiskReload(tab,file);showToast('已重新读取磁盘文件');
   }catch(error){showToast(error instanceof Error?error.message:String(error),'error');}
   finally{diskCheckRunning=false;}
@@ -1788,7 +1802,7 @@ async function saveCurrent(saveAs = false,copyOnly=false): Promise<boolean> {
   const savingTab=activeTab();
   if(!savingTab){showToast('请先打开或新建文档');return false;}
   if(currentDocumentKind!=='text')return saveOffice(saveAs);
-  if(savingTabs.has(savingTab.id))return false;
+  if(savingTabs.has(savingTab.id)||closingTabs.has(savingTab.id))return false;
   savingTabs.add(savingTab.id);
   const originalPath=savingTab.path;
   let destination=originalPath;
@@ -3281,13 +3295,18 @@ async function exportMarkdown(format: ExportFormat) {
   if (!activeTab()) return showToast('请先打开或新建文档');
   const option = exportFormatOptions.find((item) => item.id === format);
   if (option?.available && !option.available()) return showToast('当前文件类型不支持该导出格式');
-  const exportTab = activeTab();
+  const exportTab=activeTab()!;
+  const sourceSignature=()=>exportTab.kind==='text'?textWithAssets(exportTab):exportTab.kind==='docx'?wordEditor.innerHTML:JSON.stringify([activeSheetIndex,...excelChanges]);
+  const source=sourceSignature(),model=exportTab.model,sourcePath=exportTab.path;
+  const valid=()=>activeTab()===exportTab&&exportTab.model===model&&exportTab.path===sourcePath&&sourceSignature()===source&&(!__STUDIO__||!studioVisualController?.editing());
   if (markdownDocument) { if (renderTimer || currentView === 'edit') renderMarkdown(); await renderMermaidDiagrams(true); if(__TAURI_LITE__)await pendingNativeImages; }
-  if (activeTab() !== exportTab) return showToast('文档已切换，请重新导出');
+  if (!valid()) return showToast('文档已变化，请重新导出','error');
   const stem = currentName.replace(/\.[^.]+$/, '');
   const destination = await window.qingyue.saveAsDialog(`${stem}.${format}`);
-  if (!destination || activeTab() !== exportTab) return;
-  try {
+  if(!destination)return;
+  try{
+    if(!valid())throw Error('文档已变化，请重新导出');
+    if(tabs.some(tab=>tab.path&&pathKey(tab.path)===pathKey(destination)))throw Error('导出不能覆盖已打开的源文件，请选择不同文件名');
     if (format === 'md') await window.qingyue.writeFile({ path: destination, content: documentToMarkdown(), encoding: 'utf8' });
     else if (format === 'txt') {
       const text = plainTextForExport();
@@ -3299,9 +3318,11 @@ async function exportMarkdown(format: ExportFormat) {
       const blocks = currentDocumentKind === 'text' && !markdownDocument
         ? editor.getValue().split(/\r?\n/).map((text) => ({ type: 'paragraph', runs: [{ text }] }))
         : await serializeWordExportBlocks(exportRoot);
+      if(!valid())throw Error('文档已变化，取消导出');
       await window.qingyue.writeDocx({ path: destination, blocks });
     } else {
       const html = await exportHtmlDocument();
+      if(!valid())throw Error('文档已变化，取消导出');
       if (format === 'pdf') await window.qingyue.exportPdf({ path: destination, html });
       else await window.qingyue.exportHtml({ path: destination, html });
     }
@@ -3345,7 +3366,7 @@ async function showStudioPublisher(){
         if(!destination)return false;
         if(!valid())throw Error('文档已变化，取消导出');
         if(!destination.toLowerCase().endsWith('.'+format))throw Error('请使用 .'+format+' 扩展名');
-        if(tab.path&&destination.toLowerCase()===tab.path.toLowerCase())throw Error('出版物不能覆盖源文档');
+        if(tabs.some(item=>item.path&&pathKey(item.path)===pathKey(destination)))throw Error('出版物不能覆盖已打开的源文档');
         if(format==='docx'){
           const body=output.body.cloneNode(true) as HTMLElement;
           body.querySelectorAll('math').forEach(math=>{const annotation=math.querySelector('annotation');math.replaceWith(document.createTextNode('[公式：'+(annotation?.textContent||math.textContent||'')+']'));});
@@ -3480,10 +3501,22 @@ async function replaceProject() {
   const search = document.querySelector<HTMLInputElement>('#project-query')!.value;
   const replacement = document.querySelector<HTMLInputElement>('#project-replacement')!.value;
   if (!search) return showToast('请先输入查找内容');
-  if (!window.confirm(`将在整个文件夹中把“${search}”替换为“${replacement}”。轻阅会先创建备份，确定继续吗？`)) return;
-  const result = await window.qingyue.replaceFolder({ root: projectRoot, search, replacement, matchCase: document.querySelector<HTMLInputElement>('#project-case')!.checked });
-  showToast(result.changed.length ? `已修改 ${result.changed.length} 个文件，备份位于 .qingyue-backup` : '没有文件需要修改');
-  await searchProject();
+  if(__STUDIO__&&!flushStudioVisualDraft())return;
+  const root=projectRoot,prefix=pathKey(root).replace(/\/+$/,'')+'/';
+  if(tabs.some(tab=>tab.path&&pathKey(tab.path).startsWith(prefix)&&(tab.dirty||savingTabs.has(tab.id))))return showToast('项目内存在未保存或正在保存的文档，请先保存后再批量替换','error');
+  if(!window.confirm('将在整个文件夹中执行文本替换，并为每个修改文件备份原始字节。创作场景和冲突文件会跳过。确定继续吗？'))return;
+  try{
+    const result=await window.qingyue.replaceFolder({root,search,replacement,matchCase:document.querySelector<HTMLInputElement>('#project-case')!.checked});
+    showToast('已修改 '+result.changed.length+' 个文件，跳过 '+(result.skipped?.length||0)+' 个'+(result.backupRoot?'；原始备份位于 .qingyue-backup':''));
+    if(result.skipped?.length){
+      const panel=showUtility('批量替换结果'),summary=document.createElement('p');
+      summary.textContent='已修改 '+result.changed.length+' 个文件，以下 '+result.skipped.length+' 个文件未修改：';panel.append(summary);
+      for(const item of result.skipped.slice(0,200)){const row=document.createElement('p');row.textContent=item.path+' · '+item.reason;panel.append(row);}
+      if(result.skipped.length>200){const note=document.createElement('p');note.textContent='仅显示前 200 项。';panel.append(note);}
+    }
+    if(projectRoot===root)await searchProject();
+    void checkActiveDisk(true);
+  }catch(error){showToast(String(error),'error');}
 }
 
 function applyAppearance() {
@@ -3728,9 +3761,9 @@ preview.addEventListener('click', (event) => {
   if (localPath) {
     event.preventDefault();
     openFile(localPath);
-  } else if (/^https?:\/\//i.test(anchor.href)) {
+  } else if (/^(https?:\/\/|mailto:)/i.test(anchor.href)) {
     event.preventDefault();
-    window.qingyue.openExternal(anchor.href);
+    void window.qingyue.openExternal(anchor.href).catch(error=>showToast(String(error),'error'));
   }
 });
 
@@ -4008,12 +4041,14 @@ window.qingyue.onRequestClose(async () => {
     if(__STUDIO__&&!flushStudioVisualDraft()){window.qingyue.respondToClose(false);return;}
     await startupReady;
     captureActiveTab();
+    if(savingTabs.size||closingTabs.size||tabs.some(tab=>tab.dirty&&tab.kind==='text'&&tab.largeMode)){
+      showToast('存在正在保存或未保存的大文件，请先完成保存再退出','error');window.qingyue.respondToClose(false);return;
+    }
     await window.qingyue.saveSession(serializeSession());
     await Promise.all(tabs.filter((tab) => tab.dirty && tab.kind === 'text' && tab.model).map((tab) => window.qingyue.saveHistory({ identity: tab.path || tab.id, name: tab.name, content: textWithAssets(tab) })));
     window.qingyue.respondToClose(true);
   } catch {
-    const choice = await confirmBeforeDestructive('自动恢复数据写入失败。仍然退出可能丢失未保存内容。');
-    window.qingyue.respondToClose(choice === 'discard');
+    window.qingyue.respondToClose(window.confirm('自动恢复数据写入失败。仍然退出可能丢失未保存内容，确定退出吗？'));
   }
 });
 window.qingyue.onFullscreenChanged((enabled) => {
