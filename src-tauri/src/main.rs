@@ -9,6 +9,30 @@ use storage::{Result,err,MIB};
 #[derive(Default)]struct Grants{files:HashSet<PathBuf>,folders:HashSet<PathBuf>,media_roots:HashSet<PathBuf>,writes:HashSet<PathBuf>}
 struct Host{data:PathBuf,portable:bool,grants:Mutex<Grants>,pending:Mutex<Vec<String>>,ready:AtomicBool,close_allowed:AtomicBool,store_lock:Mutex<()>,prints:Mutex<HashMap<String,String>>}
 type Shared=Arc<Host>;
+fn startup_log(data:&Path,message:&str){
+ use std::io::Write;
+ let path=data.join("startup.log");
+ if fs::metadata(&path).map(|m|m.len()>128*1024).unwrap_or(false){let _=fs::rename(&path,data.join("startup.previous.log"));}
+ if let Ok(mut file)=fs::OpenOptions::new().create(true).append(true).open(&path){
+  let text=message.replace(['\r','\n']," ");let _=writeln!(file,"{} {}",storage::stamp(),text.chars().take(1024).collect::<String>());
+ }
+}
+#[cfg(feature="ci-smoke")]
+fn smoke_enabled(host:&Host)->bool{
+ std::env::var("QY_CI_SMOKE").as_deref()==Ok("1")&&host.data.parent().is_some_and(|p|p.join("qy-ci-fixture.marker").is_file())
+}
+#[cfg(feature="ci-smoke")]
+fn smoke_context(host:&Host)->Result<Value>{
+ if !smoke_enabled(host){return Err("CI fixture missing".into())}
+ let root=host.data.parent().ok_or("CI fixture directory missing")?;
+ let fixture=allow_file(host,&root.join("demo.md"))?;
+ let _=allow_folder(host,root)?;
+ let pdf=allow_write(host,&root.join("native-smoke.pdf"))?;
+ let html=allow_write(host,&root.join("native-smoke.html"))?;
+ let copy=allow_write(host,&root.join("native-smoke-copy.md"))?;
+ Ok(json!({"fixture":fixture,"root":root,"pdf":pdf,"html":html,"copy":copy}))
+}
+
 fn input(v:&Value)->Result<&str>{v.as_str().ok_or("参数必须是字符串".into())}
 fn field<'a>(v:&'a Value,k:&str)->Result<&'a str>{v[k].as_str().ok_or_else(||format!("缺少 {k}"))}
 fn absolute(p:&str)->Result<PathBuf>{let p=PathBuf::from(p);if !p.is_absolute(){return Err("路径必须为绝对路径".into())}Ok(p)}
@@ -93,7 +117,18 @@ async fn qingyue_command(window:WebviewWindow,app:tauri::AppHandle,host:tauri::S
  let host=host.inner().clone();
  match op.as_str(){
  "startup_files"=>Ok(json!(std::mem::take(&mut *host.pending.lock().map_err(err)?))),
- "renderer_ready"=>{let mut pending=host.pending.lock().map_err(err)?;host.ready.store(true,Ordering::SeqCst);Ok(json!(std::mem::take(&mut *pending)))}
+ "renderer_ready"=>{let mut pending=host.pending.lock().map_err(err)?;host.ready.store(true,Ordering::SeqCst);startup_log(&host.data,"renderer-ipc-ready");Ok(json!(std::mem::take(&mut *pending)))}
+ "frontend_ready"=>{startup_log(&host.data,if payload.as_bool()==Some(true){"frontend-ready opened=true"}else{"frontend-ready opened=false"});Ok(Value::Null)}
+ "frontend_failed"=>{startup_log(&host.data,"frontend-startup-failed");Ok(Value::Null)}
+ #[cfg(feature="ci-smoke")]
+ "ci_smoke_context"=>smoke_context(&host),
+ #[cfg(feature="ci-smoke")]
+ "ci_smoke_report"=>{
+  if !smoke_enabled(&host){return Err("CI fixture missing".into())}
+  let bytes=serde_json::to_vec(&payload).map_err(err)?;if bytes.len()>65536{return Err("CI report too large".into())}
+  storage::atomic(&host.data.join("ci-smoke-report.json"),&bytes)?;
+  startup_log(&host.data,if payload["ok"].as_bool()==Some(true){"ci-smoke-passed"}else{"ci-smoke-failed"});Ok(Value::Null)
+ }
  "set_dirty"=>Ok(Value::Null),
  "close_response"=>{if payload.as_bool()==Some(true){host.close_allowed.store(true,Ordering::SeqCst);window.close().map_err(err)?;}Ok(Value::Null)}
  "set_fullscreen"=>{let value=payload.as_bool().unwrap_or(false);window.set_fullscreen(value).map_err(err)?;let _=window.emit("qy-fullscreen",value);Ok(Value::Null)}
@@ -164,12 +199,17 @@ fn main(){
  let exe=std::env::current_exe().expect("executable path");let cwd=std::env::current_dir().unwrap_or_default();
  let portable=exe.parent().is_some_and(|p|p.join("QingYue-Portable.txt").is_file());
  let data=if portable{exe.parent().unwrap().join("QingYueLite-Tauri-Data")}else{PathBuf::from(std::env::var_os("APPDATA").expect("APPDATA")).join("QingYueLite-Tauri-Data")};
- fs::create_dir_all(&data).expect("create application data directory");
+ fs::create_dir_all(data.join("WebView2")).expect("create application data directory");
+ let panic_data=data.clone();
+ let previous_hook=std::panic::take_hook();
+ std::panic::set_hook(Box::new(move|info|{startup_log(&panic_data,&format!("native-panic: {info}"));previous_hook(info);}));
+ startup_log(&data,"native-start");
+ match tauri::webview_version(){Ok(v)=>startup_log(&data,&format!("webview2-version: {v}")),Err(e)=>startup_log(&data,&format!("webview2-version-unavailable: {e}"))}
  let host=Arc::new(Host{data,portable,grants:Mutex::new(Grants::default()),pending:Mutex::new(vec![]),ready:AtomicBool::new(false),close_allowed:AtomicBool::new(false),store_lock:Mutex::new(()),prints:Mutex::new(HashMap::new())});
  restore_grants(&host);
  *host.pending.lock().unwrap()=queue_args(&host,std::env::args().skip(1),&cwd);
  let initial=host.clone();let media=host.clone();let print=host.clone();
- tauri::Builder::default()
+ let result=tauri::Builder::default()
   .plugin(tauri_plugin_single_instance::init(|app,args,cwd|{
    let host=app.state::<Shared>();let files=queue_args(&host,args.into_iter().skip(1),Path::new(&cwd));
    if let Some(window)=app.get_webview_window("main"){let _=window.show();let _=window.unminimize();let _=window.set_focus();let mut pending=host.pending.lock().unwrap();if host.ready.load(Ordering::SeqCst){let _=window.emit("qy-open-files",files);}else{pending.extend(files);}}
@@ -185,17 +225,37 @@ fn main(){
    let geometry=storage::read_limit(&initial.data.join("window-state.json"),65536).ok().and_then(|b|serde_json::from_slice::<Value>(&b).ok()).unwrap_or(Value::Null);
    let width=geometry["width"].as_f64().unwrap_or(1440.0).clamp(900.0,3840.0);
    let height=geometry["height"].as_f64().unwrap_or(900.0).clamp(600.0,2160.0);
+   startup_log(&initial.data,"window-creating");
+   let log_data=initial.data.clone();
+   let load_data=initial.data.clone();
    WebviewWindowBuilder::new(app,"main",WebviewUrl::App("index.html".into()))
     .title("轻阅 Lite · Tauri").inner_size(width,height).min_inner_size(900.0,600.0).maximized(geometry["maximized"].as_bool().unwrap_or(false)).use_https_scheme(true).data_directory(initial.data.join("WebView2"))
-    .on_navigation(|url|(url.scheme()=="tauri"&&url.host_str()==Some("localhost"))||(url.scheme()=="https"&&url.host_str()==Some("tauri.localhost"))||(cfg!(debug_assertions)&&url.scheme()=="http"&&url.host_str()==Some("127.0.0.1")&&url.port()==Some(5173)))
+    .on_navigation(move|url|{
+      let allowed=(url.scheme()=="tauri"&&url.host_str()==Some("localhost"))||(url.scheme()=="https"&&url.host_str()==Some("tauri.localhost"))||(cfg!(debug_assertions)&&url.scheme()=="http"&&url.host_str()==Some("127.0.0.1")&&url.port()==Some(5173));
+      if !allowed{startup_log(&log_data,&format!("blocked-navigation: {}://{}",url.scheme(),url.host_str().unwrap_or("")));}
+      allowed
+    })
+    .on_page_load(move|window,event|{
+      if event.event()==tauri::webview::PageLoadEvent::Finished{
+        startup_log(&load_data,"webview-page-finished");
+        #[cfg(feature="ci-smoke")]
+        if smoke_enabled(&window.state::<Shared>()){
+          if let Err(e)=window.eval(include_str!("../../scripts/tauri-native-smoke.js")){startup_log(&load_data,&format!("ci-smoke-injection-failed: {e}"));}
+        }
+      }else{startup_log(&load_data,"webview-page-started");}
+    })
     .on_new_window(|url,_|{let _=open_url(url.as_str());tauri::webview::NewWindowResponse::Deny})
-    .build()?;Ok(())
+    .build()?;
+   startup_log(&initial.data,"window-created");
+   Ok(())
   })
   .on_window_event(|window,event|{if window.label()!="main"{return}let host=window.state::<Shared>();if let WindowEvent::CloseRequested{api,..}=event{if let (Ok(size),Ok(scale))=(window.inner_size(),window.scale_factor()){let geometry=json!({"width":size.width as f64/scale,"height":size.height as f64/scale,"maximized":window.is_maximized().unwrap_or(false)});if let Ok(bytes)=serde_json::to_vec(&geometry){let _=storage::atomic(&host.data.join("window-state.json"),&bytes);}}if host.ready.load(Ordering::SeqCst)&&!host.close_allowed.load(Ordering::SeqCst){api.prevent_close();let _=window.emit("qy-close-request",());}}})
   .on_webview_event(|webview,event|{if webview.label()!="main"{return}if let WebviewEvent::DragDrop(DragDropEvent::Drop{paths,position})=event{
    let host=webview.state::<Shared>();let paths=paths.iter().filter_map(|p|allow_file(&host,p).ok()).collect::<Vec<_>>();let scale=webview.window().scale_factor().unwrap_or(1.0);let _=webview.emit("qy-drop",json!({"paths":paths,"x":position.x/scale,"y":position.y/scale}));
   }})
-  .run(tauri::generate_context!()).expect("QingYue Tauri startup failed");
+  .run(tauri::generate_context!());
+ if let Err(e)=result{startup_log(&host.data,&format!("native-startup-failed: {e}"));std::process::exit(1);}
+ startup_log(&host.data,"native-exit");
 }
 
 #[cfg(test)]mod permission_tests{

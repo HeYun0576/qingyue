@@ -3303,4 +3303,9 @@ const startupReady = (async () => {
   const lateFiles = await window.qingyue.rendererReady();
   if (lateFiles.length) await openExternalFiles(lateFiles);
   appShell.dataset.ready = 'true';
-})();
+  if(__TAURI_LITE__)void window.qingyueNative?.reportReady(Boolean(activeTab())).catch(console.error);
+})().catch(error=>{
+  if(__TAURI_LITE__)void window.qingyueNative?.reportFailure().catch(console.error);
+  showToast('启动失败：'+String(error),'error');
+  throw error;
+});

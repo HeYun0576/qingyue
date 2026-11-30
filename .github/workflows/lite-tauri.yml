@@ -11,7 +11,7 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -25,14 +25,27 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          cache-on-failure: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
       - run: pnpm run test
       - run: pnpm run build:tauri
       - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Check or install Microsoft WebView2 runtime
+        shell: pwsh
+        run: ./scripts/ensure-webview2.ps1
       - run: pnpm dist:tauri
-      - name: Real WebView2 rendering, search and persistence smoke
-        run: node scripts/tauri-smoke.cjs src-tauri/target/release/qingyue-lite-tauri.exe tauri tauri-metrics.json
+      - name: Preserve production executable before CI-only feature build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force production-tauri | Out-Null
+          Copy-Item src-tauri/target/release/qingyue-lite-tauri.exe production-tauri/QingYueLiteTauri.exe
+      - name: Launch exact production executable without CDP
+        run: node scripts/tauri-native-runner.cjs production-tauri/QingYueLiteTauri.exe production tauri-production-metrics.json
+      - name: Build separate CI-only native integration executable
+        run: pnpm dlx @tauri-apps/cli@2.13.0 build --no-bundle --features ci-smoke --ci
+      - name: Real WebView2 integration — rendering, search, persistence and PDF
+        run: node scripts/tauri-native-runner.cjs src-tauri/target/release/qingyue-lite-tauri.exe integration tauri-metrics.json
       - name: Compare against released Electron Lite on the same runner (diagnostic)
         continue-on-error: true
         shell: pwsh
@@ -52,7 +65,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force release-tauri/portable | Out-Null
-          Copy-Item src-tauri/target/release/qingyue-lite-tauri.exe release-tauri/portable/QingYueLiteTauri.exe
+          Copy-Item production-tauri/QingYueLiteTauri.exe release-tauri/portable/QingYueLiteTauri.exe
           Set-Content release-tauri/portable/QingYue-Portable.txt 'Keep this file beside the executable.'
           Copy-Item docs/LITE-TAURI.md release-tauri/portable/README.md
           Compress-Archive -Path release-tauri/portable/* -DestinationPath release-tauri/QingYue-Lite-Tauri-0.3.0-alpha.1-Portable-x64.zip
@@ -67,7 +80,20 @@ jobs:
             release-tauri/*.zip
             release-tauri/SHA256SUMS.txt
             src-tauri/Cargo.lock
+            tauri-production-metrics.json
             tauri-metrics.json
             electron-metrics.json
           if-no-files-found: error
           retention-days: 30
+      - name: Upload startup and integration diagnostics even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: QingYue-Tauri-diagnostics
+          path: |
+            tauri-diagnostics/
+            tauri-production-metrics.json
+            tauri-metrics.json
+            electron-metrics.json
+          if-no-files-found: ignore
+          retention-days: 14

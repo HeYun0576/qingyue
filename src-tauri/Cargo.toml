@@ -5,6 +5,10 @@ edition = "2021"
 description = "QingYue Lite native WebView2 preview"
 license = "MIT"
 
+[features]
+# Test-only native smoke harness; never enabled in distributed bundles.
+ci-smoke = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

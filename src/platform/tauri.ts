@@ -1,7 +1,7 @@
 // Same typed frontend contract as the Electron preload; no Node or shell exposed.
 type NativeEvent<T>={payload:T};
 type TauriApi={core:{invoke<T>(cmd:string,args?:Record<string,unknown>):Promise<T>};event:{listen<T>(name:string,callback:(e:NativeEvent<T>)=>void):Promise<()=>void>}};
-declare global { interface Window {__TAURI__?:TauriApi; qingyueNative?:{drop(handler:(paths:string[],x:number,y:number)=>void):void;importLegacy():Promise<boolean>};} }
+declare global { interface Window {__TAURI__?:TauriApi; qingyueNative?:{drop(handler:(paths:string[],x:number,y:number)=>void):void;importLegacy():Promise<boolean>;reportReady(opened:boolean):Promise<void>;reportFailure():Promise<void>};} }
 export async function installTauriBridge(){
   const tauri=window.__TAURI__;if(!tauri)throw new Error('Tauri Runtime 未初始化');
   const call=<T>(op:string,payload:unknown=null)=>tauri.core.invoke<T>('qingyue_command',{op,payload}).catch(error=>{throw new Error(String(error));});
@@ -37,5 +37,5 @@ export async function installTauriBridge(){
     onRequestClose:callback=>event('qy-close-request',()=>callback()),onFullscreenChanged:callback=>event('qy-fullscreen',callback),
   };
   window.qingyue=api;
-  window.qingyueNative={drop(handler){event<{paths:string[];x:number;y:number}>('qy-drop',p=>handler(p.paths,p.x,p.y));},importLegacy:()=>call('import_legacy')};
+  window.qingyueNative={drop(handler){event<{paths:string[];x:number;y:number}>('qy-drop',p=>handler(p.paths,p.x,p.y));},importLegacy:()=>call('import_legacy'),reportReady:opened=>call('frontend_ready',opened),reportFailure:()=>call('frontend_failed')};
 }
