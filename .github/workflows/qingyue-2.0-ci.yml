@@ -1,0 +1,31 @@
+name: QingYue 2.0 CI
+on:
+  push:
+    branches: ['2.0']
+  pull_request:
+    branches: ['2.0']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qingyue-2.0-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run test
+      - run: pnpm run build:web
+      - run: pnpm run build:lite
+      - run: pnpm run stage:lite
