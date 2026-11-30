@@ -20,6 +20,7 @@ sha1 = "0.10"
 dunce = "1"
 tempfile = "3"
 percent-encoding = "2"
+base64 = "0.22"
 rfd = { version = "0.15", default-features = false }
 open = "5"
 mime_guess = "2"

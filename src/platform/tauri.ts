@@ -11,7 +11,8 @@ export async function installTauriBridge(){
     const pending=tauri.event.listen<T>(name,e=>callback(e.payload)).then(fn=>{remove=fn;if(disposed)fn();});
     listeners.push(pending);return ()=>{disposed=true;remove?.();};
   };
-  const binary=async (op:string,payload:unknown)=>Uint8Array.from(await call<number[]>(op,payload));
+  const binary=async (op:string,payload:unknown)=>Uint8Array.from(atob(await call<string>(op,payload)),c=>c.charCodeAt(0));
+  const encodeBinary=(bytes:Uint8Array)=>{const parts:string[]=[];for(let i=0;i<bytes.length;i+=0x8000)parts.push(String.fromCharCode(...bytes.subarray(i,i+0x8000)));return btoa(parts.join(''));};
   const unsupported=()=>Promise.reject(new Error('Lite 不包含 Office 功能'));
   const api:Window['qingyue']={
     takeStartupFiles:async()=>{await Promise.all(listeners);return call('startup_files');},
@@ -20,7 +21,7 @@ export async function installTauriBridge(){
     openDialog:()=>call('open_dialog'),openFolderDialog:()=>call('folder_dialog'),saveAsDialog:name=>call('save_dialog',name),
     getPathForFile:()=>'',readFile:path=>call('read_file',path),readLargeFile:path=>call('read_file',path),
     writeFile:p=>call('write_file',p),statFile:path=>call('stat_file',path),readBinary:path=>binary('read_binary',path),
-    writeBinary:p=>call('write_binary',{path:p.path,data:Array.from(p.data)}),
+    writeBinary:p=>call('write_binary',{path:p.path,data:encodeBinary(p.data)}),
     attachFile:p=>call('attach_file',p),readDocumentImage:p=>binary('read_document_image',p),
     readDocx:unsupported,writeDocx:unsupported,readXlsx:unsupported,writeXlsx:unsupported,
     loadTree:root=>call('load_tree',root),searchFolder:p=>call('search_folder',p),replaceFolder:p=>call('replace_folder',p),

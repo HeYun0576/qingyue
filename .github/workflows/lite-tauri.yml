@@ -31,8 +31,22 @@ jobs:
       - run: pnpm run build:tauri
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - run: pnpm dist:tauri
-      - name: Real WebView2 rendering and search smoke
-        run: node scripts/tauri-smoke.cjs src-tauri/target/release/qingyue-lite-tauri.exe
+      - name: Real WebView2 rendering, search and persistence smoke
+        run: node scripts/tauri-smoke.cjs src-tauri/target/release/qingyue-lite-tauri.exe tauri tauri-metrics.json
+      - name: Compare against released Electron Lite on the same runner (diagnostic)
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release download v2.0.0 --pattern QingYue-Lite-0.2.0-Fast-Portable-x64.zip --dir baseline
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline download failed' }
+          Expand-Archive baseline/QingYue-Lite-0.2.0-Fast-Portable-x64.zip baseline/unpacked
+          $exe=(Get-ChildItem baseline/unpacked -Filter QingYueLite.exe -Recurse | Select-Object -First 1).FullName
+          if (-not $exe) { throw 'Baseline executable missing' }
+          node scripts/tauri-smoke.cjs $exe electron electron-metrics.json
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline benchmark failed' }
       - name: Assemble portable EXE, ZIP and installer
         shell: pwsh
         run: |
@@ -53,5 +67,7 @@ jobs:
             release-tauri/*.zip
             release-tauri/SHA256SUMS.txt
             src-tauri/Cargo.lock
+            tauri-metrics.json
+            electron-metrics.json
           if-no-files-found: error
           retention-days: 30

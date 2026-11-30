@@ -3107,7 +3107,7 @@ document.querySelector('#assets-button')!.addEventListener('click', showEmbedded
 document.querySelector('#creative-button')?.addEventListener('click', showCreativeMenu);
 document.querySelector('#help-button')!.addEventListener('click', showHelp);
 document.querySelector('#settings-button')!.addEventListener('click', showSettings);
-document.querySelector('#import-legacy-button')?.addEventListener('click',async()=>{try{if(!window.confirm('选择旧 QingYueLite-Data 文件夹。只复制恢复和历史数据到新目录，不修改旧版本；新版本恢复目录必须为空。继续？'))return;if(await window.qingyueNative?.importLegacy()){showToast('导入成功，请在设置中恢复上次标签或重新启动。');}}catch(e){showToast(String(e),'error');}});
+document.querySelector('#import-legacy-button')?.addEventListener('click',async()=>{try{if(!window.confirm('选择旧 QingYueLite-Data 文件夹。只复制恢复和历史数据到新目录，不修改旧版本；新版本恢复目录必须为空。继续？'))return;if(await window.qingyueNative?.importLegacy()){showToast('导入成功，正在恢复旧版标签。');await restorePreviousSession();}}catch(e){showToast(String(e),'error');}});
 document.querySelector('#shortcut-settings-button')!.addEventListener('click', showShortcutManager);
 document.querySelectorAll<HTMLButtonElement>('.view-tab').forEach((button) => button.addEventListener('click', () => applyView(button.dataset.mode as ViewMode)));
 document.querySelector('#outline-button')!.addEventListener('click', () => setOutlineOpen(!outlinePanel.classList.contains('open')));

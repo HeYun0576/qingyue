@@ -66,7 +66,7 @@ fn compact(record:&mut Value,dir:&Path)->Result<()>{
  for(id,uri)in assets{let n=format!("{}.uri",hash(uri));let p=dir.join(&n);if !p.exists(){atomic(&p,uri.as_bytes())?}else if read_limit(&p,8*MIB+128)?!=uri.as_bytes(){return Err("资源缓存校验失败".into())}refs.push(json!({"id":id,"name":n}));}
  let body=body.to_owned();record["content"]=json!(body);record["qyAssetRefs"]=json!(refs);Ok(())
 }
-fn valid_resource(s:&str)->bool{s.len()==68&&s.ends_with(".uri")&&s[..64].bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))}
+fn valid_resource(s:&str)->bool{s.strip_suffix(".uri").is_some_and(|n|n.len()==64&&n.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)))}
 fn hydrate(record:&mut Value,dir:&Path)->Result<()>{
  let Some(refs)=record.get("qyAssetRefs").and_then(Value::as_array) else{return Ok(())};
  if refs.len()>256{return Err("恢复图片数量超限".into())}

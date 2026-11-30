@@ -2,6 +2,7 @@
 mod storage;
 mod registry;
 use serde_json::{json,Value};
+use base64::{Engine as _,engine::general_purpose::STANDARD};
 use std::{collections::{HashSet,HashMap},fs,path::{Path,PathBuf},sync::{Arc,Mutex,atomic::{AtomicBool,Ordering}},time::Duration};
 use tauri::{Emitter,Manager,WebviewUrl,WebviewWindowBuilder,WebviewWindow,WindowEvent,WebviewEvent,DragDropEvent};
 use storage::{Result,err,MIB};
@@ -30,13 +31,27 @@ fn import_legacy(host:&Host)->Result<Value>{
  let source=storage::canonical(&source)?;
  if source.file_name().and_then(|x|x.to_str())!=Some("QingYueLite-Data"){return Err("请选择旧 QingYueLite-Data 文件夹".into())}
  let _guard=host.store_lock.lock().map_err(err)?;
- if host.data.join("recovery/session.json").exists()||host.data.join("history").exists(){return Err("新版本已有会话或历史，请使用空白数据目录导入".into())}
+ let has_content=|v:&Value|v["tabs"].as_array().is_some_and(|a|a.iter().any(|t|t["path"].is_string()||t["dirty"].as_bool()==Some(true)||t["content"].as_str().is_some_and(|s|!s.is_empty())));
+ if has_content(&storage::load_session(&host.data,false)?)||has_content(&storage::load_session(&host.data,true)?)||fs::read_dir(host.data.join("history")).ok().is_some_and(|mut entries|entries.next().is_some()){return Err("新版本已有文档恢复或历史，请备份后使用空白数据目录导入".into())}
  let staging=tempfile::tempdir_in(&host.data).map_err(err)?;let mut total=0u64;
  fn copy(source:&Path,target:&Path,root:&Path,total:&mut u64,depth:usize)->Result<()>{
  if depth>4{return Err("旧版数据目录结构异常".into())}if !source.exists(){return Ok(())}let meta=fs::symlink_metadata(source).map_err(err)?;if meta.file_type().is_symlink()||!storage::canonical(source)?.starts_with(root){return Err("旧版数据含链接，拒绝导入".into())}
  if meta.is_dir(){fs::create_dir_all(target).map_err(err)?;for e in fs::read_dir(source).map_err(err)?{let e=e.map_err(err)?;copy(&e.path(),&target.join(e.file_name()),root,total,depth+1)?;}}else if meta.is_file()&&matches!(storage::ext(source).as_str(),"json"|"uri"){*total+=meta.len();if *total>256*MIB as u64{return Err("旧版恢复数据超过 256 MiB".into())}storage::atomic(target,&storage::read_limit(source,20*MIB)? )?;}Ok(())}
  for n in ["recovery","history"]{copy(&source.join(n),&staging.path().join(n),&source,&mut total,0)?;}
- for n in ["recovery","history"]{let p=staging.path().join(n);if p.exists(){let dst=host.data.join(n);if dst.exists(){fs::remove_dir(&dst).map_err(err)?}fs::rename(p,dst).map_err(err)?;}}
+ let staged=staging.path().join("recovery");
+ if staged.join("session.json").exists(){
+  // Keep the imported working session in the archive slot so the renderer's
+  // already-running empty session autosave cannot erase imported documents.
+  if staged.join("previous-session.json").exists(){fs::rename(staged.join("previous-session.json"),staged.join("legacy-previous-session.json")).map_err(err)?;}
+  fs::rename(staged.join("session.json"),staged.join("previous-session.json")).map_err(err)?;
+ }
+ if !staged.exists()&&!staging.path().join("history").exists(){return Err("所选目录没有可导入的恢复或历史数据".into())}
+ let mut moved:Vec<(PathBuf,PathBuf)>=vec![];
+ for n in ["recovery","history"]{let p=staging.path().join(n);if !p.exists(){continue}let dst=host.data.join(n);let backup=staging.path().join(format!("original-{n}"));
+  if dst.exists(){fs::rename(&dst,&backup).map_err(err)?;}
+  if let Err(e)=fs::rename(&p,&dst){if backup.exists(){let _=fs::rename(&backup,&dst);}for (d,b) in moved.into_iter().rev(){let _=fs::remove_dir_all(&d);if b.exists(){let _=fs::rename(b,d);}}return Err(err(e))}
+  moved.push((dst,backup));
+ }
  Ok(json!(true))
 }
 fn sync_command(host:&Host,op:&str,p:Value)->Result<Value>{
@@ -47,9 +62,9 @@ fn sync_command(host:&Host,op:&str,p:Value)->Result<Value>{
  "read_file"=>{let path=allowed_file(host,input(&p)?,false)?;if !storage::supported(&path){return Err("Lite 仅支持文本文件".into())}let(content,encoding)=storage::decode(&storage::read_limit(&path,32*MIB)?)?;let large=if storage::is_md(&path){storage::split_assets(&content).0.len()>8*MIB}else{content.len()>8*MIB};let path=allow_file(host,&path)?;let mut v=storage::metadata(&path)?;v["content"]=json!(content);v["encoding"]=json!(encoding);v["largeMode"]=json!(large);Ok(v)}
  "write_file"|"export_html"=>{let path=allowed_write(host,field(&p,"path")?)?;let text=field(&p,if op=="write_file"{"content"}else{"html"})?;if text.len()>64*MIB{return Err("文档保存容量超限".into())}storage::atomic(&path,&storage::encode(text,p["encoding"].as_str().unwrap_or("utf8")))?;if storage::supported(&path){let _=allow_file(host,&path);remember_grants(host);}storage::metadata(&path)}
  "stat_file"=>storage::metadata(&allowed_file(host,input(&p)?,false)?),
- "read_binary"=>Ok(json!(storage::read_limit(&allowed_file(host,input(&p)?,false)?,24*MIB)?)),
- "write_binary"=>{let path=allowed_write(host,field(&p,"path")?)?;let data=serde_json::from_value::<Vec<u8>>(p["data"].clone()).map_err(err)?;if data.len()>32*MIB{return Err("图片导出容量超限".into())}storage::atomic(&path,&data)?;storage::metadata(&path)}
- "read_document_image"=>{let doc=allowed_file(host,field(&p,"documentPath")?,false)?;let root=doc.parent().ok_or("文档目录无效")?;let reference=percent_encoding::percent_decode_str(field(&p,"reference")?).decode_utf8().map_err(err)?;let candidate=Path::new(reference.as_ref());if candidate.is_absolute()||!reference.contains(".assets"){return Err("仅迁移相对 .assets 图片".into())}let actual=storage::canonical(&root.join(candidate))?;if !actual.starts_with(root)||!matches!(storage::ext(&actual).as_str(),"png"|"jpg"|"jpeg"|"webp"|"gif"|"bmp"|"svg"){return Err("图片路径无效".into())}Ok(json!(storage::read_limit(&actual,6*MIB)?))}
+ "read_binary"=>Ok(json!(STANDARD.encode(storage::read_limit(&allowed_file(host,input(&p)?,false)?,24*MIB)?))),
+ "write_binary"=>{let path=allowed_write(host,field(&p,"path")?)?;let encoded=field(&p,"data")?;if encoded.len()>44*MIB{return Err("图片导出容量超限".into())}let data=STANDARD.decode(encoded).map_err(err)?;if data.len()>32*MIB{return Err("图片导出容量超限".into())}storage::atomic(&path,&data)?;storage::metadata(&path)}
+ "read_document_image"=>{let doc=allowed_file(host,field(&p,"documentPath")?,false)?;let root=doc.parent().ok_or("文档目录无效")?;let reference=percent_encoding::percent_decode_str(field(&p,"reference")?).decode_utf8().map_err(err)?;let candidate=Path::new(reference.as_ref());if candidate.is_absolute()||!reference.contains(".assets"){return Err("仅迁移相对 .assets 图片".into())}let actual=storage::canonical(&root.join(candidate))?;if !actual.starts_with(root)||!matches!(storage::ext(&actual).as_str(),"png"|"jpg"|"jpeg"|"webp"|"gif"|"bmp"|"svg"){return Err("图片路径无效".into())}Ok(json!(STANDARD.encode(storage::read_limit(&actual,6*MIB)?)))}
  "attach_file"=>{let source=allowed_file(host,field(&p,"source")?,false)?;let doc=allowed_file(host,field(&p,"documentPath")?,false)?;let root=doc.parent().ok_or("文档目录无效")?;let directory=root.join(format!("{}.assets",doc.file_stem().unwrap_or_default().to_string_lossy()));fs::create_dir_all(&directory).map_err(err)?;if !storage::canonical(&directory)?.starts_with(root){return Err("附件目录不安全".into())}let mut dest=directory.join(storage::name(&source));let mut index=2;while dest.exists(){dest=directory.join(format!("{}-{}.{}",source.file_stem().unwrap_or_default().to_string_lossy(),index,storage::ext(&source)));index+=1;if index>10000{return Err("附件同名过多".into())}}storage::atomic(&dest,&storage::read_limit(&source,128*MIB)?)?;Ok(json!({"path":dest,"name":storage::name(&dest),"relative":dest.strip_prefix(root).map_err(err)?}))}
  "load_tree"=>{let root=allowed_folder(host,input(&p)?)?;let items=storage::walk(&root,5000)?;Ok(json!({"root":root,"truncated":items.len()>=5000,"items":items}))}
  "search_folder"=>storage::search(&allowed_folder(host,field(&p,"root")?)?,field(&p,"query")?,p["matchCase"].as_bool().unwrap_or(false)),
@@ -166,15 +181,29 @@ fn main(){
   })
   .invoke_handler(tauri::generate_handler![qingyue_command])
   .setup(move|app|{
+   let geometry=storage::read_limit(&initial.data.join("window-state.json"),65536).ok().and_then(|b|serde_json::from_slice::<Value>(&b).ok()).unwrap_or(Value::Null);
+   let width=geometry["width"].as_f64().unwrap_or(1440.0).clamp(900.0,3840.0);
+   let height=geometry["height"].as_f64().unwrap_or(900.0).clamp(600.0,2160.0);
    WebviewWindowBuilder::new(app,"main",WebviewUrl::App("index.html".into()))
-    .title("轻阅 Lite · Tauri").inner_size(1440.0,900.0).min_inner_size(900.0,600.0).use_https_scheme(true).data_directory(initial.data.join("WebView2"))
-    .on_navigation(|url|url.scheme()=="tauri"||url.host_str()==Some("tauri.localhost")||cfg!(debug_assertions)&&url.host_str()==Some("127.0.0.1")&&url.port()==Some(5173))
+    .title("轻阅 Lite · Tauri").inner_size(width,height).min_inner_size(900.0,600.0).maximized(geometry["maximized"].as_bool().unwrap_or(false)).use_https_scheme(true).data_directory(initial.data.join("WebView2"))
+    .on_navigation(|url|(url.scheme()=="tauri"&&url.host_str()==Some("localhost"))||(url.scheme()=="https"&&url.host_str()==Some("tauri.localhost"))||(cfg!(debug_assertions)&&url.scheme()=="http"&&url.host_str()==Some("127.0.0.1")&&url.port()==Some(5173)))
     .on_new_window(|url,_|{let _=open_url(url.as_str());tauri::webview::NewWindowResponse::Deny})
     .build()?;Ok(())
   })
-  .on_window_event(|window,event|{if window.label()!="main"{return}let host=window.state::<Shared>();if let WindowEvent::CloseRequested{api,..}=event{if host.ready.load(Ordering::SeqCst)&&!host.close_allowed.load(Ordering::SeqCst){api.prevent_close();let _=window.emit("qy-close-request",());}}})
+  .on_window_event(|window,event|{if window.label()!="main"{return}let host=window.state::<Shared>();if let WindowEvent::CloseRequested{api,..}=event{if let (Ok(size),Ok(scale))=(window.inner_size(),window.scale_factor()){let geometry=json!({"width":size.width as f64/scale,"height":size.height as f64/scale,"maximized":window.is_maximized().unwrap_or(false)});if let Ok(bytes)=serde_json::to_vec(&geometry){let _=storage::atomic(&host.data.join("window-state.json"),&bytes);}}if host.ready.load(Ordering::SeqCst)&&!host.close_allowed.load(Ordering::SeqCst){api.prevent_close();let _=window.emit("qy-close-request",());}}})
   .on_webview_event(|webview,event|{if webview.label()!="main"{return}if let WebviewEvent::DragDrop(DragDropEvent::Drop{paths,position})=event{
    let host=webview.state::<Shared>();let paths=paths.iter().filter_map(|p|allow_file(&host,p).ok()).collect::<Vec<_>>();let scale=webview.window().scale_factor().unwrap_or(1.0);let _=webview.emit("qy-drop",json!({"paths":paths,"x":position.x/scale,"y":position.y/scale}));
   }})
   .run(tauri::generate_context!()).expect("QingYue Tauri startup failed");
+}
+
+#[cfg(test)]mod permission_tests{
+ use super::*;
+ #[test]fn file_access_requires_explicit_grant_and_media_type(){
+  let temp=tempfile::tempdir().unwrap();let docs=temp.path().join("docs");let other=temp.path().join("other");fs::create_dir_all(&docs).unwrap();fs::create_dir_all(&other).unwrap();
+  let doc=docs.join("a.md");let image=docs.join("a.png");let secret=other.join("secret.png");for p in [&doc,&image,&secret]{fs::write(p,b"test").unwrap();}
+  let host=Host{data:temp.path().to_owned(),portable:true,grants:Mutex::new(Grants::default()),pending:Mutex::new(vec![]),ready:AtomicBool::new(false),close_allowed:AtomicBool::new(false),store_lock:Mutex::new(()),prints:Mutex::new(HashMap::new())};
+  assert!(allowed_file(&host,image.to_str().unwrap(),true).is_err());allow_file(&host,&doc).unwrap();
+  assert!(allowed_file(&host,image.to_str().unwrap(),true).is_ok());assert!(allowed_file(&host,doc.to_str().unwrap(),true).is_err());assert!(allowed_file(&host,secret.to_str().unwrap(),true).is_err());assert!(allowed_write(&host,secret.to_str().unwrap()).is_err());
+ }
 }
