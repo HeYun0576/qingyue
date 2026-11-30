@@ -3,11 +3,14 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const iconv = require('iconv-lite');
 const { isSupported } = require('./file-types.cjs');
+const {writeVersioned}=require('./file-revision.cjs');
+const {inside}=require('./media-access.cjs');
 
 const MAX_TREE_ITEMS = 5000;
 const MAX_SEARCH_FILE = 2 * 1024 * 1024;
 
 function decodeWorkspace(buffer) {
+  if(buffer.includes(0)&&!buffer.subarray(0,2).equals(Buffer.from([0xff,0xfe])))throw Error('二进制文件不参与文本搜索和替换');
   if (buffer.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))) return { text: buffer.subarray(3).toString('utf8'), encoding: 'utf8-bom' };
   if (buffer.subarray(0, 2).equals(Buffer.from([0xff, 0xfe]))) return { text: iconv.decode(buffer.subarray(2), 'utf16-le'), encoding: 'utf16-le' };
   try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(buffer), encoding: 'utf8' }; }
@@ -24,8 +27,8 @@ function encodeWorkspace(text, encoding) {
 async function atomicJson(filePath, value) {
   await fsp.mkdir(path.dirname(filePath), { recursive: true });
   const temporary = `${filePath}.${process.pid}.${crypto.randomUUID()}.tmp`;
-  await fsp.writeFile(temporary, JSON.stringify(value), 'utf8');
-  await fsp.rename(temporary, filePath);
+  try{await fsp.writeFile(temporary,JSON.stringify(value),{encoding:'utf8',flag:'wx'});await fsp.rename(temporary,filePath);}
+  finally{await fsp.unlink(temporary).catch(()=>{});}
 }
 
 function sessionFile(userData) {
@@ -200,6 +203,7 @@ async function readHistory(userData, identity, file) {
 
 async function walk(root, maxItems = MAX_TREE_ITEMS) {
   const result = [];
+  const canonicalRoot=await fsp.realpath(root);
   async function visit(directory, depth) {
     if (result.length >= maxItems || depth > 20) return;
     let entries = await fsp.readdir(directory, { withFileTypes: true });
@@ -207,7 +211,12 @@ async function walk(root, maxItems = MAX_TREE_ITEMS) {
     entries.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name, 'zh-CN'));
     for (const entry of entries) {
       if (result.length >= maxItems) break;
-      const fullPath = path.join(directory, entry.name);
+      const fullPath=path.join(directory,entry.name);
+      if(entry.isSymbolicLink())continue;
+      if(entry.isDirectory()){
+        const actual=await fsp.realpath(fullPath).catch(()=>null);
+        if(!actual||!inside(canonicalRoot,actual))continue;
+      }
       if (entry.isDirectory()) {
         result.push({ type: 'directory', name: entry.name, path: fullPath, relative: path.relative(root, fullPath), depth });
         await visit(fullPath, depth + 1);
@@ -264,34 +273,48 @@ async function searchFolder(root,query,matchCase=false,searchOffice){
   return results;
 }
 
-async function replaceFolder(root, search, replacement, matchCase = false) {
-  if (!search) throw new Error('查找内容不能为空。');
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const backupRoot = path.join(root, '.qingyue-backup', timestamp);
-  const changed = [];
-  for (const file of (await searchableFiles(root)).filter((item) => !isOfficeFile(item))) {
-    try {
-      const stats = await fsp.stat(file.path);
-      const md=isMarkdownSearchFile(file);
-      if(stats.size>(md?32*1024*1024:MAX_SEARCH_FILE))continue;
-      const decoded=decodeWorkspace(await fsp.readFile(file.path));
-      const {splitEmbeddedAssets}=await assetsApi();
-      const source=md?splitEmbeddedAssets(decoded.text).body:decoded.text;
-      if(Buffer.byteLength(source)>MAX_SEARCH_FILE)continue;
-      const {literalExpression}=await import('./search-core.mjs');
-      const expression=literalExpression(search,matchCase);
-      if(!expression)throw new Error('查找词无效');
+const nonTextReplacement=/\.(?:docx|xlsx|xmind|excalidraw|mindmap|smm|mm|opml|png|jpe?g|webp|gif|bmp|ico|avif|mp3|wav|m4a|ogg|flac|mp4|webm)$/i;
+async function replaceFolder(root,search,replacement,matchCase=false){
+  const {literalExpression}=await import('./search-core.mjs'),{splitEmbeddedAssets}=await assetsApi();
+  const expression=literalExpression(search,matchCase);
+  if(!expression||typeof replacement!=='string'||replacement.length>65536)throw Error('查找词或替换内容无效');
+  const canonicalRoot=await fsp.realpath(root),backupBase=path.join(canonicalRoot,'.qingyue-backup');
+  let backupRoot=null;const changed=[],skipped=[];
+  const skip=(file,reason)=>skipped.push({path:file.path,reason});
+  async function ensureBackup(){
+    if(backupRoot)return backupRoot;
+    await fsp.mkdir(backupBase).catch(e=>{if(e.code!=='EEXIST')throw e;});
+    const stat=await fsp.lstat(backupBase);
+    if(!stat.isDirectory()||stat.isSymbolicLink()||path.relative(backupBase,await fsp.realpath(backupBase))!=='')throw Error('备份目录不能是链接或重定向目录');
+    backupRoot=await fsp.mkdtemp(path.join(backupBase,'replace-'));return backupRoot;
+  }
+  for(const file of await searchableFiles(root)){
+    if(nonTextReplacement.test(file.path))continue;
+    try{
+      const actual=await fsp.realpath(file.path);
+      if(!inside(canonicalRoot,actual))throw Error('文件位于项目目录之外');
+      const stats=await fsp.lstat(file.path),md=isMarkdownSearchFile(file),max=md?32*1024*1024:MAX_SEARCH_FILE;
+      if(!stats.isFile()||stats.isSymbolicLink())throw Error('链接文件不参与批量替换');
+      if(stats.size>max){skip(file,'文件超过批量替换容量限制');continue;}
+      const original=await fsp.readFile(actual);
+      if(original.length>max)throw Error('读取期间文件容量变化');
+      const decoded=decodeWorkspace(original),source=md?splitEmbeddedAssets(decoded.text).body:decoded.text;
+      if(Buffer.byteLength(source)>MAX_SEARCH_FILE){skip(file,'正文超过批量替换容量限制');continue;}
+      if(md&&/^\[qy-studio-scene-/m.test(source)){skip(file,'可编辑创作场景须在原文中编辑');continue;}
+      if(!encodeWorkspace(decoded.text,decoded.encoding).equals(original))throw Error('文件编码不能无损往返');
+      expression.lastIndex=0;
       const replaced=source.replace(expression,()=>replacement);
       if(replaced===source)continue;
-      const next=replaced+decoded.text.slice(source.length);
-      const backup = path.join(backupRoot, file.relative);
-      await fsp.mkdir(path.dirname(backup), { recursive: true });
-      await fsp.copyFile(file.path, backup);
-      await fsp.writeFile(file.path, encodeWorkspace(next, decoded.encoding));
-      changed.push(file.path);
-    } catch { /* keep processing other files */ }
+      const next=encodeWorkspace(replaced+decoded.text.slice(source.length),decoded.encoding);
+      if(next.length>32*1024*1024)throw Error('替换后文件超过容量限制');
+      const backup=path.join(await ensureBackup(),path.relative(canonicalRoot,actual));
+      await fsp.mkdir(path.dirname(backup),{recursive:true});
+      if(!inside(backupRoot,await fsp.realpath(path.dirname(backup))))throw Error('备份路径不安全');
+      await fsp.writeFile(backup,original,{flag:'wx'});
+      await writeVersioned(actual,next,digest(original));changed.push(file.path);
+    }catch(error){skip(file,String(error?.message||error).slice(0,240));}
   }
-  return { changed, backupRoot: changed.length ? backupRoot : null };
+  return {changed,backupRoot,skipped};
 }
 
 module.exports = { saveSession, loadSession, archiveSession, loadArchivedSession, saveHistory, listHistory, readHistory, walk, searchFolder, replaceFolder };

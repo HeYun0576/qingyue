@@ -10,6 +10,7 @@ const { createMediaAccess, inside } = require('./media-access.cjs');
 const mediaAccess = createMediaAccess();
 const crypto = require('node:crypto');
 const { digest, writeVersioned } = require('./file-revision.cjs');
+const {trustedSender,staticPrintHtml}=require('./window-security.cjs');
 const { isLite, isPackagedStudio, appName: editionName, dataDirectory: editionDataDirectory, updateChannel: editionUpdateChannel } = require('./edition.cjs');
 const isStudio = isPackagedStudio || (!app.isPackaged && !isLite && process.env.QINGYUE_EDITION === 'studio');
 const appName = isStudio ? '轻阅 Studio' : editionName;
@@ -38,6 +39,16 @@ else if (app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'
 else if (isStudio) app.setPath('userData', path.join(app.getPath('userData'), 'QingYueStudio-Dev'));
 
 let mainWindow;
+let expectedRendererUrl='';
+function handleMain(channel,handler){
+ ipcMain.handle(channel,(event,...args)=>{
+  if(!trustedSender(event,mainWindow,expectedRendererUrl))throw Error('仅应用主窗口可调用本地功能');
+  return handler(event,...args);
+ });
+}
+function onMain(channel,handler){
+ ipcMain.on(channel,(event,...args)=>{if(trustedSender(event,mainWindow,expectedRendererUrl))handler(event,...args);});
+}
 let rendererReady = false;
 let pendingFiles = [];
 let isDirty = false;
@@ -203,10 +214,10 @@ function createWindow() {
   });
 
   Menu.setApplicationMenu(null);
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
+  mainWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  mainWindow.webContents.on('will-navigate',event=>event.preventDefault());
+  mainWindow.webContents.on('will-redirect',event=>event.preventDefault());
+  mainWindow.webContents.on('will-attach-webview',event=>event.preventDefault());
   mainWindow.webContents.on('did-start-loading', () => { rendererReady = false; });
   mainWindow.on('move', scheduleWindowStateSave);
   mainWindow.on('resize', scheduleWindowStateSave);
@@ -220,9 +231,15 @@ function createWindow() {
     mainWindow.webContents.send('app:request-close');
   });
 
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
-  if (devUrl) mainWindow.loadURL(devUrl);
-  else mainWindow.loadFile(path.join(__dirname, '..', isStudio && !app.isPackaged ? 'dist-studio' : isLite && !app.isPackaged ? 'dist-lite' : 'dist', 'index.html'));
+  const devUrl=!app.isPackaged&&process.env.VITE_DEV_SERVER_URL;
+  if(devUrl){
+    const url=new URL(devUrl);
+    if(!['http:','https:'].includes(url.protocol)||!['localhost','127.0.0.1','[::1]'].includes(url.hostname)||url.username||url.password)throw Error('开发服务器必须位于本机');
+    expectedRendererUrl=url.href;mainWindow.loadURL(expectedRendererUrl);
+  }else{
+    const entry=path.join(__dirname,'..',isStudio&&!app.isPackaged?'dist-studio':isLite&&!app.isPackaged?'dist-lite':'dist','index.html');
+    expectedRendererUrl=pathToFileURL(entry).href;mainWindow.loadFile(entry);
+  }
 }
 
 const initialFiles = extractFilePaths(process.argv);
@@ -260,10 +277,10 @@ function takePendingFiles() {
   pendingFiles = [];
   return files;
 }
-ipcMain.handle('app:take-startup-files', () => takePendingFiles());
-ipcMain.handle('app:renderer-ready', () => { rendererReady = true; return takePendingFiles(); });
+handleMain('app:take-startup-files', () => takePendingFiles());
+handleMain('app:renderer-ready', () => { rendererReady = true; return takePendingFiles(); });
 
-ipcMain.handle('dialog:open', async () => {
+handleMain('dialog:open', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     title: '打开文本文件',
     properties: ['openFile'],
@@ -275,12 +292,12 @@ ipcMain.handle('dialog:open', async () => {
   return result.canceled ? null : result.filePaths[0];
 });
 
-ipcMain.handle('dialog:open-folder', async () => {
+handleMain('dialog:open-folder', async () => {
   const result = await dialog.showOpenDialog(mainWindow, { title: '打开文件夹', properties: ['openDirectory'] });
   return result.canceled ? null : result.filePaths[0];
 });
 
-ipcMain.handle('dialog:save-as', async (_event, suggestedName = '未命名.md') => {
+handleMain('dialog:save-as', async (_event, suggestedName = '未命名.md') => {
   const extension = path.extname(suggestedName).toLowerCase();
   const primaryFilter = extension === '.docx'
     ? { name: 'Word 文档', extensions: ['docx'] }
@@ -320,7 +337,7 @@ ipcMain.handle('dialog:save-as', async (_event, suggestedName = '未命名.md') 
   return result.canceled ? null : result.filePath;
 });
 
-ipcMain.handle('file:read', async (_event, input) => {
+handleMain('file:read', async (_event, input) => {
   const filePath = typeof input === 'string' ? input : input.path;
   const allowLarge = typeof input === 'object' && Boolean(input.allowLarge);
   const resolved = path.resolve(filePath);
@@ -348,21 +365,21 @@ ipcMain.handle('file:read', async (_event, input) => {
   };
 });
 
-ipcMain.handle('file:write', async (_event, payload) => {
+handleMain('file:write', async (_event, payload) => {
   const resolved = path.resolve(payload.path);
   const result=await writeVersioned(resolved,encodeText(payload.content,payload.encoding||'utf8'),payload.expectedRevision);
   await mediaAccess.allowDocument(resolved);
   return result;
 });
 
-ipcMain.handle('file:stat', async (_event, filePath) => {
+handleMain('file:stat', async (_event, filePath) => {
   const resolved = path.resolve(filePath);
   const stats = await fsp.stat(resolved);
   if (stats.isFile()) await mediaAccess.allowMedia(resolved);
   return { path: resolved, name: path.basename(resolved), size: stats.size, modifiedAt: stats.mtimeMs, isFile: stats.isFile() };
 });
 
-ipcMain.handle('file:read-binary', async (_event, filePath) => {
+handleMain('file:read-binary', async (_event, filePath) => {
   const resolved = path.resolve(filePath);
   const stats = await fsp.stat(resolved);
   if (!stats.isFile()) throw new Error('所选路径不是文件。');
@@ -370,13 +387,14 @@ ipcMain.handle('file:read-binary', async (_event, filePath) => {
   return new Uint8Array(await fsp.readFile(resolved));
 });
 
-ipcMain.handle('file:write-binary', async (_event, payload) => {
+handleMain('file:write-binary', async (_event, payload) => {
   const resolved = path.resolve(payload.path);
-  await fsp.writeFile(resolved, Buffer.from(payload.data));
-  return { path: resolved, name: path.basename(resolved), size: (await fsp.stat(resolved)).size };
+  const bytes=Buffer.from(payload.data);
+  if(bytes.length>64*1024*1024)throw Error('二进制导出超过容量限制');
+  return writeVersioned(resolved,bytes);
 });
 
-ipcMain.handle('file:read-document-image', async (_event, payload) => {
+handleMain('file:read-document-image', async (_event, payload) => {
   const doc = await fsp.realpath(path.resolve(payload.documentPath));
   const root = path.dirname(doc);
   const reference = decodeURIComponent(payload.reference);
@@ -391,7 +409,7 @@ ipcMain.handle('file:read-document-image', async (_event, payload) => {
   return new Uint8Array(await fsp.readFile(source));
 });
 
-ipcMain.handle('file:attach', async (_event, payload) => {
+handleMain('file:attach', async (_event, payload) => {
   const source = path.resolve(payload.source);
   const documentPath = path.resolve(payload.documentPath);
   const stats = await fsp.stat(source);
@@ -399,43 +417,47 @@ ipcMain.handle('file:attach', async (_event, payload) => {
   if (stats.size > 128 * 1024 * 1024) throw new Error('附件超过 128 MB，请手动复制后再插入链接。');
   const stem = path.basename(documentPath, path.extname(documentPath));
   const assetDirectory = path.join(path.dirname(documentPath), `${stem}.assets`);
-  await fsp.mkdir(assetDirectory, { recursive: true });
+  await fsp.mkdir(assetDirectory,{recursive:true});
+  const realRoot=await fsp.realpath(path.dirname(documentPath)),realAssets=await fsp.realpath(assetDirectory);
+  if(path.relative(path.join(realRoot,path.basename(assetDirectory)),realAssets)!==''||!(await fsp.lstat(assetDirectory)).isDirectory())throw Error('附件目录不能是链接或重定向目录');
   const extension = path.extname(source);
   const base = path.basename(source, extension).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || 'attachment';
   let destination = path.join(assetDirectory, `${base}${extension}`);
   let suffix = 2;
-  while (true) {
-    try { await fsp.access(destination); destination = path.join(assetDirectory, `${base}-${suffix++}${extension}`); }
-    catch { break; }
+  while(true){
+    try{await fsp.copyFile(source,destination,fs.constants.COPYFILE_EXCL);break;}
+    catch(error){
+      if(error.code!=='EEXIST'||suffix>10000)throw error;
+      destination=path.join(assetDirectory,base+'-'+(suffix++)+extension);
+    }
   }
-  await fsp.copyFile(source, destination);
   return { path: destination, name: path.basename(destination), relative: `${stem}.assets/${path.basename(destination)}` };
 });
 
-ipcMain.handle('office:read-docx', async (_event, filePath) => {
+handleMain('office:read-docx', async (_event, filePath) => {
   return office().readDocx(filePath);
 });
 
-ipcMain.handle('office:write-docx', async (_event, payload) => {
+handleMain('office:write-docx', async (_event, payload) => {
   if(payload.publication!==undefined&&!isStudio)throw Error('专业出版仅在 Studio 可用');
   return office().writeDocx(payload.path, payload.blocks, payload.publication);
 });
 
-ipcMain.handle('office:read-xlsx', async (_event, filePath) => {
+handleMain('office:read-xlsx', async (_event, filePath) => {
   return office().readXlsx(filePath);
 });
 
-ipcMain.handle('office:write-xlsx', async (_event, payload) => {
+handleMain('office:write-xlsx', async (_event, payload) => {
   return office().writeXlsx(payload.path, payload.sourcePath, payload.changes);
 });
 
-ipcMain.handle('workspace:tree', (_event, root) => workspace.walk(path.resolve(root)));
-ipcMain.handle('workspace:search', (_event, payload) => workspace.searchFolder(
+handleMain('workspace:tree', (_event, root) => workspace.walk(path.resolve(root)));
+handleMain('workspace:search', (_event, payload) => workspace.searchFolder(
   path.resolve(payload.root), payload.query, payload.matchCase,
   isLite ? undefined : (filePath, query, matchCase, limit) => office().searchOffice(filePath, query, matchCase, limit),
 ));
-ipcMain.handle('workspace:replace', (_event, payload) => workspace.replaceFolder(path.resolve(payload.root), payload.search, payload.replacement, payload.matchCase));
-ipcMain.handle('session:save', (_event, payload) => {
+handleMain('workspace:replace', (_event, payload) => workspace.replaceFolder(path.resolve(payload.root), payload.search, payload.replacement, payload.matchCase));
+handleMain('session:save', (_event, payload) => {
   // A close-time flush must finish after, not race with, the debounced autosave.
   sessionWriteQueue = sessionWriteQueue.catch(() => undefined).then(() => workspace.saveSession(app.getPath('userData'), payload));
   return sessionWriteQueue;
@@ -444,92 +466,96 @@ async function authorizeSessionMedia(session) {
   for (const tab of session?.tabs || []) if (tab.path) await mediaAccess.allowDocument(tab.path).catch(()=>undefined);
   return session;
 }
-ipcMain.handle('session:load', async () => {
+handleMain('session:load', async () => {
   await sessionWriteQueue.catch(()=>undefined);
   return authorizeSessionMedia(await workspace.loadSession(app.getPath('userData')));
 });
-ipcMain.handle('session:archive', () => {
+handleMain('session:archive', () => {
   sessionWriteQueue = sessionWriteQueue.catch(()=>undefined).then(()=>workspace.archiveSession(app.getPath('userData')));
   return sessionWriteQueue;
 });
-ipcMain.handle('session:archived', async () => {
+handleMain('session:archived', async () => {
   await sessionWriteQueue.catch(()=>undefined);
   return authorizeSessionMedia(await workspace.loadArchivedSession(app.getPath('userData')));
 });
-ipcMain.handle('history:save', (_event, payload) => workspace.saveHistory(app.getPath('userData'), payload));
-ipcMain.handle('history:list', (_event, identity) => workspace.listHistory(app.getPath('userData'), identity));
-ipcMain.handle('history:read', (_event, payload) => workspace.readHistory(app.getPath('userData'), payload.identity, payload.file));
+handleMain('history:save', (_event, payload) => workspace.saveHistory(app.getPath('userData'), payload));
+handleMain('history:list', (_event, identity) => workspace.listHistory(app.getPath('userData'), identity));
+handleMain('history:read', (_event, payload) => workspace.readHistory(app.getPath('userData'), payload.identity, payload.file));
 
-ipcMain.handle('export:html', async (_event, payload) => {
+handleMain('export:html', async (_event, payload) => {
   const resolved = path.resolve(payload.path);
-  await fsp.writeFile(resolved, payload.html, 'utf8');
-  return { path: resolved, name: path.basename(resolved) };
+  if(typeof payload.html!=='string'||Buffer.byteLength(payload.html)>48*1024*1024)throw Error('HTML 导出超限');
+  return writeVersioned(resolved,Buffer.from(payload.html,'utf8'));
 });
 
-ipcMain.handle('export:pdf', async (_event, payload) => {
+handleMain('export:pdf', async (_event, payload) => {
   const resolved = path.resolve(payload.path);
   if(payload.publication!==undefined&&!isStudio)throw Error('专业出版仅在 Studio 可用');
   const publication=payload.publication===undefined?null:(await import('./studio-publication.mjs')).normalizePublication(payload.publication);
-  if(publication&&(typeof payload.html!=='string'||Buffer.byteLength(payload.html)>48*1024*1024))throw Error('出版 HTML 超限');
-  const temporary = path.join(app.getPath('temp'), `qingyue-export-${crypto.randomUUID()}.html`);
-  await fsp.writeFile(temporary, payload.html, 'utf8');
-  const printWindow = new BrowserWindow({ show: false, webPreferences: { sandbox: true,contextIsolation:true,nodeIntegration:false,...(publication?{partition:'studio-print-'+crypto.randomUUID()}:{}) } });
-  if(publication){printWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));printWindow.webContents.on('will-navigate',event=>event.preventDefault());printWindow.webContents.session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_details,callback)=>callback({cancel:true}));}
-  try {
+  const html=staticPrintHtml(payload.html,Boolean(publication));
+  const temporary=path.join(app.getPath('temp'),'qingyue-export-'+crypto.randomUUID()+'.html');
+  await fsp.writeFile(temporary,html,{encoding:'utf8',flag:'wx'});
+  let printWindow;
+  try{
+    printWindow=new BrowserWindow({show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,javascript:false,partition:'qy-print-'+crypto.randomUUID()}});
+    printWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+    printWindow.webContents.on('will-navigate',event=>event.preventDefault());
+    printWindow.webContents.on('will-redirect',event=>event.preventDefault());
+    printWindow.webContents.on('will-attach-webview',event=>event.preventDefault());
+    if(publication)printWindow.webContents.session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_details,callback)=>callback({cancel:true}));
     await printWindow.loadFile(temporary);
-    await printWindow.webContents.executeJavaScript("Promise.race([Promise.all(Array.from(document.images, image => { image.loading = 'eager'; return image.decode().catch(() => undefined); })), new Promise(resolve => setTimeout(resolve, 5000))])");
     const printOptions=publication?(await import('./studio-publication.mjs')).pdfPublicationOptions(publication):{printBackground:true,pageSize:'A4',margins:{top:.5,bottom:.5,left:.55,right:.55}};
     const buffer = await printWindow.webContents.printToPDF(printOptions);
-    await fsp.writeFile(resolved, buffer);
+    await writeVersioned(resolved,buffer);
   } finally {
-    printWindow.destroy();
+    if(printWindow&&!printWindow.isDestroyed())printWindow.destroy();
     await fsp.unlink(temporary).catch(() => undefined);
   }
   return { path: resolved, name: path.basename(resolved) };
 });
 
-ipcMain.handle('file:reveal', (_event, filePath) => shell.showItemInFolder(path.resolve(filePath)));
-ipcMain.handle('shell:open-external', (_event, url) => {
+handleMain('file:reveal', (_event, filePath) => shell.showItemInFolder(path.resolve(filePath)));
+handleMain('shell:open-external', (_event, url) => {
   if (/^(https?:|mailto:)/i.test(url)) return shell.openExternal(url);
   return false;
 });
-ipcMain.handle('window:set-fullscreen', (_event, enabled) => mainWindow.setFullScreen(Boolean(enabled)));
-ipcMain.handle('window:get-fullscreen', () => mainWindow.isFullScreen());
-ipcMain.on('app:set-dirty', (_event, dirty) => { isDirty = Boolean(dirty); });
-ipcMain.on('app:close-response', (_event, allow) => {
+handleMain('window:set-fullscreen', (_event, enabled) => mainWindow.setFullScreen(Boolean(enabled)));
+handleMain('window:get-fullscreen', () => mainWindow.isFullScreen());
+onMain('app:set-dirty', (_event, dirty) => { isDirty = Boolean(dirty); });
+onMain('app:close-response', (_event, allow) => {
   if (allow) {
     allowClose = true;
     mainWindow.close();
   }
 });
-ipcMain.handle('registry:status', () => isStudio ? {registered:false} : getAssociationStatus(executablePath()));
-ipcMain.handle('registry:register', async () => {
+handleMain('registry:status', () => isStudio ? {registered:false} : getAssociationStatus(executablePath()));
+handleMain('registry:register', async () => {
   if(isStudio)throw new Error('Studio 预览版暂不注册文件关联');
   if (!app.isPackaged) throw new Error('请先生成便携版或安装版，再注册文件关联。');
   return registerFileAssociations(executablePath());
 });
-ipcMain.handle('registry:unregister', () => {if(isStudio)throw new Error('Studio 开发版不操作文件关联');return unregisterFileAssociations(executablePath());});
-ipcMain.handle('registry:open-default-apps', () => shell.openExternal('ms-settings:defaultapps'));
-ipcMain.handle('update:state', () => publicUpdateState());
-ipcMain.handle('update:check', async () => {
+handleMain('registry:unregister', () => {if(isStudio)throw new Error('Studio 开发版不操作文件关联');return unregisterFileAssociations(executablePath());});
+handleMain('registry:open-default-apps', () => shell.openExternal('ms-settings:defaultapps'));
+handleMain('update:state', () => publicUpdateState());
+handleMain('update:check', async () => {
   const updater = installedUpdater();
   publishUpdateState({ status: 'checking', percent: 0, message: '正在检查更新…' });
   await updater.checkForUpdates();
   return publicUpdateState();
 });
-ipcMain.handle('update:download', async () => {
+handleMain('update:download', async () => {
   const updater = installedUpdater();
   publishUpdateState({ status: 'downloading', percent: 0, message: '正在准备增量下载…' });
   await updater.downloadUpdate();
   return publicUpdateState();
 });
-ipcMain.handle('update:install', () => {
+handleMain('update:install', () => {
   if (updateState.status !== 'ready') throw new Error('更新尚未下载完成。');
   allowClose = true;
   installedUpdater().quitAndInstall(false, true);
   return true;
 });
-ipcMain.handle('app:info', () => ({
+handleMain('app:info', () => ({
   version: app.getVersion(),
   packaged: app.isPackaged,
   executablePath: executablePath(),

@@ -37,6 +37,7 @@ if(mode==='restore'){
  // Use a separate unsaved marker rather than modifying the embedded-image trailer.
  saved[saved.length-1].content=saved[saved.length-1].content.replace('# 轻阅','# 已恢复 轻阅');
  fs.writeFileSync(path.join(data,'recovery','session.json'),JSON.stringify({version:2,activeTabId:'old-0',projectRoot:fixtureDir,projectOpen:false,tabs:saved}));
+ fs.writeFileSync(path.join(data,'grants.json'),JSON.stringify({files:saved.map(tab=>tab.path),folders:[fixtureDir]}));
 }
 const env={...process.env,APPDATA:temp,QY_CI_SMOKE:mode==='integration'?'1':'0'};
 delete env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS;delete env.WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER;

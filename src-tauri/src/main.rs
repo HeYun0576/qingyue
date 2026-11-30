@@ -53,7 +53,13 @@ fn restore_grants(host:&Host){
  if let Some(files)=v["files"].as_array(){for item in files.iter().take(2000){if let Some(p)=item.as_str(){let p=PathBuf::from(p);if p.is_absolute()&&storage::supported(&p){if storage::is_md(&p){if let Some(dir)=p.parent(){grants.media_roots.insert(dir.to_owned());}}grants.files.insert(p);}}}}
  if let Some(folders)=v["folders"].as_array(){for item in folders.iter().take(100){if let Some(p)=item.as_str(){let p=PathBuf::from(p);if p.is_absolute(){grants.folders.insert(p);}}}}
 }
-fn authorize_session(host:&Host,v:&Value){if let Some(p)=v["projectRoot"].as_str(){let _=allow_folder(host,Path::new(p));}if let Some(tabs)=v["tabs"].as_array(){for t in tabs.iter().take(200){if let Some(p)=t["path"].as_str(){let p=Path::new(p);if p.is_absolute()&&storage::supported(p){let _=allow_file(host,p);}}}}}
+// Recovery JSON is renderer-writable; it must not create native filesystem grants.
+fn filter_session_grants(host:&Host,v:&mut Value){
+ if let Some(p)=v["projectRoot"].as_str(){if allowed_folder(host,p).is_err(){v["projectRoot"]=Value::Null;v["projectOpen"]=json!(false);}}
+ if let Some(tabs)=v["tabs"].as_array_mut(){for t in tabs.iter_mut().take(200){
+  if let Some(p)=t["path"].as_str(){if allowed_file(host,p,false).is_err()&&t["content"].is_string(){t["path"]=Value::Null;t["dirty"]=json!(true);t["diskVersion"]=Value::Null;}}
+ }}
+}
 fn queue_args(host:&Host,args:impl Iterator<Item=String>,cwd:&Path)->Vec<String>{args.filter(|s|!s.starts_with('-')).filter_map(|s|{let p=PathBuf::from(s);let p=if p.is_absolute(){p}else{cwd.join(p)};if !storage::supported(&p){return None}allow_file(host,&p).ok().map(|x|x.to_string_lossy().into_owned())}).collect()}
 fn open_url(url:&str)->Result<()>{if !["https://","http://","mailto:"].iter().any(|prefix|url.starts_with(prefix)){return Err("仅允许 HTTP(S) 或邮件链接".into())}open::that_detached(url).map_err(err)}
 fn info(host:&Host)->Value{let exe=std::env::current_exe().unwrap_or_default();json!({"version":env!("CARGO_PKG_VERSION"),"packaged":!cfg!(debug_assertions),"executablePath":exe,"portable":host.portable,"updateCapable":false,"updateChannel":"lite","installationDirectory":exe.parent(),"userDataDirectory":host.data})}
@@ -105,9 +111,9 @@ fn sync_command(host:&Host,op:&str,p:Value)->Result<Value>{
  "attach_file"=>{let source=allowed_file(host,field(&p,"source")?,false)?;let doc=allowed_file(host,field(&p,"documentPath")?,false)?;let root=doc.parent().ok_or("文档目录无效")?;let directory=root.join(format!("{}.assets",doc.file_stem().unwrap_or_default().to_string_lossy()));fs::create_dir_all(&directory).map_err(err)?;if !storage::canonical(&directory)?.starts_with(root){return Err("附件目录不安全".into())}let mut dest=directory.join(storage::name(&source));let mut index=2;while dest.exists(){dest=directory.join(format!("{}-{}.{}",source.file_stem().unwrap_or_default().to_string_lossy(),index,storage::ext(&source)));index+=1;if index>10000{return Err("附件同名过多".into())}}storage::atomic(&dest,&storage::read_limit(&source,128*MIB)?)?;Ok(json!({"path":dest,"name":storage::name(&dest),"relative":dest.strip_prefix(root).map_err(err)?}))}
  "load_tree"=>{let root=allowed_folder(host,input(&p)?)?;let items=storage::walk(&root,5000)?;Ok(json!({"root":root,"truncated":items.len()>=5000,"items":items}))}
  "search_folder"=>storage::search(&allowed_folder(host,field(&p,"root")?)?,field(&p,"query")?,p["matchCase"].as_bool().unwrap_or(false)),
- "replace_folder"=>storage::replace(&allowed_folder(host,field(&p,"root")?)?,field(&p,"search")?,field(&p,"replacement")?,p["matchCase"].as_bool().unwrap_or(false)),
+ "replace_folder"=>{let root=allowed_folder(host,field(&p,"root")?)?;let _g=host.store_lock.lock().map_err(err)?;storage::replace(&root,field(&p,"search")?,field(&p,"replacement")?,p["matchCase"].as_bool().unwrap_or(false))},
  "save_session"=>{let _g=host.store_lock.lock().map_err(err)?;let result=storage::save_session(&host.data,p)?;remember_grants(host);Ok(result)}
- "load_session"|"load_archived_session"=>{let _g=host.store_lock.lock().map_err(err)?;let v=storage::load_session(&host.data,op=="load_archived_session")?;authorize_session(host,&v);Ok(v)}
+ "load_session"|"load_archived_session"=>{let _g=host.store_lock.lock().map_err(err)?;let mut v=storage::load_session(&host.data,op=="load_archived_session")?;filter_session_grants(host,&mut v);Ok(v)}
  "archive_session"=>{let _g=host.store_lock.lock().map_err(err)?;storage::archive_session(&host.data)}
  "save_history"=>{let _g=host.store_lock.lock().map_err(err)?;storage::save_history(&host.data,p)}
  "list_history"=>{let _g=host.store_lock.lock().map_err(err)?;Ok(storage::list_history(&host.data,input(&p)?))}
@@ -245,7 +251,7 @@ fn main(){
  match tauri::webview_version(){Ok(v)=>startup_log(&data,&format!("webview2-version: {v}")),Err(e)=>startup_log(&data,&format!("webview2-version-unavailable: {e}"))}
  let host=Arc::new(Host{data,portable,grants:Mutex::new(Grants::default()),pending:Mutex::new(vec![]),ready:AtomicBool::new(false),close_allowed:AtomicBool::new(false),store_lock:Mutex::new(()),prints:Mutex::new(HashMap::new())});
  restore_grants(&host);
- *host.pending.lock().unwrap()=queue_args(&host,std::env::args().skip(1),&cwd);
+ *host.pending.lock().unwrap()=queue_args(&host,std::env::args().skip(1),&cwd);remember_grants(&host);
  let initial=host.clone();let media=host.clone();let print=host.clone();
  let result=tauri::Builder::default()
   .plugin(tauri_plugin_single_instance::init(|app,args,cwd|{
@@ -304,5 +310,9 @@ fn main(){
   let host=Host{data:temp.path().to_owned(),portable:true,grants:Mutex::new(Grants::default()),pending:Mutex::new(vec![]),ready:AtomicBool::new(false),close_allowed:AtomicBool::new(false),store_lock:Mutex::new(()),prints:Mutex::new(HashMap::new())};
   assert!(allowed_file(&host,image.to_str().unwrap(),true).is_err());allow_file(&host,&doc).unwrap();
   assert!(allowed_file(&host,image.to_str().unwrap(),true).is_ok());assert!(allowed_file(&host,doc.to_str().unwrap(),true).is_err());assert!(allowed_file(&host,secret.to_str().unwrap(),true).is_err());assert!(allowed_write(&host,secret.to_str().unwrap()).is_err());
+  let secret_doc=other.join("secret.md");fs::write(&secret_doc,b"secret").unwrap();
+  let mut session=json!({"projectRoot":other,"tabs":[{"path":secret_doc,"content":"unsaved draft","dirty":true}]});
+  filter_session_grants(&host,&mut session);assert!(session["projectRoot"].is_null());assert!(session["tabs"][0]["path"].is_null());assert_eq!(session["tabs"][0]["content"],"unsaved draft");
+  assert!(allowed_file(&host,secret_doc.to_str().unwrap(),false).is_err());
  }
 }

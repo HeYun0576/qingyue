@@ -20,6 +20,8 @@ async function writeVersioned(file,bytes,expectedRevision){
     const temporary=path.join(path.dirname(resolved),'.qingyue-'+crypto.randomUUID()+'.tmp');
     try{
       await fs.writeFile(temporary,bytes,{flag:'wx'});
+      const target=await fs.lstat(resolved).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
+      if(target&&(!target.isFile()||target.isSymbolicLink()))throw conflict();
       if(expectedRevision!==undefined){
         let actual;try{actual=await revisionOfFile(resolved);}catch{throw conflict();}
         if(actual!==expectedRevision)throw conflict();
