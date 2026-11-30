@@ -13,7 +13,7 @@ concurrency:
 jobs:
   verify:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -35,3 +35,35 @@ jobs:
         run: pnpm exec electron tests/electron-smoke.cjs
         env:
           QINGYUE_EDITION: lite
+      - name: Package Full (Windows x64)
+        run: pnpm exec electron-builder --win nsis portable --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Build Full fast portable ZIP
+        run: pnpm run dist:fast
+      - name: Upload Full beta packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: QingYue-2.0.0-beta.1-Windows-x64
+          path: |
+            release/QingYue-Markdown-2.0.0-beta.1-Setup-x64.exe
+            release/QingYue-Markdown-2.0.0-beta.1-Portable-x64.exe
+            release/QingYue-2.0.0-beta.1-Fast-Portable-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Package Lite (Windows x64)
+        run: pnpm exec electron-builder --projectDir release/lite-stage --win nsis portable --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Build Lite fast portable ZIP
+        run: pnpm run dist:lite:fast
+      - name: Upload Lite beta packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: QingYue-Lite-0.2.0-beta.1-Windows-x64
+          path: |
+            release/lite/QingYue-Lite-0.2.0-beta.1-Setup-x64.exe
+            release/lite/QingYue-Lite-0.2.0-beta.1-Portable-x64.exe
+            release/QingYue-Lite-0.2.0-beta.1-Fast-Portable-x64.zip
+          if-no-files-found: error
+          retention-days: 30
