@@ -29,7 +29,9 @@
     "verify:update": "node scripts/verify-update-artifacts.cjs",
     "build:studio": "cross-env QINGYUE_EDITION=studio vite build",
     "dev:studio": "cross-env QINGYUE_EDITION=studio concurrently -k \"vite\" \"wait-on http://127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
-    "start:studio": "cross-env QINGYUE_EDITION=studio electron ."
+    "start:studio": "cross-env QINGYUE_EDITION=studio electron .",
+    "package:studio": "electron-builder --config build/studio-builder.cjs --win nsis portable --x64 --publish never",
+    "dist:studio": "pnpm run build:studio && pnpm run package:studio"
   },
   "dependencies": {
     "docx": "^9.7.1",

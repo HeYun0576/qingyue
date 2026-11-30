@@ -1152,6 +1152,7 @@ function renderMermaidDiagrams(force = false): Promise<void> {
     if(generation!==markdownGeneration||tab!==activeTab())return;
     if (currentDocumentKind !== 'text' || !markdownDocument || (!force && currentView === 'edit')) return;
     await Promise.all([renderMermaidNow(force), renderRichBlocks(preview, appShell.dataset.theme || 'light')]);
+    if(__STUDIO__)await decorateStudioRichBlocks(generation);
     scheduleDocumentFind();
   };
   mermaidTask = mermaidTask.then(run, run);
@@ -1824,7 +1825,7 @@ async function showSettings() {
     statusLabel.dataset.registered=String(status.registered);
     statusLabel.textContent=status.registered?'已关联':'未关联';
     description.textContent=status.registered?'可在资源管理器中通过“打开方式”打开支持的文件。':info.packaged?'注册后可从资源管理器打开支持的文件。移动或更新程序后可重新注册。':'开发模式不能注册，请使用正式构建。';
-    button.disabled = !info.packaged;
+    if(__STUDIO__){description.textContent='Studio 预览包暂不注册文件关联，避免影响 Lite 和稳定版。';button.disabled=true;}else button.disabled = !info.packaged;
     document.querySelector<HTMLElement>('#app-version')!.textContent = `${__STUDIO__ ? '轻阅 Studio' : __LITE__ ? '轻阅 Lite' : '轻阅'} ${info.version} · ${info.portable ? '便携运行' : info.packaged ? '安装版' : '开发模式'}`;
     renderUpdateState(update);
   } catch (error) {
@@ -1853,6 +1854,7 @@ function renderUpdateState(state: UpdateState) {
   const indicator=document.querySelector<HTMLElement>('#update-indicator')!;
   indicator.hidden=__TAURI_LITE__||!state.supported||!['available','ready'].includes(state.status);
   document.querySelector('#settings-update-toggle')!.setAttribute('title',__TAURI_LITE__?'查看新版本（GitHub Releases）':indicator.hidden?'软件更新':'有新版本可用');
+  if (__STUDIO__) {description.textContent='Studio 独立预览构建，尚未发布签名更新。';button.textContent='预览版';button.disabled=true;button.dataset.action='disabled';progress.hidden=true;return;}
   if (__TAURI_LITE__) {
     description.textContent = '当前为预览版，暂不支持应用内自动更新。请前往下载页面手动升级。';
     button.textContent = '查看新版本'; button.disabled = false; button.dataset.action = 'releases'; progress.hidden = true; return;
@@ -1880,7 +1882,7 @@ function renderUpdateState(state: UpdateState) {
 function showUtility(title: string) {
   activeUtilityCleanup?.(); activeUtilityCleanup = null;
   utilityModal.querySelector('.utility-card')?.classList.remove('wide');
-  utilityModal.querySelector('.utility-card')?.classList.remove('creative-card','shortcut-card');
+  utilityModal.querySelector('.utility-card')?.classList.remove('creative-card','shortcut-card','studio-card');
   utilityTitle.textContent = title;
   utilityContent.innerHTML = '';
   utilityModal.hidden = false;
@@ -2061,38 +2063,68 @@ function showShortcutManager() {
   });
 }
 
-async function showStudioComposer() {
+async function showStudioComposer(initialLine?:number) {
   if (!__STUDIO__) return;
   const tab=activeTab();
   if (!tab?.model || currentDocumentKind!=='text' || !markdownDocument || tab.largeMode) return showToast('请先打开普通 Markdown 文档');
   try {
-    const {mountStudioComposer}=await import('./studio/composer');
+    const [{mountStudioComposer},{editableRichBlocks}]=await Promise.all([import('./studio/composer'),import('./studio/studio-spec.mjs')]);
     if (activeTab()!==tab || editor.getModel()!==tab.model) return;
-    const content=showUtility('Studio · 富文档创作');
-    utilityModal.querySelector('.utility-card')?.classList.add('wide');
+    const originalModel=tab.model, version=originalModel.getVersionId(), source=originalModel.getValue();
+    const components=editableRichBlocks(source,md.parse(source,{}));
+    if(initialLine!==undefined&&!components.some(c=>c.startLine===initialLine))return showToast('此组件位于嵌套或未闭合代码块中，请直接编辑源码');
+    const content=showUtility('Studio · 富文档工作台');
+    utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
     activeUtilityCleanup=mountStudioComposer(content,{
-      theme:()=>appShell.dataset.theme||'light',
-      insert:block=>{
+      theme:()=>appShell.dataset.theme||'light',components,initialLine,
+      insert:(block,target)=>{
         const model=tab.model;
-        if (!model || activeTab()!==tab || editor.getModel()!==model || !markdownDocument || tab.largeMode) throw new Error('文档已切换，请重新创建组件');
-        const source=model.getValue();
+        if (!model || model!==originalModel || activeTab()!==tab || editor.getModel()!==model || !markdownDocument || tab.largeMode || model.getVersionId()!==version) throw new Error('文档内容已变化，请关闭工作台后重新打开，避免覆盖修改');
         const kinds=new Set(['echarts','svg','graph','dashboard','qingyue-ui']);
         const richFences=(value:string)=>md.parse(value,{}).filter(token=>token.type==='fence'&&kinds.has(token.info.trim().split(/\s+/)[0]));
         const existing=richFences(source);
-        if(existing.length>=32)throw new Error('文档最多支持 32 个富图表');
-        const insertion='\n\n'+block.markdown+'\n';
-        const next=richFences(source+insertion);
-        if(next.length!==existing.length+1||!next.some(token=>token.info.trim()===block.kind&&token.content.trimEnd()===block.source))throw new Error('文档末尾可能有未闭合的代码块，请修正后重试');
-        const line=model.getLineCount(),column=model.getLineMaxColumn(line);
+        let line:number,range:monaco.Range,insertion:string,candidate:string;
+        if(target){
+          if(target.kind!==block.kind||!components.includes(target))throw new Error('组件定位已失效');
+          const lines=model.getLinesContent();
+          if(lines.slice(target.startLine-1,target.endLine).join('\n')!==target.original)throw new Error('原始组件已变化');
+          line=target.startLine;range=new monaco.Range(line,1,target.endLine,model.getLineMaxColumn(target.endLine));insertion=block.markdown;
+          candidate=[...lines.slice(0,line-1),...block.markdown.split('\n'),...lines.slice(target.endLine)].join('\n');
+          if(richFences(candidate).length!==existing.length)throw new Error('替换会改变文档结构，已取消');
+        }else{
+          if(existing.length>=32)throw new Error('文档最多支持 32 个富图表');
+          const last=model.getLineCount(),column=model.getLineMaxColumn(last);
+          line=last+2;range=new monaco.Range(last,column,last,column);insertion='\n\n'+block.markdown+'\n';candidate=source+insertion;
+          if(richFences(candidate).length!==existing.length+1)throw new Error('文档末尾可能有未闭合的代码块，请修正后重试');
+        }
+        const next=editableRichBlocks(candidate,md.parse(candidate,{}));
+        if(!next.some(c=>c.startLine===line&&c.kind===block.kind&&c.source===block.source))throw new Error('组件校验失败，未修改原文');
         editor.pushUndoStop();
-        if(!editor.executeEdits('studio-insert-component',[{range:new monaco.Range(line,column,line,column),text:insertion,forceMoveMarkers:true}]))throw new Error('插入失败，请重试');
+        if(!editor.executeEdits('studio-upsert-component',[{range,text:insertion,forceMoveMarkers:true}]))throw new Error('写入失败，请重试');
         editor.pushUndoStop();
         activeUtilityCleanup?.();activeUtilityCleanup=null;utilityModal.hidden=true;
         setDirty(true);if(currentView==='preview')applyView('split');
-        editor.revealLineInCenter(line+2);editor.focus();showToast('富文档组件已插入');
+        editor.revealLineInCenter(Math.min(line,model.getLineCount()));editor.focus();showToast(target?'组件已在原位置更新':'富文档组件已插入');
       }
     });
   } catch(error){showToast(String(error),'error');}
+}
+
+async function decorateStudioRichBlocks(generation:number){
+  if(!__STUDIO__||generation!==markdownGeneration||!markdownDocument||activeTab()?.largeMode)return;
+  const source=editor.getValue();
+  // Audio normalization can change source line numbers; the component list remains
+  // available even when inline edit cannot reliably locate the original fence.
+  if(normalizeEmbeddedAudio(source)!==source)return;
+  const {editableRichBlocks}=await import('./studio/studio-spec.mjs');
+  if(generation!==markdownGeneration||source!==editor.getValue())return;
+  const valid=new Set(editableRichBlocks(source,md.parse(source,{})).map(c=>c.startLine));
+  for(const host of preview.querySelectorAll<HTMLElement>('.qy-rich-block[data-qy-line]')){
+    const line=Number(host.dataset.qyLine);
+    if(!valid.has(line)||host.querySelector('.studio-edit-rich'))continue;
+    const button=document.createElement('button');button.type='button';button.className='qy-rich-export studio-edit-rich';button.textContent='编辑组件';button.setAttribute('aria-label','编辑第 '+line+' 行富组件');
+    button.addEventListener('click',()=>void showStudioComposer(line));host.append(button);
+  }
 }
 
 function showCreativeMenu() {

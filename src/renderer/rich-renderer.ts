@@ -114,6 +114,7 @@ export async function renderRichBlocks(root: HTMLElement, theme: string) {
     const kind=kinds.find(k=>code.classList.contains('language-'+k));if(!kind)continue;
     const source=code.textContent||'';
     const host=node('div',undefined,'qy-rich-block');
+    const sourceLine=code.getAttribute('data-qy-line')||pre.getAttribute('data-qy-line');if(sourceLine)host.dataset.qyLine=sourceLine;
     if(index>=32){attachError(host,new Error('每篇文档最多渲染 32 个富图表'),source);pre.replaceWith(host);continue;}
     pre.replaceWith(host);
     const width=Math.max(320,root.clientWidth||720);

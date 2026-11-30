@@ -9,9 +9,12 @@ const workspace = require('./workspace.cjs');
 const { createMediaAccess, inside } = require('./media-access.cjs');
 const mediaAccess = createMediaAccess();
 const crypto = require('node:crypto');
-const { isLite, appName: editionName, dataDirectory, updateChannel } = require('./edition.cjs');
-const isStudio = !app.isPackaged && !isLite && process.env.QINGYUE_EDITION === 'studio';
+const { isLite, isPackagedStudio, appName: editionName, dataDirectory: editionDataDirectory, updateChannel: editionUpdateChannel } = require('./edition.cjs');
+const isStudio = isPackagedStudio || (!app.isPackaged && !isLite && process.env.QINGYUE_EDITION === 'studio');
 const appName = isStudio ? '轻阅 Studio' : editionName;
+const dataDirectory = isStudio ? 'QingYueStudio-Data' : editionDataDirectory;
+const updateChannel = isStudio ? 'studio' : editionUpdateChannel;
+if(isStudio && process.platform==='win32')app.setAppUserModelId('com.local.qingyue.studio');
 const {
   registerFileAssociations,
   unregisterFileAssociations,
@@ -86,7 +89,7 @@ function scheduleWindowStateSave() {
 }
 
 function canUseInstalledUpdater() {
-  return process.platform === 'win32' && app.isPackaged && !isPortableRuntime;
+  return !isStudio && process.platform === 'win32' && app.isPackaged && !isPortableRuntime;
 }
 
 function publicUpdateState() {
@@ -218,7 +221,7 @@ function createWindow() {
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) mainWindow.loadURL(devUrl);
-  else mainWindow.loadFile(path.join(__dirname, '..', isStudio ? 'dist-studio' : isLite && !app.isPackaged ? 'dist-lite' : 'dist', 'index.html'));
+  else mainWindow.loadFile(path.join(__dirname, '..', isStudio && !app.isPackaged ? 'dist-studio' : isLite && !app.isPackaged ? 'dist-lite' : 'dist', 'index.html'));
 }
 
 const initialFiles = extractFilePaths(process.argv);
@@ -495,6 +498,7 @@ ipcMain.on('app:close-response', (_event, allow) => {
 });
 ipcMain.handle('registry:status', () => isStudio ? {registered:false} : getAssociationStatus(executablePath()));
 ipcMain.handle('registry:register', async () => {
+  if(isStudio)throw new Error('Studio 预览版暂不注册文件关联');
   if (!app.isPackaged) throw new Error('请先生成便携版或安装版，再注册文件关联。');
   return registerFileAssociations(executablePath());
 });

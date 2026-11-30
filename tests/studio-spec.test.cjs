@@ -47,3 +47,34 @@ test('data and configuration limits are enforced',async()=>{
   assert.throws(()=>parseTable('a,b\n'+Array.from({length:1001},(_,i)=>i+',1').join('\n')));
   assert.throws(()=>createChart(parseTable('a,b\nx,1'),{type:'line',title:'javascript:bad',category:0,value:1}));
 });
+
+test('multi-series filter, group, order and styles preserve real values',async()=>{
+  const {parseTable,createChart}=await load();
+  const data=parseTable('城市,入,出,状态\nA,2,4,启用\nB,9,1,停用\nA,3,6,启用\nC,1,8,启用');
+  const spec=JSON.parse(createChart(data,{type:'bar',title:'对比',category:0,value:1,values:[1,2],filter:{column:3,mode:'equals',query:'启用'},aggregate:'sum',sort:'desc',stack:true,legend:true,colors:['#3370ff','#0d9488']}).source);
+  assert.deepEqual(spec.xAxis.data,['A','C']);assert.deepEqual(spec.series.map(s=>s.data),[[5,1],[10,8]]);assert.equal(spec.series[0].stack,'total');assert.equal(spec.legend.show,true);
+  assert.throws(()=>createChart(data,{type:'pie',title:'',category:0,value:1,values:[1,2]}));
+  assert.throws(()=>createChart(data,{type:'line',title:'',category:0,value:1,filter:{column:3,mode:'equals',query:'不存在'}}));
+});
+test('editable blocks exclude nested and unclosed fences and preserve exact source range',async()=>{
+  const {editableRichBlocks}=await load();const MarkdownIt=require('markdown-it');const md=new MarkdownIt();
+  const fence=String.fromCharCode(96).repeat(3);
+  const source=['# A','',fence+'echarts','{"series":[{"type":"bar","data":[1]}]}',fence,'','> '+fence+'echarts','> {}','> '+fence,'',fence+'dashboard','{}'].join('\r\n');
+  const blocks=editableRichBlocks(source,md.parse(source,{}));assert.equal(blocks.length,1);assert.equal(blocks[0].startLine,3);assert.equal(blocks[0].endLine,5);assert.equal(blocks[0].kind,'echarts');
+});
+test('existing property and table edits preserve advanced chart fields',async()=>{
+  const {createExistingBlock,replaceSimpleChartData,simpleChartTable,parseTable}=await load();
+  const source=JSON.stringify({title:{text:'old',left:'center'},xAxis:{type:'category',data:['a','b']},yAxis:{type:'value'},grid:{left:42},legend:{show:false,left:'right'},series:[{type:'line',name:'in',data:[2,4],smooth:true,lineStyle:{width:4}},{type:'bar',name:'out',data:[5,6]}]});
+  const properties=createExistingBlock('echarts',source,{title:'new',legend:true,colors:['#112233']});
+  const p=JSON.parse(properties.source);assert.equal(p.title.left,'center');assert.equal(p.legend.left,'right');assert.equal(p.grid.left,42);assert.equal(p.series[0].lineStyle.width,4);
+  const table=simpleChartTable(properties.source);assert.deepEqual(table.columns,['分类','in','out']);
+  const updated=JSON.parse(replaceSimpleChartData(properties.source,parseTable('分类,in,out\nc,9,11\nd,3,7')).source);
+  assert.deepEqual(updated.xAxis.data,['c','d']);assert.deepEqual(updated.series.map(s=>s.data),[[9,3],[11,7]]);assert.equal(updated.series[0].smooth,true);
+  assert.throws(()=>replaceSimpleChartData(source,parseTable('分类,out,in\nx,1,2')));
+  assert.equal(simpleChartTable(JSON.stringify({xAxis:{type:'category',data:['a']},series:[{type:'bar',data:[{value:2}]}]})),null);
+  assert.throws(()=>createExistingBlock('echarts','{"series":[{"type":"bar","data":[1]}],"formatter":"bad"}'));
+});
+test('Studio package configuration cannot inherit stable identity or update feed',()=>{
+  const config=require('../build/studio-builder.cjs'),full=require('../package.json').build;
+  assert.notEqual(config.appId,full.appId);assert.notEqual(config.executableName,full.executableName);assert.equal(config.extraMetadata.qingyueEdition,'studio');assert.equal(config.publish,null);assert.equal(config.directories.output,'release/studio');
+});

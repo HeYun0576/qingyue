@@ -86,23 +86,45 @@ function block(kind, value) {
 export function createChart(table, settings) {
   const {type,title,category,value}=settings;
   if(!['bar','line','pie','donut','scatter'].includes(type))throw new Error('图表类型不受支持');
-  if(!Number.isInteger(category)||!Number.isInteger(value)||category===value||!table.columns[category]||!table.columns[value])throw new Error('请选择两个不同的数据列');
-  const names=table.rows.map((row,i)=>{
+  const columns=settings.values??[value];
+  if(!Array.isArray(columns)||columns.length<1||columns.length>8||new Set(columns).size!==columns.length||
+     !Number.isInteger(category)||!table.columns[category]||columns.some(i=>!Number.isInteger(i)||i===category||!table.columns[i]))throw new Error('请选择分类列与 1–8 个不同的数值列');
+  if(['pie','donut'].includes(type)&&columns.length!==1)throw new Error('饼图和环形图仅支持一个数值列');
+  const filter=settings.filter, aggregate=settings.aggregate??'none', sort=settings.sort??'none';
+  if(!['none','sum','average','min','max'].includes(aggregate)||!['none','asc','desc'].includes(sort))throw new Error('无效的数据处理方式');
+  if(aggregate!=='none'&&type==='scatter')throw new Error('散点图不支持分类聚合');
+  if(filter&&(!Number.isInteger(filter.column)||!table.columns[filter.column]||!['contains','equals'].includes(filter.mode)||typeof filter.query!=='string'))throw new Error('筛选条件无效');
+  let points=table.rows.flatMap((row,i)=>{
+    if(filter){const v=row[filter.column];if(filter.mode==='equals'?v!==filter.query:!v.includes(filter.query))return [];}
     const label=row[category];
     if(!label?.trim())throw new Error('第 '+(i+2)+' 行分类不能为空');
-    return label;
+    return [{label,values:columns.map(c=>numeric(row[c],'第 '+(i+2)+' 行 '+table.columns[c]))}];
   });
-  const values=table.rows.map((row,i)=>numeric(row[value],'第 '+(i+2)+' 行数值'));
-  const root={title:{text:title||table.columns[value]},tooltip:{},legend:{show:false}};
+  if(!points.length)throw new Error('筛选后没有数据');
+  if(aggregate!=='none'){
+    const groups=new Map();
+    for(const point of points){if(!groups.has(point.label))groups.set(point.label,[]);groups.get(point.label).push(point.values);}
+    points=[...groups].map(([label,rows])=>({label,values:columns.map((_,i)=>{
+      const values=rows.map(row=>row[i]);const total=values.reduce((a,b)=>a+b,0);
+      const result=aggregate==='sum'?total:aggregate==='average'?total/values.length:aggregate==='min'?Math.min(...values):Math.max(...values);
+      if(!Number.isFinite(result))throw new Error('聚合结果超出数值范围');return result;
+    })}));
+  }
+  if(sort!=='none')points.sort((a,b)=>sort==='asc'?a.values[0]-b.values[0]:b.values[0]-a.values[0]);
+  const names=points.map(p=>p.label);
+  const values=columns.map((_,i)=>points.map(p=>p.values[i]));
+  const root={title:{text:title||table.columns[columns[0]]},tooltip:{},legend:{show:settings.legend??columns.length>1}};
+  if(settings.colors?.length){if(!Array.isArray(settings.colors)||settings.colors.length>12||settings.colors.some(v=>!/^#[0-9a-f]{6}$/i.test(v)))throw new Error('颜色需为 #RRGGBB，最多 12 项');root.color=settings.colors;}
   if(type==='pie'||type==='donut'){
-    if(values.some(v=>v<0)||!values.some(v=>v>0))throw new Error('饼图需要非负数值，且至少一项大于零');
-    root.series=[{type:'pie',radius:type==='donut'?['42%','70%']:'70%',data:names.map((name,i)=>({name,value:values[i]}))}];
+    if(values[0].some(v=>v<0)||!values[0].some(v=>v>0))throw new Error('饼图需要非负数值，且至少一项大于零');
+    root.series=[{type:'pie',radius:type==='donut'?['42%','70%']:'70%',data:names.map((name,i)=>({name,value:values[0][i]}))}];
   }else if(type==='scatter'){
-    root.xAxis={type:'value',name:table.columns[category]};root.yAxis={type:'value',name:table.columns[value]};
-    root.series=[{type:'scatter',name:table.columns[value],data:names.map((name,i)=>[numeric(name,'第 '+(i+2)+' 行 X 值'),values[i]])}];
+    root.xAxis={type:'value',name:table.columns[category]};root.yAxis={type:'value',name:columns.length===1?table.columns[columns[0]]:''};
+    root.series=columns.map((col,i)=>({type:'scatter',name:table.columns[col],data:names.map((name,j)=>[numeric(name,'第 '+(j+1)+' 个 X 值'),values[i][j]])}));
   }else{
-    root.xAxis={type:'category',data:names};root.yAxis={type:'value',name:table.columns[value]};
-    root.series=[{type,name:table.columns[value],data:values}];
+    root.xAxis={type:'category',data:names};root.yAxis={type:'value'};
+    if(columns.length===1)root.yAxis.name=table.columns[columns[0]];
+    root.series=columns.map((col,i)=>({type,name:table.columns[col],data:values[i],...(type==='bar'&&settings.stack?{stack:'total'}:{}),...(type==='line'&&settings.smooth?{smooth:true}:{})}));
   }
   return block('echarts',root);
 }
@@ -133,4 +155,70 @@ export function createCalculator(settings) {
   if(op==='/'&&mapped[1].min<=0&&mapped[1].max>=0)throw new Error('除数范围不能包含零');
   if(!label.trim())throw new Error('输出名称不能为空');
   return block('qingyue-ui',{title:title||'交互计算器',inputs:mapped,outputs:[{label,unit,decimals:numeric(decimals,'小数位数'),expr:{op,args:[{var:'a'},{var:'b'}]}}]});
+}
+
+// Only explicitly closed, top-level rich fences are editable. Nested list/quote
+// blocks are intentionally left untouched: rewriting them may change structure.
+export function editableRichBlocks(source,tokens) {
+  const lines=source.split(/\r\n|\n|\r/), kinds=new Set(['echarts','graph','dashboard','qingyue-ui']);
+  const list=[];
+  for(const t of tokens){
+    const kind=t.info?.trim();
+    if(t.type!=='fence'||t.level!==0||!t.map||!kinds.has(kind))continue;
+    const [start,end]=t.map;
+    if(start<0||end>lines.length||end-start<3)continue;
+    const open=lines[start].match(/^ {0,3}(\x60{3,}|~{3,})(.*)$/), close=lines[end-1].match(/^ {0,3}(\x60{3,}|~{3,})[ \t]*$/);
+    if(!open||!close||open[1][0]!==close[1][0]||close[1].length<open[1].length)continue;
+    const content=t.content.trimEnd();
+    let label=kind;
+    try{const d=JSON.parse(content);const title=typeof d.title==='string'?d.title:d.title?.text;if(typeof title==='string'&&title.trim())label=title.slice(0,100);}catch{}
+    list.push({kind,source:content,label,startLine:start+1,endLine:end,original:lines.slice(start,end).join('\n')});
+  }
+  return list;
+}
+export function createExistingBlock(kind,source,edits={}) {
+  if(!['echarts','graph','dashboard','qingyue-ui'].includes(kind))throw new Error('暂不支持编辑此组件类型');
+  if(new TextEncoder().encode(source).length>512*1024)throw new Error('组件配置超过 512 KiB');
+  const data=parseRichJson(source);
+  const chart=kind==='echarts'||kind==='graph'&&!Array.isArray(data.nodes);
+  if(edits.title!==undefined){
+    if(chart){
+      if(data.title!==undefined&&(Array.isArray(data.title)||typeof data.title!=='object'||data.title===null))throw new Error('复杂标题请使用配置编辑，避免丢失结构');
+      data.title={...data.title,text:edits.title};
+    }else data.title=edits.title;
+  }
+  if(edits.colors!==undefined){
+    if(!chart)throw new Error('此组件不支持图表配色');
+    if(!Array.isArray(edits.colors)||edits.colors.length>12||edits.colors.some(v=>!/^#[0-9a-f]{6}$/i.test(v)))throw new Error('颜色需为 #RRGGBB，最多 12 项');
+    if(edits.colors.length)data.color=edits.colors;else delete data.color;
+  }
+  if(edits.legend!==undefined){
+    if(!chart||Array.isArray(data.legend)||data.legend!==undefined&&(typeof data.legend!=='object'||data.legend===null))throw new Error('复杂图例请使用配置编辑');
+    data.legend={...data.legend,show:edits.legend};
+  }
+  if(kind==='dashboard'&&(!Array.isArray(data.metrics)||!data.metrics.length||data.metrics.length>24||data.metrics.some(m=>!m||typeof m.label!=='string'||!['string','number'].includes(typeof m.value))))throw new Error('指标卡配置无效');
+  const result=block(kind,data);
+  if(kind==='graph')chartOption(result.source,'graph');
+  return result;
+}
+// A lossless table editor for the common category + numeric series schema.
+// Do not flatten complex ECharts data, datasets, multiple axes or per-point styles.
+export function simpleChartTable(source) {
+  const d=parseRichJson(source), series=Array.isArray(d.series)?d.series:[d.series];
+  if(d.dataset||!d.xAxis||Array.isArray(d.xAxis)||d.xAxis.type!=='category'||!Array.isArray(d.xAxis.data)||Array.isArray(d.yAxis)||!series.length||series.length>8)return null;
+  const categories=d.xAxis.data;
+  if(!categories.length||categories.length>1000||categories.some(v=>typeof v!=='string'&&typeof v!=='number'))return null;
+  if(series.some(s=>!s||!['bar','line'].includes(s.type)||!Array.isArray(s.data)||s.data.length!==categories.length||s.data.some(v=>typeof v!=='number'||!Number.isFinite(v))))return null;
+  const columns=[typeof d.xAxis.name==='string'&&d.xAxis.name.trim()?d.xAxis.name:'分类',...series.map((s,i)=>typeof s.name==='string'&&s.name.trim()?s.name:'系列 '+(i+1))];
+  if(new Set(columns).size!==columns.length)return null;
+  try{return tableFromRows([columns,...categories.map((v,i)=>[v,...series.map(s=>s.data[i])])]);}catch{return null;}
+}
+export function replaceSimpleChartData(source,table){
+  const old=simpleChartTable(source);
+  if(!old||table.columns.length!==old.columns.length||table.columns.some((v,i)=>v!==old.columns[i]))throw new Error('仅可修改此图表的数据行；请保留原列名与顺序');
+  const d=parseRichJson(source),series=Array.isArray(d.series)?d.series:[d.series];
+  d.xAxis={...d.xAxis,data:table.rows.map((row,i)=>{if(!row[0].trim())throw new Error('第 '+(i+2)+' 行分类为空');return row[0];})};
+  const next=series.map((s,i)=>({...s,data:table.rows.map((row,j)=>numeric(row[i+1],'第 '+(j+2)+' 行 '+table.columns[i+1]))}));
+  d.series=Array.isArray(d.series)?next:next[0];
+  return block('echarts',d);
 }

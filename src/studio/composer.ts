@@ -1,13 +1,13 @@
-import { createChart, createDashboard, createCalculator, parseTable, tableFromRows, MAX_SOURCE, type Table, type RichBlock, type CalculatorFields } from './studio-spec.mjs';
+import { createChart, createDashboard, createCalculator, parseTable, tableFromRows, createExistingBlock, simpleChartTable, replaceSimpleChartData, MAX_SOURCE, type Table, type RichBlock, type CalculatorFields, type EditableComponent } from './studio-spec.mjs';
 import { renderRichBlocks, disposeRichBlocks } from '../renderer/rich-renderer';
 import './studio.css';
 
-const chartSample='月份,流量\n一月,12\n二月,18\n三月,25\n四月,22';
+const chartSample='月份,流量,去年同期\n一月,12,10\n二月,18,13\n三月,25,20\n四月,22,19';
 const dashboardSample='名称,数值,单位,进度\n在线设备,132,台,\n利用率,68,%,68\n可用率,99.9,%,99.9';
 
-export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;insert:(block:RichBlock)=>void}):()=>void {
+export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;components:EditableComponent[];initialLine?:number;insert:(block:RichBlock,target?:EditableComponent)=>void}):()=>void {
   host.innerHTML = '<div class="studio-composer"><p class="studio-hint">可视化创建富 Markdown 组件。预览与 Lite 使用相同渲染器；插入后仍是普通 .md 源码。</p>'+
-    '<div class="studio-layout"><section class="studio-controls">'+
+    '<div class="studio-layout"><aside class="studio-library"><h3>组件库</h3><div class="studio-library-actions"><button type="button" data-new-kind="chart">＋ 数据图表</button><button type="button" data-new-kind="dashboard">＋ 指标卡片</button><button type="button" data-new-kind="calculator">＋ 交互计算器</button></div><h3>当前文档组件</h3><div id="studio-components" class="studio-component-list"></div><p class="studio-hint">选择已有组件可在原位置更新；复杂配置不会被自动简化。</p></aside><section class="studio-controls"><h3>属性与数据</h3><div id="studio-new-section">'+
     '<div class="studio-field"><label for="studio-kind">组件类型</label><select id="studio-kind"><option value="chart">数据图表</option><option value="dashboard">指标卡片</option><option value="calculator">交互计算器</option></select></div>'+
     '<div class="studio-field"><label for="studio-title">组件标题</label><input id="studio-title" maxlength="120" placeholder="可选"></div>'+
     '<div id="studio-data-section"><div class="studio-data-actions"><button class="button ghost" id="studio-import">导入 CSV / JSON / Excel</button><button class="button ghost" id="studio-sample">使用示例</button></div>'+
@@ -16,7 +16,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     '<label for="studio-data">数据（第一行为表头，JSON 可使用对象数组）</label><textarea id="studio-data" rows="6" spellcheck="false"></textarea>'+
     '<button class="button ghost" id="studio-read-data">读取数据及字段</button><p id="studio-data-summary" class="studio-hint"></p><div id="studio-table" class="studio-table"></div></div>'+
     '<div id="studio-chart-section"><div class="studio-field"><label for="studio-chart-type">图表类型</label><select id="studio-chart-type"><option value="bar">柱状图</option><option value="line">折线图</option><option value="pie">饼图</option><option value="donut">环形图</option><option value="scatter">散点图</option></select></div>'+
-    '<div class="studio-field"><label for="studio-category">分类 / X 轴</label><select id="studio-category"></select></div><div class="studio-field"><label for="studio-value">数值 / Y 轴</label><select id="studio-value"></select></div></div>'+
+    '<div class="studio-field"><label for="studio-category">分类 / X 轴</label><select id="studio-category"></select></div><div class="studio-field"><label for="studio-value">首个数值系列</label><select id="studio-value"></select></div><label for="studio-extra-values">附加系列（Ctrl 多选，最多共 8 个）</label><select id="studio-extra-values" multiple size="3"></select><details><summary>数据筛选、排序和聚合</summary><div class="studio-field"><label for="studio-filter">筛选列</label><select id="studio-filter"></select></div><div class="studio-input-grid"><label>筛选方式<select id="studio-filter-mode"><option value="contains">包含</option><option value="equals">等于</option></select></label><label>筛选内容<input id="studio-filter-query"></label></div><div class="studio-field"><label for="studio-sort">按首个系列排序</label><select id="studio-sort"><option value="none">原顺序</option><option value="asc">升序</option><option value="desc">降序</option></select></div><div class="studio-field"><label for="studio-aggregate">同类数据聚合</label><select id="studio-aggregate"><option value="none">不聚合</option><option value="sum">求和</option><option value="average">平均</option><option value="min">最小</option><option value="max">最大</option></select></div></details><details><summary>样式设置</summary><label>系列颜色（逗号分隔 #RRGGBB）<input id="studio-colors" placeholder="#3370ff,#0d9488"></label><div class="studio-checks"><label><input id="studio-legend" type="checkbox" checked>显示图例</label><label><input id="studio-stack" type="checkbox">柱状图堆叠</label><label><input id="studio-smooth" type="checkbox">折线平滑</label></div></details></div>'+
     '<div id="studio-dashboard-section" hidden><p class="studio-hint">按列顺序填写：指标名称、数值、可选单位、可选进度（0–100）。最多 24 项。</p></div>'+
     '<div id="studio-calculator-section" hidden>'+['a','b'].map((id,i)=>'<fieldset><legend>输入 '+(i+1)+'</legend><div class="studio-input-grid">'+
       '<label>名称<input id="studio-'+id+'-label" value="'+(i===0?'并发用户数':'单用户带宽')+'"></label>'+
@@ -27,7 +27,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
       '<label>步长<input type="number" id="studio-'+id+'-step" value="'+(i===0?'100':'1')+'"></label></div></fieldset>').join('')+
     '<div class="studio-field"><label for="studio-op">运算</label><select id="studio-op"><option value="*">输入 1 × 输入 2</option><option value="+">输入 1 + 输入 2</option><option value="-">输入 1 − 输入 2</option><option value="/">输入 1 ÷ 输入 2</option><option value="min">最小值</option><option value="max">最大值</option></select></div>'+
     '<div class="studio-input-grid"><label>结果名称<input id="studio-output-label" value="带宽需求"></label><label>单位<input id="studio-output-unit" value="Mbps"></label><label>小数位数<input type="number" id="studio-decimals" min="0" max="6" value="2"></label></div></div>'+
-    '</section><section class="studio-preview-section"><h3>阅读效果预览</h3><div id="studio-preview" aria-live="polite" class="studio-preview"></div></section></div>'+
+    '</div><div id="studio-edit-section" hidden><p id="studio-edit-label" class="studio-hint"></p><div class="studio-field"><label for="studio-edit-title">标题</label><input id="studio-edit-title" maxlength="120"></div><div id="studio-edit-chart-style" hidden><label>颜色（逗号分隔 #RRGGBB）<input id="studio-edit-colors"></label><div class="studio-field"><label for="studio-edit-legend">图例</label><select id="studio-edit-legend"><option value="keep">保持原配置</option><option value="show">显示</option><option value="hide">隐藏</option></select></div></div><button class="button ghost" id="studio-apply-properties">应用属性到配置</button><div id="studio-edit-table-section" hidden><label for="studio-edit-table">数据表（JSON 二维表 / TSV / CSV，可粘贴数据，保留列名）</label><textarea id="studio-edit-table" rows="7" spellcheck="false"></textarea><button class="button ghost" id="studio-apply-data">应用数据到配置</button></div><details open><summary>完整组件配置（保留高级属性）</summary><textarea id="studio-edit-source" rows="14" spellcheck="false" aria-label="组件配置 JSON"></textarea></details><p class="studio-hint">应用属性或数据后重新预览，确认更新才写入文档。</p></div></section><section class="studio-preview-section"><h3>阅读效果预览</h3><div id="studio-preview" aria-live="polite" class="studio-preview"></div></section></div>'+
     '<p id="studio-status" role="status" class="studio-status"></p><div class="modal-actions"><button class="button ghost" id="studio-preview-button">生成预览</button><button class="button primary" id="studio-insert-button" disabled>插入文档末尾</button></div></div>';
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>host.querySelector<T>('#studio-'+id)!;
   const val=(id:string)=>el<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>(id).value;
@@ -35,7 +35,8 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
   const status=el('status'), preview=el('preview'), insert=el<HTMLButtonElement>('insert-button');
   let revision=0, disposed=false, current:RichBlock|null=null, root:HTMLElement|null=null;
   let excel:ExcelSheetData[]=[];
-  let fields:string[]=[];
+  let fields:string[]=[];let target:EditableComponent|undefined;
+  const componentList=el('components');
   const report=(message:string,error=false)=>{status.textContent=message;status.classList.toggle('error',error);};
   const clear=()=>{revision++;current=null;insert.disabled=true;if(root){disposeRichBlocks(root);root=null;}preview.replaceChildren();};
   const invalidate=()=>{clear();report('参数已更新，请重新生成预览。');};
@@ -43,10 +44,12 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
   function setFields(table:Table) {
     const old=[val('category'),val('value')];
     if(fields.length!==table.columns.length||fields.some((v,i)=>v!==table.columns[i])){
-      for(const id of ['category','value']){
+      for(const id of ['category','value','extra-values','filter']){
         const select=el<HTMLSelectElement>(id);select.replaceChildren(...table.columns.map((name,i)=>new Option(name,String(i))));
       }
       set('category','0');set('value',table.columns.length>1?'1':'0');
+      const filter=el<HTMLSelectElement>('filter');filter.prepend(new Option('不筛选',''));filter.value='';
+      for(const option of el<HTMLSelectElement>('extra-values').options)option.selected=false;
       fields=[...table.columns];
     }else{set('category',old[0]);set('value',old[1]);}
     const grid=document.createElement('table'),head=document.createElement('thead'),body=document.createElement('tbody');
@@ -68,10 +71,13 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     return {label:val(id+'-label'),unit:val(id+'-unit'),min:val(id+'-min'),max:val(id+'-max'),value:val(id+'-value'),step:val(id+'-step')};
   }
   function build():RichBlock {
+    if(target)return createExistingBlock(target.kind,val('edit-source'));
     const title=val('title').trim(),kind=val('kind');
     if(kind==='calculator')return createCalculator({title,inputs:[calculatorInput('a'),calculatorInput('b')],op:val('op'),label:val('output-label'),unit:val('output-unit'),decimals:val('decimals')});
     const table=readData();
-    return kind==='dashboard'?createDashboard(table,title):createChart(table,{title,type:val('chart-type'),category:Number(val('category')),value:Number(val('value'))});
+    const first=Number(val('value')),extra=[...el<HTMLSelectElement>('extra-values').selectedOptions].map(option=>Number(option.value));
+    const values=[first,...extra.filter(i=>i!==first)];const filter=val('filter');
+    return kind==='dashboard'?createDashboard(table,title):createChart(table,{title,type:val('chart-type'),category:Number(val('category')),value:first,values,filter:filter===''?undefined:{column:Number(filter),mode:val('filter-mode'),query:val('filter-query')},aggregate:val('aggregate'),sort:val('sort'),legend:el<HTMLInputElement>('legend').checked,colors:val('colors').split(',').map(v=>v.trim()).filter(Boolean),stack:el<HTMLInputElement>('stack').checked,smooth:el<HTMLInputElement>('smooth').checked});
   }
   function fillSheet(index:number){
     const sheet=excel[index];if(!sheet)throw new Error('工作表不存在');
@@ -79,10 +85,64 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     set('data',JSON.stringify([table.columns,...table.rows]));set('format','json');setFields(table);
     el('import-status').textContent=sheet.name+(sheet.truncated?'（已达到原 Excel 读取上限，仅导入已加载数据）':'（已导入）');
   }
+
+  function newKind(kind:string){
+    target=undefined;el('new-section').hidden=false;el('edit-section').hidden=true;
+    set('kind',kind);insert.textContent='插入文档末尾';refreshKind();
+    componentList.querySelectorAll('button').forEach(b=>b.classList.remove('active'));
+  }
+  function syncExistingFields(){
+    if(!target)return;
+    el('edit-chart-style').hidden=true;el('edit-table-section').hidden=true;
+    try{
+      const data=JSON.parse(val('edit-source'));
+      set('edit-title',typeof data.title==='string'?data.title:typeof data.title?.text==='string'?data.title.text:'');
+      const chart=target.kind==='echarts'||target.kind==='graph'&&!Array.isArray(data.nodes);
+      el('edit-chart-style').hidden=!chart;set('edit-colors',Array.isArray(data.color)&&data.color.every((v:unknown)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))?data.color.join(','):'');set('edit-legend','keep');
+      const table=target.kind==='echarts'?simpleChartTable(val('edit-source')):null;
+      if(table){el('edit-table-section').hidden=false;set('edit-table',JSON.stringify([table.columns,...table.rows],null,2));}
+    }catch{set('edit-title','');set('edit-colors','');set('edit-legend','keep');}
+  }
+  function chooseExisting(component:EditableComponent){
+    target=component;el('new-section').hidden=true;el('edit-section').hidden=false;
+    el('edit-label').textContent=component.label+' · 第 '+component.startLine+'–'+component.endLine+' 行';
+    set('edit-source',component.source);syncExistingFields();insert.textContent='更新原位置';
+    componentList.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.classList.toggle('active',Number(b.dataset.line)===component.startLine));
+    invalidate();
+  }
+  for(const component of options.components){
+    const button=document.createElement('button');button.type='button';button.dataset.line=String(component.startLine);
+    const strong=document.createElement('strong'),small=document.createElement('span');strong.textContent=component.label;small.textContent=component.kind+' · 第 '+component.startLine+' 行';button.append(strong,small);
+    button.addEventListener('click',()=>chooseExisting(component));componentList.append(button);
+  }
+  if(!options.components.length)componentList.textContent='当前文档暂无可编辑富组件';
+  host.querySelectorAll<HTMLButtonElement>('[data-new-kind]').forEach(button=>button.addEventListener('click',()=>newKind(button.dataset.newKind!)));
+  el('apply-properties').addEventListener('click',()=>{
+    if(!target)return;
+    try{
+      const current=JSON.parse(val('edit-source')), chart=target.kind==='echarts'||target.kind==='graph'&&!Array.isArray(current.nodes);
+      const existingTitle=typeof current.title==='string'?current.title:typeof current.title?.text==='string'?current.title.text:'';
+      const edits:{title?:string;colors?:string[];legend?:boolean}={};
+      if(val('edit-title')!==existingTitle)edits.title=val('edit-title');
+      if(chart){
+        const colors=val('edit-colors').split(',').map(v=>v.trim()).filter(Boolean);
+        const previous=Array.isArray(current.color)&&current.color.every((v:unknown)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))?current.color:[];
+        if(colors.join(',')!==previous.join(','))edits.colors=colors;
+        if(val('edit-legend')!=='keep')edits.legend=val('edit-legend')==='show';
+      }
+      const block=createExistingBlock(target.kind,val('edit-source'),edits);set('edit-source',block.source);syncExistingFields();invalidate();report('属性已应用，请预览。');
+    }catch(error){report(String(error),true);}
+  });
+  el('apply-data').addEventListener('click',()=>{
+    if(target?.kind!=='echarts')return;
+    try{const block=replaceSimpleChartData(val('edit-source'),parseTable(val('edit-table')));set('edit-source',block.source);syncExistingFields();invalidate();report('数据已应用，原系列样式保留。');}
+    catch(error){report(String(error),true);}
+  });
+
   el('kind').addEventListener('change',refreshKind);
   for(const input of host.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select')){
     if(input.id==='studio-kind'||input.id==='studio-sheet')continue;
-    input.addEventListener('input',()=>{if(input.id==='studio-data'||input.id==='studio-format'){el('table').replaceChildren();el('data-summary').textContent='请重新读取数据。';}invalidate();});
+    input.addEventListener('input',()=>{if(input.id==='studio-data'||input.id==='studio-format'){el('table').replaceChildren();el('data-summary').textContent='请重新读取数据。';}if(input.id==='studio-edit-source')syncExistingFields();invalidate();});
   }
   el('sample').addEventListener('click',()=>{resetExcel();set('data',val('kind')==='dashboard'?dashboardSample:chartSample);set('format','csv');invalidate();try{readData();}catch(error){report(String(error),true);}});
   el('read-data').addEventListener('click',()=>{invalidate();try{readData();report('数据已读取，请设置组件并生成预览。');}catch(error){report(String(error),true);}});
@@ -106,7 +166,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
         const table=parseTable(file.content,ext);resetExcel();set('data',file.content);set('format',ext!);invalidate();setFields(table);el('import-status').textContent=file.name+'（已导入）';
       }
       report('数据已导入，请生成预览。');
-    }catch(error){if(!disposed&&started===revision)report(String(error),true);else if(!disposed)report(String(error),true);}
+    }catch(error){if(!disposed&&started===revision)report(String(error),true);}
     finally{button.disabled=false;}
   });
   el('preview-button').addEventListener('click',async()=>{
@@ -120,7 +180,8 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
       current=block;insert.disabled=false;report('预览成功。插入后可由 Lite 打开和交互。');
     }catch(error){if(!disposed&&started===revision)report(String(error),true);}
   });
-  insert.addEventListener('click',()=>{if(!current)return;try{options.insert(current);}catch(error){report(String(error),true);}});
-  set('data',chartSample);set('format','csv');readData();report('选择组件并生成预览。');
+  insert.addEventListener('click',()=>{if(!current)return;try{options.insert(current,target);}catch(error){report(String(error),true);}});
+  set('data',chartSample);set('format','csv');readData();
+  const initial=options.components.find(c=>c.startLine===options.initialLine);if(initial)chooseExisting(initial);else report('选择组件并生成预览。');
   return ()=>{disposed=true;clear();};
 }

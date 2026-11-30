@@ -6,7 +6,7 @@ process.env.QINGYUE_EDITION='studio';
 const fixture=path.join(profile,'studio.md');fs.writeFileSync(fixture,'# Studio fixture\n\nRead and create.\n');
 process.argv.splice(1,process.argv.length-1,fixture);
 let finished=false;
-function finish(error){if(finished)return;finished=true;if(error)console.error(error);else console.log('Studio smoke passed: chart, dashboard, calculator creation and document insertion');app.exit(error?1:0);}
+function finish(error){if(finished)return;finished=true;if(error)console.error(error);else console.log('Studio smoke passed: chart/dashboard/calculator creation, inline edit, save and source preservation');app.exit(error?1:0);}
 const timer=setTimeout(()=>finish(new Error('Studio smoke timeout')),90000);
 app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-load',async()=>{
   try {
@@ -19,6 +19,17 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     await wait("document.querySelector('#studio-insert-button')?.disabled===false && !!document.querySelector('#studio-preview .qy-chart-canvas svg')");
     await run("document.querySelector('#studio-insert-button').click()");
     await wait("!!document.querySelector('#preview .qy-chart-canvas svg')");
+    await wait("!!document.querySelector('#preview .studio-edit-rich')");
+    await run("document.querySelector('#preview .studio-edit-rich').click()");
+    await wait("!!document.querySelector('#studio-edit-section')&&!document.querySelector('#studio-edit-section').hidden");
+    await run("(()=>{document.querySelector('#studio-edit-title').value='Updated chart';document.querySelector('#studio-apply-properties').click();document.querySelector('#studio-preview-button').click()})()");
+    await wait("document.querySelector('#studio-insert-button')?.disabled===false");
+    await run("document.querySelector('#studio-insert-button').click()");
+    await wait("document.querySelector('#preview .qy-chart-canvas svg')?.textContent.includes('Updated chart')");
+    assert.equal(await run("document.querySelectorAll('#preview .qy-chart-canvas svg').length"),1);
+    await run("document.querySelector('#save-button').click()");
+    for(let i=0;i<100&&!fs.readFileSync(fixture,'utf8').includes('Updated chart');i++)await new Promise(r=>setTimeout(r,100));
+    const saved=fs.readFileSync(fixture,'utf8');assert.ok(saved.includes('Updated chart')&&saved.includes('Read and create.'));assert.equal((saved.match(/Updated chart/g)||[]).length,1);
     for(const mode of ['dashboard','calculator']){
       await run("document.querySelector('#studio-button').click()");
       await wait("!!document.querySelector('#studio-kind') && !document.querySelector('#utility-modal').hidden");

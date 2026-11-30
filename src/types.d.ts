@@ -16,7 +16,7 @@ interface AssociationStatus {
 interface UpdateState {
   status: 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'current' | 'error';
   supported: boolean;
-  channel: 'latest' | 'lite';
+  channel: 'latest' | 'lite' | 'studio';
   version: string | null;
   percent: number;
   transferred: number;
@@ -97,7 +97,7 @@ interface Window {
     registerAssociations(): Promise<AssociationStatus>;
     unregisterAssociations(): Promise<AssociationStatus>;
     openDefaultApps(): Promise<void>;
-    getAppInfo(): Promise<{ version: string; packaged: boolean; executablePath: string; portable: boolean; updateCapable: boolean; updateChannel: 'latest' | 'lite'; installationDirectory: string; userDataDirectory: string }>;
+    getAppInfo(): Promise<{ version: string; packaged: boolean; executablePath: string; portable: boolean; updateCapable: boolean; updateChannel: 'latest' | 'lite' | 'studio'; installationDirectory: string; userDataDirectory: string }>;
     getUpdateState(): Promise<UpdateState>;
     checkForUpdates(): Promise<UpdateState>;
     downloadUpdate(): Promise<UpdateState>;
