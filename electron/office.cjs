@@ -61,7 +61,7 @@ function buildWordDocument(blocks = [], publication = null) {
     }
     const options = { children: wordRuns(block.runs) };
     if(p&&block.type==='caption'){options.alignment=AlignmentType.CENTER;options.spacing={after:80};}
-    if (block.type === 'heading') options.heading = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3][Math.max(0, Math.min(2, (block.level || 1) - 1))];
+    if (block.type === 'heading') options.heading = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3,HeadingLevel.HEADING_4,HeadingLevel.HEADING_5,HeadingLevel.HEADING_6][Math.max(0, Math.min(p?5:2, (block.level || 1) - 1))];
     if (block.type === 'bullet') options.numbering = { reference: 'qingyue-bullets', level: Math.max(0, Math.min(3, block.level || 0)) };
     if (block.type === 'number') options.numbering = { reference: 'qingyue-numbering', level: Math.max(0, Math.min(3, block.level || 0)) };
     children.push(new Paragraph(options));
@@ -98,6 +98,7 @@ function buildWordDocument(blocks = [], publication = null) {
         { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: WORD_FONT, size: headingSizes[0], bold: true, color: accent }, paragraph: { spacing: { before: 320, after: 160 }, keepNext: true } },
         { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: WORD_FONT, size: headingSizes[1], bold: true, color: accent }, paragraph: { spacing: { before: 240, after: 120 }, keepNext: true } },
         { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: WORD_FONT, size: headingSizes[2], bold: true, color: p?accent:'1F4D78' }, paragraph: { spacing: { before: 160, after: 80 }, keepNext: true } },
+        ...(p?[4,5,6].map(level=>({id:'Heading'+level,name:'Heading '+level,basedOn:'Normal',next:'Normal',quickFormat:true,run:{font:WORD_FONT,size:Math.round(p.fontPt*(level===4?2.2:2)),bold:true,color:accent},paragraph:{outlineLevel:level-1,spacing:{before:120,after:80},keepNext:true}})):[]),
       ],
     },
     numbering: { config: [

@@ -9,6 +9,7 @@ const workspace = require('./workspace.cjs');
 const { createMediaAccess, inside } = require('./media-access.cjs');
 const mediaAccess = createMediaAccess();
 const crypto = require('node:crypto');
+const { digest, writeVersioned } = require('./file-revision.cjs');
 const { isLite, isPackagedStudio, appName: editionName, dataDirectory: editionDataDirectory, updateChannel: editionUpdateChannel } = require('./edition.cjs');
 const isStudio = isPackagedStudio || (!app.isPackaged && !isLite && process.env.QINGYUE_EDITION === 'studio');
 const appName = isStudio ? '轻阅 Studio' : editionName;
@@ -328,6 +329,9 @@ ipcMain.handle('file:read', async (_event, input) => {
   const limit = allowLarge && !isLite ? 256 : 32;
   if (stats.size > limit * 1024 * 1024) throw new Error(`文件超过 ${limit} MB，为避免卡顿暂不打开。`);
   const buffer = await fsp.readFile(resolved);
+  if(buffer.length>limit*1024*1024)throw new Error('文件读取期间超过容量限制，请重新打开');
+  const afterRead=await fsp.stat(resolved);
+  if(afterRead.size!==buffer.length||afterRead.mtimeMs!==stats.mtimeMs||afterRead.ino!==stats.ino)throw new Error('文件读取期间已变化，请重试');
   const decoded = decodeText(buffer);
   await mediaAccess.allowDocument(resolved);
   const { splitEmbeddedAssets } = await import('./embedded-assets.mjs');
@@ -338,21 +342,17 @@ ipcMain.handle('file:read', async (_event, input) => {
     content: decoded.content,
     encoding: decoded.encoding,
     size: stats.size,
-    modifiedAt: stats.mtimeMs,
+    modifiedAt: afterRead.mtimeMs,
+    revision: digest(buffer),
     largeMode: bodySize > 8 * 1024 * 1024,
   };
 });
 
 ipcMain.handle('file:write', async (_event, payload) => {
   const resolved = path.resolve(payload.path);
-  const temporary = path.join(path.dirname(resolved), '.qingyue-' + crypto.randomUUID() + '.tmp');
-  try {
-    await fsp.writeFile(temporary, encodeText(payload.content, payload.encoding || 'utf8'), { flag:'wx' });
-    await fsp.rename(temporary, resolved);
-  } finally { await fsp.unlink(temporary).catch(()=>undefined); }
+  const result=await writeVersioned(resolved,encodeText(payload.content,payload.encoding||'utf8'),payload.expectedRevision);
   await mediaAccess.allowDocument(resolved);
-  const stats = await fsp.stat(resolved);
-  return { path: resolved, name: path.basename(resolved), size: stats.size, modifiedAt: stats.mtimeMs };
+  return result;
 });
 
 ipcMain.handle('file:stat', async (_event, filePath) => {

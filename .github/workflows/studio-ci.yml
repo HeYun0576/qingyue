@@ -33,6 +33,8 @@ jobs:
         run: pnpm exec electron tests/studio-advanced-smoke.cjs
       - name: Studio visual Markdown editing smoke
         run: pnpm exec electron tests/studio-visual-smoke.cjs
+      - name: Studio external file conflict smoke
+        run: pnpm exec electron tests/file-conflict-smoke.cjs
       - name: Studio professional publication smoke (HTML, PDF, DOCX)
         run: pnpm exec electron tests/studio-publication-smoke.cjs
       - name: Package isolated Studio preview (Windows x64)
@@ -49,6 +51,10 @@ jobs:
       - run: pnpm run build:lite
       - name: Electron Lite renderer regression
         run: pnpm exec electron tests/electron-smoke.cjs
+        env:
+          QINGYUE_EDITION: lite
+      - name: Electron Lite external file conflict smoke
+        run: pnpm exec electron tests/file-conflict-smoke.cjs
         env:
           QINGYUE_EDITION: lite
       - name: Electron Lite document search regression
@@ -73,30 +79,30 @@ jobs:
       - name: Upload Studio preview artifacts (no Release publication)
         uses: actions/upload-artifact@v4
         with:
-          name: QingYue-Studio-0.7.0-alpha.1-Windows-x64
+          name: QingYue-Studio-0.8.0-alpha.1-Windows-x64
           path: |
-            release/studio/QingYue-Studio-0.7.0-alpha.1-Portable-x64.exe
-            release/studio/QingYue-Studio-0.7.0-alpha.1-Setup-x64.exe
+            release/studio/QingYue-Studio-0.8.0-alpha.1-Portable-x64.exe
+            release/studio/QingYue-Studio-0.8.0-alpha.1-Setup-x64.exe
           if-no-files-found: error
           retention-days: 30
       - name: Upload synthetic publication examples
         uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.7-publication-demo
+          name: Studio-0.8-publication-demo
           path: release/studio-publication-demo/
           if-no-files-found: error
           retention-days: 30
       - name: Upload actual advanced chart demonstration
         uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.7-advanced-demo
+          name: Studio-0.8-advanced-demo
           path: release/studio-advanced-demo/
           if-no-files-found: error
           retention-days: 30
       - name: Upload actual editable scene demonstration
         uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.7-scenes-demo
+          name: Studio-0.8-scenes-demo
           path: release/studio-scenes-demo/
           if-no-files-found: error
           retention-days: 30

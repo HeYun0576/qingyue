@@ -71,6 +71,15 @@ void (async()=>{
   check([...bin.slice(0,8)].join(',')==='137,80,78,71,13,10,26,10','Native binary image transfer');
   await api.writeFile({path:context.copy,content:file.content,encoding:file.encoding});
   const copy=await api.readFile(context.copy);
+  check(/^[a-f0-9]{64}$/.test(copy.revision||''),'Native read returns raw byte revision');
+  await api.writeFile({path:context.copy,content:copy.content+'\nExternal edit',encoding:copy.encoding});
+  let conflict=false;
+  try{await api.writeFile({path:context.copy,content:copy.content,encoding:copy.encoding,expectedRevision:copy.revision});}catch(error){conflict=String(error).includes('QY_FILE_CONFLICT');}
+  check(conflict,'Native guarded save refuses stale revision');
+  const externalCopy=await api.readFile(context.copy);
+  check(externalCopy.content===copy.content+'\nExternal edit','Native conflict preserves external bytes');
+  await api.writeFile({path:context.copy,content:copy.content,encoding:copy.encoding,expectedRevision:externalCopy.revision});
+  check((await api.readFile(context.copy)).content===copy.content,'Native fresh revision save succeeds');
   check(copy.content===file.content,'Save/reopen preserves document and embedded images');
   await invoke('ci_smoke_allow_folder');
   const hits=await api.searchFolder({root:context.root,query:'alpha',matchCase:false});

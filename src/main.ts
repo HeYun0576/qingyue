@@ -28,6 +28,7 @@ type DocumentKind = 'text' | 'docx' | 'xlsx';
 type ExcelChange = { sheetName: string; row: number; column: number; value: string; original: string };
 type Annotation = { id: string; line: number; text: string; createdAt: number };
 
+type DiskVersion={revision:string;size:number;modifiedAt:number};
 interface TabState {
   id: string;
   kind: DocumentKind;
@@ -38,6 +39,9 @@ interface TabState {
   largeMode: boolean;
   model?: monaco.editor.ITextModel;
   embeddedAssets?: Map<string, string>;
+  diskVersion?: DiskVersion;
+  diskConflict?: string;
+  lastDiskRead?: number;
   docxHtml?: string;
   sheets?: ExcelSheetData[];
   excelChanges?: Map<string, ExcelChange>;
@@ -148,6 +152,11 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       </div>
     </nav>
     <main class="workspace">
+      <div id="file-conflict-banner" class="file-conflict-banner" hidden role="status" aria-live="polite">
+        <span id="file-conflict-message"></span>
+        <button type="button" id="file-conflict-reload" class="button ghost">重新读取磁盘</button>
+        <button type="button" id="file-conflict-copy" class="button primary">另存副本</button>
+      </div>
       <section class="empty-workspace"><h1>${__STUDIO__ ? '轻阅 Studio' : __LITE__ ? '轻阅 Lite' : '轻阅'}</h1><p>打开文档，安心阅读。也可以将文件拖到这里。</p><div><button class="button primary" id="empty-open">打开文件</button><button class="button ghost" id="empty-new">新建 Markdown</button><button class="button ghost" id="empty-recover">恢复上次标签</button></div></section>
       <aside class="project-panel" id="project-panel" aria-hidden="true">
         <div class="project-header"><strong id="project-name">文件夹</strong><button id="project-close">${icons.close}</button></div>
@@ -871,17 +880,20 @@ function activateTab(id: string) {
   window.qingyue.setDirty(tabs.some((item) => item.dirty));
   renderTabs();
   updateMarkerCounts();
+  renderDiskConflict();
   scheduleSessionSave();
+  void checkActiveDisk(true);
 }
 
-function createTextTab(name: string, filePath: string | null, content: string, encoding = 'utf8', largeMode = false, recovered = false, forcedId?: string, activate = true) {
+function createTextTab(name: string, filePath: string | null, content: string, encoding = 'utf8', largeMode = false, recovered = false, forcedId?: string, activate = true, diskVersion?:DiskVersion) {
   const language = languageFor(name);
   const tabId = forcedId || newTabId();
   const uri = monaco.Uri.parse(`qingyue:///documents/${encodeURIComponent(name)}?tab=${encodeURIComponent(tabId)}`);
   const parsed = isMarkdownName(name) && !largeMode ? splitEmbeddedAssets(content) : { body: content, assets: new Map<string, string>() };
   const model = monaco.editor.createModel(parsed.body, language, uri);
   const tab: TabState = {
-    id: tabId, kind: 'text', path: filePath, name, encoding, dirty: recovered, largeMode, model, embeddedAssets: parsed.assets,
+    id: tabId, kind: 'text', path: filePath, name, encoding, dirty: recovered, largeMode, model, embeddedAssets: parsed.assets, diskVersion, lastDiskRead:Date.now(),
+    diskConflict: filePath && !diskVersion ? '恢复内容缺少原始磁盘版本。为保护文件，请另存副本或重新读取磁盘。' : undefined,
     activeSheetIndex: 0, officeCopyRequired: false, view: isMarkdownName(name) && !largeMode ? startupSettings.defaultView : 'edit', previewScrollTop: 0,
     cursorLine: 1, cursorColumn: 1, bookmarks: [], annotations: [],
   };
@@ -911,7 +923,7 @@ function serializeSession() {
     editorRatio,
     tabs: tabs.map((tab) => ({
       id: tab.id, kind: tab.kind, path: tab.path, name: tab.name, encoding: tab.encoding, dirty: tab.dirty,
-      largeMode: tab.largeMode,
+      largeMode: tab.largeMode, diskVersion:tab.diskVersion,
       content: tab.kind === 'text' && tab.model && !tab.largeMode && (tab.dirty || !tab.path) ? textWithAssets(tab) : undefined,
       docxHtml: tab.kind === 'docx' && tab.dirty ? tab.docxHtml : undefined,
       excelChanges: tab.kind === 'xlsx' ? [...(tab.excelChanges || new Map()).values()] : undefined,
@@ -1496,26 +1508,34 @@ function textRuns(root: Node) {
   return runs;
 }
 
-function serializeWordBlocks(root: HTMLElement = wordEditor) {
+function serializeWordBlocks(root: HTMLElement = wordEditor,professional=false) {
   const blocks: unknown[] = [];
   [...root.children].forEach((element) => {
     const tag = element.tagName;
     if (element.classList.contains('mermaid-diagram')) {
       blocks.push({ type: 'paragraph', runs: [{ text: `Mermaid 图表\n${(element as HTMLElement).dataset.source || element.textContent || ''}`, bold: false }] });
     } else if (tag === 'UL' || tag === 'OL') {
-      [...element.children].filter((child) => child.tagName === 'LI').forEach((item) => blocks.push({ type: tag === 'UL' ? 'bullet' : 'number', level: 0, runs: textRuns(item) }));
+      const visitList=(list:Element,level:number)=>{
+        [...list.children].filter(child=>child.tagName==='LI').forEach(item=>{
+          const clone=item.cloneNode(true) as HTMLElement;
+          if(professional)clone.querySelectorAll('ul,ol').forEach(n=>n.remove());
+          blocks.push({type:list.tagName==='UL'?'bullet':'number',level:Math.min(3,level),runs:textRuns(clone)});
+          if(professional)[...item.children].filter(child=>child.tagName==='UL'||child.tagName==='OL').forEach(child=>visitList(child,level+1));
+        });
+      };
+      visitList(element,0);
     } else if (tag === 'TABLE') {
       const rows = [...element.querySelectorAll(':scope > tbody > tr, :scope > thead > tr, :scope > tr')].map((row) => ({
         cells: [...row.children].map((cell) => ({ runs: textRuns(cell) })),
       }));
       blocks.push({ type: 'table', rows: rows.map((row) => row.cells) });
-    } else if (/^H[1-3]$/.test(tag)) blocks.push({ type: 'heading', level: Number(tag.slice(1)), runs: textRuns(element) });
+    } else if ((professional?/^H[1-6]$/:/^H[1-3]$/).test(tag)) blocks.push({ type: 'heading', level: Number(tag.slice(1)), runs: textRuns(element) });
     else blocks.push({ type: 'paragraph', runs: textRuns(element) });
   });
   return blocks;
 }
 
-async function serializeWordExportBlocks(root: HTMLElement) {
+async function serializeWordExportBlocks(root: HTMLElement,professional=false) {
   const blocks: unknown[] = [];
   let total = 0;
   for (const element of [...root.children]) {
@@ -1526,7 +1546,7 @@ async function serializeWordExportBlocks(root: HTMLElement) {
     if (element instanceof HTMLImageElement) images.unshift(element);
     if (!visual) {
       const wrap = document.createElement('div'); wrap.append(element.cloneNode(true));
-      blocks.push(...serializeWordBlocks(wrap));
+      blocks.push(...serializeWordBlocks(wrap,professional));
     }
     for (const image of images) {
       try {
@@ -1631,8 +1651,8 @@ async function openXlsx(filePath: string) {
   tabs.push(tab); activateTab(tab.id);
 }
 
-function setDocument(name: string, filePath: string | null, content: string, encoding = 'utf8', largeMode = false, recovered = false) {
-  return createTextTab(name, filePath, content, encoding, largeMode, recovered);
+function setDocument(name: string, filePath: string | null, content: string, encoding = 'utf8', largeMode = false, recovered = false,diskVersion?:DiskVersion) {
+  return createTextTab(name, filePath, content, encoding, largeMode, recovered,undefined,true,diskVersion);
 }
 
 async function confirmBeforeDestructive(message: string): Promise<DestructiveChoice> {
@@ -1669,7 +1689,7 @@ async function openFile(filePath?: string) {
         if (__LITE__ || !message.includes('超过 32 MB') || !window.confirm(`${message}\n\n是否使用大文件模式打开？预览、折叠和部分语法功能会关闭。`)) throw error;
         file = await window.qingyue.readLargeFile(selected);
       }
-      setDocument(file.name, file.path, file.content, file.encoding, Boolean(file.largeMode));
+      setDocument(file.name, file.path, file.content, file.encoding, Boolean(file.largeMode),false,diskVersionOf(file));
       if (file.largeMode) showToast('已启用大文件模式：关闭预览、自动换行及部分语法分析，以保持流畅');
     }
     rememberRecent(selected);
@@ -1679,39 +1699,126 @@ async function openFile(filePath?: string) {
   }
 }
 
-async function saveCurrent(saveAs = false): Promise<boolean> {
-  if(__STUDIO__&&!flushStudioVisualDraft())return false;
-  if (!activeTab()) { showToast('请先打开或新建文档'); return false; }
-  if (currentDocumentKind !== 'text') return saveOffice(saveAs);
-  const savingTab = activeTab();
-  let destination = currentPath;
-  if (!destination || saveAs) destination = await window.qingyue.saveAsDialog(currentName === '欢迎使用轻阅.md' ? '未命名.md' : currentName);
-  if (!destination || activeTab() !== savingTab) return false;
-  try {
-    if (markdownDocument && currentPath && destination.replace(/[\\/][^\\/]*$/, '').toLowerCase() !== currentPath.replace(/[\\/][^\\/]*$/, '').toLowerCase()) {
-      const relativeImage = md.parse(editor.getValue(), { references: embeddedReferences(savingTab?.embeddedAssets) }).some(token => token.children?.some(child => child.type === 'image' && isRelativeReference(child.attrGet('src') || '')));
-      if (relativeImage && !window.confirm('此文档仍有外部相对路径图片，跨目录另存可能导致图片失效。建议先在图片资源面板迁移旧图片。继续另存？')) return false;
+function diskVersionOf(value:unknown):DiskVersion|undefined {
+  if(!value||typeof value!=='object')return undefined;
+  const v=value as Partial<DiskVersion>;
+  return typeof v.revision==='string'&&/^[a-f0-9]{64}$/.test(v.revision)&&typeof v.size==='number'&&Number.isFinite(v.size)&&v.size>=0&&typeof v.modifiedAt==='number'&&Number.isFinite(v.modifiedAt)?{revision:v.revision,size:v.size,modifiedAt:v.modifiedAt}:undefined;
+}
+const savingTabs=new Set<string>();
+let diskCheckRunning=false;
+const pathKey=(p:string)=>p.replace(/\\/g,'/').toLowerCase();
+function renderDiskConflict(){
+  const tab=activeTab(),banner=document.querySelector<HTMLElement>('#file-conflict-banner')!;
+  banner.hidden=!tab?.diskConflict;
+  document.querySelector<HTMLElement>('#file-conflict-message')!.textContent=tab?.diskConflict||'';
+}
+function diskConflict(tab:TabState,message:string){
+  tab.diskConflict=message;if(activeTab()===tab)renderDiskConflict();
+}
+function canAutoReload(tab:TabState){
+  return !tab.dirty&&!tab.largeMode&&!tab.bookmarks.length&&!tab.annotations.length&&utilityModal.hidden&&settingsModal.hidden&&confirmModal.hidden&&(!__STUDIO__||!studioVisualController?.editing());
+}
+function applyDiskReload(tab:TabState,file:OpenedFile){
+  const version=diskVersionOf(file);if(!version||!tab.model)throw Error('磁盘版本校验失败');
+  const parsed=isMarkdownName(tab.name)&&!file.largeMode?splitEmbeddedAssets(file.content):{body:file.content,assets:new Map<string,string>()};
+  const uri=monaco.Uri.parse('qingyue:///documents/'+encodeURIComponent(tab.name)+'?tab='+encodeURIComponent(tab.id)+'&reload='+newTabId());
+  const next=monaco.editor.createModel(parsed.body,languageFor(tab.name),uri);
+  if(__STUDIO__)setStudioVisualMode(false,false);
+  captureActiveTab();closeDocumentFind();
+  if(window.speechSynthesis.speaking||speechPaused)stopSpeech();
+  const old=tab.model;
+  loadingContent=true;
+  try{
+    tab.model=next;tab.embeddedAssets=parsed.assets;tab.encoding=file.encoding;tab.largeMode=Boolean(file.largeMode);tab.diskVersion=version;tab.lastDiskRead=Date.now();tab.diskConflict=undefined;tab.dirty=false;
+    tab.cursorLine=Math.max(1,Math.min(tab.cursorLine,next.getLineCount()));
+    tab.cursorColumn=Math.max(1,Math.min(tab.cursorColumn,next.getLineContent(tab.cursorLine).length+1));
+    applyTextTab(tab);old.dispose();setDirty(false);updateMarkerCounts();renderDocumentMarkers();
+  }finally{loadingContent=false;renderDiskConflict();}
+}
+async function checkActiveDisk(force=false){
+  const tab=activeTab();
+  if(diskCheckRunning||appShell.dataset.ready!=='true'||loadingContent||document.hidden||!tab||tab.kind!=='text'||!tab.path||!tab.model||!tab.diskVersion||savingTabs.has(tab.id))return;
+  const path=tab.path,model=tab.model,version=tab.diskVersion;
+  const current=()=>activeTab()===tab&&tab.path===path&&tab.model===model&&tab.diskVersion===version&&!savingTabs.has(tab.id);
+  diskCheckRunning=true;
+  try{
+    const stat=await window.qingyue.statFile(path);
+    if(!current())return;
+    const changed=stat.size!==version.size||stat.modifiedAt!==version.modifiedAt;
+    // Fast metadata poll only for active document. Occasionally recheck small
+    // documents by content; full raw byte verification also occurs before save.
+    const verifyContent=stat.size<=1024*1024&&(force||Date.now()-(tab.lastDiskRead||0)>=30000);
+    if(!changed&&!verifyContent&&!tab.diskConflict)return;
+    if(tab.largeMode||stat.size>32*1024*1024){
+      if(changed)diskConflict(tab,'磁盘文件已变化；大文件不自动重载。请重新读取或另存副本。');
+      return;
     }
-    const savedContent = textWithAssets();
-    const result = await window.qingyue.writeFile({ path: destination, content: savedContent, encoding: currentEncoding });
-    if (activeTab() !== savingTab) { showToast('文件已写入，请切回原标签检查保存状态'); return true; }
-    const newName = result.name || destination.split(/[\\/]/).pop() || currentName;
-    if (destination !== currentPath || newName !== currentName) {
-      currentPath = destination;
-      currentName = newName;
-      const tab = activeTab();
-      if (tab) { tab.path = destination; tab.name = newName; }
-      filenameEl.textContent = newName;
-      setDirty(textWithAssets() !== savedContent);
-    } else setDirty(textWithAssets() !== savedContent);
-    if (markdownDocument) renderMarkdown();
-    rememberRecent(destination);
-    showToast('文件已保存');
-    return true;
-  } catch (error) {
-    showToast(error instanceof Error ? error.message : String(error), 'error');
-    return false;
-  }
+    const file=await window.qingyue.readFile(path);
+    if(!current())return;
+    tab.lastDiskRead=Date.now();
+    const next=diskVersionOf(file);if(!next)throw Error('磁盘版本校验失败');
+    if(next.revision===version.revision){tab.diskVersion=next;tab.diskConflict=undefined;renderDiskConflict();return;}
+    if(!canAutoReload(tab)||file.largeMode){
+      diskConflict(tab,'外部文件已修改。当前内容与书签、批注或创作状态保留；请选择重新读取或另存副本。');return;
+    }
+    applyDiskReload(tab,file);showToast('已刷新磁盘文件');
+  }catch(error){
+    if(current())diskConflict(tab,'磁盘文件暂不可读取或已移动。当前内容未丢失，请重试或另存副本。');
+  }finally{diskCheckRunning=false;}
+}
+async function reloadActiveDisk(){
+  const tab=activeTab();
+  if(!tab||tab.kind!=='text'||!tab.path||!tab.model||savingTabs.has(tab.id)||diskCheckRunning)return;
+  if(__STUDIO__&&!flushStudioVisualDraft())return;
+  if((tab.dirty||tab.bookmarks.length||tab.annotations.length)&&!window.confirm('重新读取将替换当前编辑内容；未保存文本会先写入本地历史。现有书签和批注保留原行号，可能需要重新定位。继续吗？'))return;
+  const model=tab.model,path=tab.path,original=textWithAssets(tab),baseline=tab.diskVersion;
+  diskCheckRunning=true;
+  try{
+    const file=tab.largeMode?await window.qingyue.readLargeFile(path):await window.qingyue.readFile(path);
+    if(activeTab()!==tab||tab.model!==model||tab.path!==path||tab.diskVersion!==baseline||textWithAssets(tab)!==original||savingTabs.has(tab.id))throw Error('读取期间文档已变化，请重试');
+    if(tab.dirty&&!await window.qingyue.saveHistory({identity:path,name:tab.name,content:original}))throw Error('未保存内容无法备份，请先另存副本');
+    if(activeTab()!==tab||tab.model!==model||tab.path!==path||tab.diskVersion!==baseline||textWithAssets(tab)!==original||savingTabs.has(tab.id))throw Error('读取期间文档已变化，请重试');
+    applyDiskReload(tab,file);showToast('已重新读取磁盘文件');
+  }catch(error){showToast(error instanceof Error?error.message:String(error),'error');}
+  finally{diskCheckRunning=false;}
+}
+
+async function saveCurrent(saveAs = false,copyOnly=false): Promise<boolean> {
+  if(__STUDIO__&&!flushStudioVisualDraft())return false;
+  const savingTab=activeTab();
+  if(!savingTab){showToast('请先打开或新建文档');return false;}
+  if(currentDocumentKind!=='text')return saveOffice(saveAs);
+  if(savingTabs.has(savingTab.id))return false;
+  savingTabs.add(savingTab.id);
+  const originalPath=savingTab.path;
+  let destination=originalPath;
+  try{
+    if(!destination||saveAs)destination=await window.qingyue.saveAsDialog(copyOnly?copySuggestedName(savingTab.name):currentName==='欢迎使用轻阅.md'?'未命名.md':currentName);
+    if(!destination||activeTab()!==savingTab||savingTab.path!==originalPath)return false;
+    const same=Boolean(originalPath&&pathKey(destination)===pathKey(originalPath));
+    if(copyOnly&&same){showToast('请使用不同文件名保存副本','error');return false;}
+    if(tabs.some(t=>t!==savingTab&&t.path&&pathKey(t.path)===pathKey(destination!))){showToast('目标文件已在其他标签打开，请更换文件名','error');return false;}
+    if(same&&!savingTab.diskVersion){
+      diskConflict(savingTab,'缺少原始磁盘版本，已阻止覆盖。请另存副本或重新读取磁盘。');return false;
+    }
+    if(markdownDocument&&originalPath&&destination.replace(/[\\/][^\\/]*$/,'').toLowerCase()!==originalPath.replace(/[\\/][^\\/]*$/,'').toLowerCase()){
+      const relativeImage=md.parse(editor.getValue(),{references:embeddedReferences(savingTab.embeddedAssets)}).some(token=>token.children?.some(child=>child.type==='image'&&isRelativeReference(child.attrGet('src')||'')));
+      if(relativeImage&&!window.confirm('此文档仍有外部相对路径图片，跨目录另存可能导致图片失效。建议先在图片资源面板迁移旧图片。继续另存？'))return false;
+    }
+    const savedContent=textWithAssets(savingTab);
+    const result=await window.qingyue.writeFile({path:destination,content:savedContent,encoding:savingTab.encoding,expectedRevision:same?savingTab.diskVersion!.revision:undefined});
+    if(!tabs.includes(savingTab))return true;
+    const newPath=result.path||destination,newName=result.name||destination.split(/[\\/]/).pop()||savingTab.name;
+    savingTab.path=newPath;savingTab.name=newName;savingTab.diskVersion=diskVersionOf(result);savingTab.diskConflict=undefined;savingTab.lastDiskRead=Date.now();
+    const stillDirty=textWithAssets(savingTab)!==savedContent;
+    if(activeTab()===savingTab){currentPath=newPath;currentName=newName;filenameEl.textContent=newName;setDirty(stillDirty);renderDiskConflict();if(markdownDocument)renderMarkdown();}
+    else{savingTab.dirty=stillDirty;renderTabs();window.qingyue.setDirty(tabs.some(t=>t.dirty));scheduleSessionSave();}
+    rememberRecent(newPath);showToast('文件已保存');return true;
+  }catch(error){
+    const message=error instanceof Error?error.message:String(error);
+    if(message.includes('QY_FILE_CONFLICT'))diskConflict(savingTab,'磁盘文件已变化，已阻止覆盖。当前编辑内容保留，请另存副本或重新读取。');
+    showToast(message,'error');return false;
+  }finally{savingTabs.delete(savingTab.id);}
 }
 
 async function saveOffice(saveAs = false): Promise<boolean> {
@@ -3252,7 +3359,7 @@ async function showStudioPublisher(){
               for(const input of element.querySelectorAll('.qy-calculator-input'))blocks.push({type:'paragraph',runs:[{text:[...input.children].map(e=>e.textContent?.trim()).filter(Boolean).join('：')}]});
               blocks.push({type:'table',rows:[[{runs:[{text:'指标'}]},{runs:[{text:'数值'}]}],...[...element.querySelectorAll('.qy-metric')].map(card=>[{runs:[{text:card.querySelector('.qy-metric-label')?.textContent||''}]},{runs:[{text:card.querySelector('.qy-metric-value')?.textContent||''}]}]) ]});continue;
             }
-            const wrap=document.createElement('div');wrap.append(element.cloneNode(true));blocks.push(...await serializeWordExportBlocks(wrap));
+            const wrap=document.createElement('div');wrap.append(element.cloneNode(true));blocks.push(...await serializeWordExportBlocks(wrap,true));
           }
           let imageChars=0;for(const block of blocks as Array<{type?:string;data?:string}>){if(block.type==='image')imageChars+=block.data?.length||0;}if(imageChars>40*1024*1024)throw Error('Word 图片总量超限，请分拆文档');
           if(!valid())throw Error('文档已变化，取消导出');
@@ -3437,7 +3544,7 @@ function showEmptyWorkspace() {
   revealButton.hidden = true; dirtyDot.classList.remove('visible');
   savedState.textContent = '就绪';
   document.title = __LITE__ ? '轻阅 Lite' : '轻阅';
-  renderTabs(); setOutlineOpen(false);
+  renderTabs(); setOutlineOpen(false);renderDiskConflict();
 }
 
 async function restoreSavedTabs(session: SavedSession | null, yieldBetween=false) {
@@ -3451,13 +3558,14 @@ async function restoreSavedTabs(session: SavedSession | null, yieldBetween=false
         let content = typeof saved.content === 'string' ? saved.content : '';
         let encoding = String(saved.encoding || 'utf8');
         let largeMode = Boolean(saved.largeMode);
+        let diskVersion=diskVersionOf(saved.diskVersion);
         if (saved.path && typeof saved.content !== 'string') {
           const file = largeMode ? await window.qingyue.readLargeFile(String(saved.path)) : await window.qingyue.readFile(String(saved.path));
-          content = file.content; encoding = file.encoding; largeMode = Boolean(file.largeMode);
+          content = file.content; encoding = file.encoding; largeMode = Boolean(file.largeMode);diskVersion=diskVersionOf(file);
         }
         if((saved.path&&tabs.some(tab=>tab.path?.toLowerCase()===String(saved.path).toLowerCase()))||tabs.some(tab=>tab.id===saved.id))continue;
         if (saved.assetRecoveryWarning) showToast('恢复图片缓存缺失，已保留正文，请从原文档检查图片', 'error');
-        const tab = createTextTab(String(saved.name || '恢复文档.md'), saved.path ? String(saved.path) : null, content, encoding, largeMode, Boolean(saved.dirty), String(saved.id || newTabId()), false);
+        const tab = createTextTab(String(saved.name || '恢复文档.md'), saved.path ? String(saved.path) : null, content, encoding, largeMode, Boolean(saved.dirty), String(saved.id || newTabId()), false,diskVersion);
         tab.view = ['edit', 'split', 'preview'].includes(String(saved.view)) ? saved.view as ViewMode : tab.view;
         tab.previewScrollTop = Number(saved.previewScrollTop) || 0;
         tab.cursorLine = Number(saved.cursorLine) || 1; tab.cursorColumn = Number(saved.cursorColumn) || 1;
@@ -3920,6 +4028,11 @@ applyAppearance();
 setPreviewZoom(previewZoom);
 renderOutlineWidth();
 setEditorRatio(editorRatio, false);
+document.querySelector('#file-conflict-reload')?.addEventListener('click',()=>void reloadActiveDisk());
+document.querySelector('#file-conflict-copy')?.addEventListener('click',()=>void saveCurrent(true,true));
+window.setInterval(()=>void checkActiveDisk(),2000);
+window.addEventListener('focus',()=>void checkActiveDisk(true));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkActiveDisk(true);});
 const startupReady = (async () => {
   const initialFiles = await window.qingyue.takeStartupFiles();
   await restoreSession(initialFiles);

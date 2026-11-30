@@ -817,3 +817,8 @@ pre:hover .copy-code { opacity: 1; }
  .settings-card .settings-scroll{display:flex;flex-direction:column;align-items:stretch}
  .shortcut-card .shortcut-manager{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Shared text-document conflict notice. Overlay avoids changing reading toolbar/tab geometry. */
+.file-conflict-banner{position:absolute;inset:10px 12px auto;z-index:30;display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);box-shadow:0 4px 16px #0002;font-size:13px}
+.file-conflict-banner[hidden]{display:none}
+.file-conflict-banner span{flex:1;min-width:160px}

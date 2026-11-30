@@ -5,6 +5,7 @@ interface OpenedFile {
   encoding: string;
   size: number;
   modifiedAt: number;
+  revision?: string;
   largeMode?: boolean;
 }
 
@@ -67,7 +68,7 @@ interface Window {
     getPathForFile(file: File): string;
     readFile(filePath: string): Promise<OpenedFile>;
     readLargeFile(filePath: string): Promise<OpenedFile>;
-    writeFile(payload: { path: string; content: string; encoding: string }): Promise<Partial<OpenedFile>>;
+    writeFile(payload: { path: string; content: string; encoding: string; expectedRevision?: string }): Promise<Partial<OpenedFile>>;
     statFile(filePath: string): Promise<{ path: string; name: string; size: number; modifiedAt: number; isFile: boolean }>;
     readBinary(filePath: string): Promise<Uint8Array>;
     writeBinary(payload: { path: string; data: Uint8Array }): Promise<{ path: string; name: string; size: number }>;

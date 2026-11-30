@@ -3,7 +3,7 @@ const {app,ipcMain}=require('electron'),fs=require('node:fs'),path=require('node
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'qy-pub-smoke-'));app.setPath('userData',tmp);process.env.QINGYUE_EDITION='studio';
 const fixture=path.join(tmp,'publication.md'),fence=String.fromCharCode(96).repeat(3),logo=path.join(tmp,'demo-logo.png');
 fs.writeFileSync(logo,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=','base64'));
-const source=['# Publication body','## Section one','Original editable content.','![Remote blocked](https://invalid.example.test/image.png)','![Local embedded demo](demo-logo.png)',fence+'echarts','{"title":{"text":"Sales"},"xAxis":{"type":"category","data":["A","B"]},"yAxis":{"type":"value"},"series":[{"type":"bar","data":[2,3]}]}',fence,'## Section two','| A | B |\n|---|---|\n|1|2|'].join('\n\n');
+const source=['# Publication body','## Section one','Original editable content.','![Remote blocked](https://invalid.example.test/image.png)','![Local embedded demo](demo-logo.png)',fence+'echarts','{"title":{"text":"Sales"},"xAxis":{"type":"category","data":["A","B"]},"yAxis":{"type":"value"},"series":[{"type":"bar","data":[2,3]}]}',fence,'## Section two','### Subsection','#### Deep heading four','##### Deep heading five','###### Deep heading six','- Parent item\n  - Nested item','| A | B |\n|---|---|\n|1|2|'].join('\n\n');
 fs.writeFileSync(fixture,source);const invalidFixture=path.join(tmp,'invalid.md');fs.writeFileSync(invalidFixture,['# Invalid report',fence+'echarts','{"series":[{"type":"unsupported"}]}',fence].join('\n\n'));let openSelection=logo;process.argv.splice(1,process.argv.length-1,fixture);
 let done=false;function finish(error){if(done)return;done=true;if(error)console.error(error);else console.log('Studio publication smoke passed: offline HTML, real PDF, editable DOCX, original document preserved');app.exit(error?1:0);}
 const timer=setTimeout(()=>finish(Error('publication smoke timeout')),180000);
@@ -31,7 +31,7 @@ app.on('browser-window-created',(_e,win)=>{if(win.webContents.getURL()||win===un
       const bytes=fs.readFileSync(target);assert.ok(bytes.length>1000);
       if(format==='pdf')assert.equal(bytes.subarray(0,4).toString(),'%PDF');
       if(format==='html')assert.ok(bytes.toString().includes('studio-publication-cover'));
-      if(format==='docx'){assert.equal(bytes.subarray(0,2).toString(),'PK');const reopened=await require('../electron/office.cjs').readDocx(target);assert.match(reopened.html,/Original editable content/);assert.match(reopened.html,/Studio test publication/);}
+      if(format==='docx'){assert.equal(bytes.subarray(0,2).toString(),'PK');const reopened=await require('../electron/office.cjs').readDocx(target);assert.match(reopened.html,/Original editable content/);assert.match(reopened.html,/Studio test publication/);assert.match(reopened.html,/<h4[^>]*>[^<]*Deep heading four/);assert.match(reopened.html,/<h5[^>]*>[^<]*Deep heading five/);assert.match(reopened.html,/<h6[^>]*>[^<]*Deep heading six/);assert.equal((reopened.html.match(/Nested item/g)||[]).length,1);}
     }
     assert.equal(fs.readFileSync(fixture,'utf8'),source);
     assert.ok(await run("document.querySelector('#studio-pub-check')?.textContent.includes('远程图片')"));
