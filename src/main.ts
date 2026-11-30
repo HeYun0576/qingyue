@@ -85,9 +85,9 @@ const icons = {
 };
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-  <div class="app-shell" data-view="split" data-edition="${__LITE__?'lite':'full'}">
+  <div class="app-shell" data-view="split" data-edition="${__LITE__?'lite':'full'}" data-studio="${__STUDIO__}">
     <header class="topbar">
-      <div class="brand"><span class="brand-icon">${icons.logo}</span><span class="brand-name">${__LITE__ ? '轻阅 Lite' : '轻阅'}</span></div>
+      <div class="brand"><span class="brand-icon">${icons.logo}</span><span class="brand-name">${__STUDIO__ ? '轻阅 Studio' : __LITE__ ? '轻阅 Lite' : '轻阅'}</span></div>
       <div class="document-title" id="document-title"><span id="filename">欢迎使用轻阅.md</span><span class="dirty-dot" id="dirty-dot"></span></div>
       <div class="top-actions" role="toolbar" aria-label="文档工具">
         <div class="toolbar-group" aria-label="文件">
@@ -104,6 +104,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
           <button class="icon-button" id="export-button" title="导出文档" aria-label="导出文档">${icons.export}</button>
           <button class="icon-button" id="insert-button" title="插入图片、音频或附件" aria-label="插入附件">${icons.attach}</button>
           <button class="icon-button" id="assets-button" title="文档图片资源" aria-label="图片资源">${icons.image}</button>
+          ${__STUDIO__ ? '<button class="icon-button" id="studio-button" title="富文档创作" aria-label="富文档创作"><i class="codicon codicon-graph"></i></button>' : ''}
           ${__LITE__ ? '' : '<button class="icon-button" id="creative-button" title="白板、思维导图与图片工具" aria-label="创作工具"><i class="codicon codicon-symbol-color"></i></button>'}
         </div>
         <span class="toolbar-divider" aria-hidden="true"></span>
@@ -145,7 +146,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       </div>
     </nav>
     <main class="workspace">
-      <section class="empty-workspace"><h1>${__LITE__ ? '轻阅 Lite' : '轻阅'}</h1><p>打开文档，安心阅读。也可以将文件拖到这里。</p><div><button class="button primary" id="empty-open">打开文件</button><button class="button ghost" id="empty-new">新建 Markdown</button><button class="button ghost" id="empty-recover">恢复上次标签</button></div></section>
+      <section class="empty-workspace"><h1>${__STUDIO__ ? '轻阅 Studio' : __LITE__ ? '轻阅 Lite' : '轻阅'}</h1><p>打开文档，安心阅读。也可以将文件拖到这里。</p><div><button class="button primary" id="empty-open">打开文件</button><button class="button ghost" id="empty-new">新建 Markdown</button><button class="button ghost" id="empty-recover">恢复上次标签</button></div></section>
       <aside class="project-panel" id="project-panel" aria-hidden="true">
         <div class="project-header"><strong id="project-name">文件夹</strong><button id="project-close">${icons.close}</button></div>
         <button class="open-folder-button" id="open-folder-button">${icons.folder} 打开文件夹</button>
@@ -859,7 +860,7 @@ function activateTab(id: string) {
   dirtyDot.classList.toggle('visible', dirty);
   savedState.classList.toggle('unsaved', dirty);
   savedState.innerHTML = dirty ? '<span class="unsaved-mark">●</span> 未保存' : `${icons.check} 已保存`;
-  document.title = `${dirty ? '● ' : ''}${currentName} - ${__LITE__ ? '轻阅 Lite' : '轻阅'}`;
+  document.title = `${dirty ? '● ' : ''}${currentName} - ${__STUDIO__ ? '轻阅 Studio' : __LITE__ ? '轻阅 Lite' : '轻阅'}`;
   window.qingyue.setDirty(tabs.some((item) => item.dirty));
   renderTabs();
   updateMarkerCounts();
@@ -1357,7 +1358,7 @@ function setDirty(value: boolean) {
   savedState.classList.toggle('unsaved', value);
   savedState.innerHTML = value ? '<span class="unsaved-mark">●</span> 未保存' : `${icons.check} 已保存`;
   window.qingyue.setDirty(tabs.some((item) => item.dirty));
-  document.title = `${value ? '● ' : ''}${currentName} - ${__LITE__ ? '轻阅 Lite' : '轻阅'}`;
+  document.title = `${value ? '● ' : ''}${currentName} - ${__STUDIO__ ? '轻阅 Studio' : __LITE__ ? '轻阅 Lite' : '轻阅'}`;
   if (changed || tabChanged) renderTabs();
   scheduleSessionSave();
   if (value) scheduleHistorySnapshot();
@@ -1824,7 +1825,7 @@ async function showSettings() {
     statusLabel.textContent=status.registered?'已关联':'未关联';
     description.textContent=status.registered?'可在资源管理器中通过“打开方式”打开支持的文件。':info.packaged?'注册后可从资源管理器打开支持的文件。移动或更新程序后可重新注册。':'开发模式不能注册，请使用正式构建。';
     button.disabled = !info.packaged;
-    document.querySelector<HTMLElement>('#app-version')!.textContent = `${__LITE__ ? '轻阅 Lite' : '轻阅'} ${info.version} · ${info.portable ? '便携运行' : info.packaged ? '安装版' : '开发模式'}`;
+    document.querySelector<HTMLElement>('#app-version')!.textContent = `${__STUDIO__ ? '轻阅 Studio' : __LITE__ ? '轻阅 Lite' : '轻阅'} ${info.version} · ${info.portable ? '便携运行' : info.packaged ? '安装版' : '开发模式'}`;
     renderUpdateState(update);
   } catch (error) {
     description.textContent = error instanceof Error ? error.message : String(error);
@@ -2058,6 +2059,40 @@ function showShortcutManager() {
     const overrides = Object.fromEntries(shortcutCommands.filter((item) => values[item.id] !== item.defaultShortcut).map((item) => [item.id, values[item.id]]));
     localStorage.setItem('qingyue-shortcuts', JSON.stringify(overrides)); utilityModal.hidden = true; showToast('快捷键已保存');
   });
+}
+
+async function showStudioComposer() {
+  if (!__STUDIO__) return;
+  const tab=activeTab();
+  if (!tab?.model || currentDocumentKind!=='text' || !markdownDocument || tab.largeMode) return showToast('请先打开普通 Markdown 文档');
+  try {
+    const {mountStudioComposer}=await import('./studio/composer');
+    if (activeTab()!==tab || editor.getModel()!==tab.model) return;
+    const content=showUtility('Studio · 富文档创作');
+    utilityModal.querySelector('.utility-card')?.classList.add('wide');
+    activeUtilityCleanup=mountStudioComposer(content,{
+      theme:()=>appShell.dataset.theme||'light',
+      insert:block=>{
+        const model=tab.model;
+        if (!model || activeTab()!==tab || editor.getModel()!==model || !markdownDocument || tab.largeMode) throw new Error('文档已切换，请重新创建组件');
+        const source=model.getValue();
+        const kinds=new Set(['echarts','svg','graph','dashboard','qingyue-ui']);
+        const richFences=(value:string)=>md.parse(value,{}).filter(token=>token.type==='fence'&&kinds.has(token.info.trim().split(/\s+/)[0]));
+        const existing=richFences(source);
+        if(existing.length>=32)throw new Error('文档最多支持 32 个富图表');
+        const insertion='\n\n'+block.markdown+'\n';
+        const next=richFences(source+insertion);
+        if(next.length!==existing.length+1||!next.some(token=>token.info.trim()===block.kind&&token.content.trimEnd()===block.source))throw new Error('文档末尾可能有未闭合的代码块，请修正后重试');
+        const line=model.getLineCount(),column=model.getLineMaxColumn(line);
+        editor.pushUndoStop();
+        if(!editor.executeEdits('studio-insert-component',[{range:new monaco.Range(line,column,line,column),text:insertion,forceMoveMarkers:true}]))throw new Error('插入失败，请重试');
+        editor.pushUndoStop();
+        activeUtilityCleanup?.();activeUtilityCleanup=null;utilityModal.hidden=true;
+        setDirty(true);if(currentView==='preview')applyView('split');
+        editor.revealLineInCenter(line+2);editor.focus();showToast('富文档组件已插入');
+      }
+    });
+  } catch(error){showToast(String(error),'error');}
 }
 
 function showCreativeMenu() {
@@ -3299,6 +3334,7 @@ document.querySelector('#export-button')!.addEventListener('click', showExportMe
 document.querySelector('#insert-button')!.addEventListener('click', () => void insertAttachment());
 document.querySelector('#assets-button')!.addEventListener('click', showEmbeddedAssets);
 document.querySelector('#creative-button')?.addEventListener('click', showCreativeMenu);
+if (__STUDIO__) document.querySelector('#studio-button')?.addEventListener('click',()=>void showStudioComposer());
 document.querySelector('#help-button')!.addEventListener('click', showHelp);
 document.querySelector('#settings-button')!.addEventListener('click', showSettings);
 document.querySelector('#import-legacy-button')?.addEventListener('click',async()=>{try{if(!window.confirm('选择旧 QingYueLite-Data 文件夹。只复制恢复和历史数据到新目录，不修改旧版本；新版本恢复目录必须为空。继续？'))return;if(await window.qingyueNative?.importLegacy()){showToast('导入成功，正在恢复旧版标签。');await restorePreviousSession();}}catch(e){showToast(String(e),'error');}});

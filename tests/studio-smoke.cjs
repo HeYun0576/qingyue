@@ -1,0 +1,34 @@
+const {app}=require('electron');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'qy-studio-smoke-'));
+app.setPath('userData',profile);
+process.env.QINGYUE_EDITION='studio';
+const fixture=path.join(profile,'studio.md');fs.writeFileSync(fixture,'# Studio fixture\n\nRead and create.\n');
+process.argv.splice(1,process.argv.length-1,fixture);
+let finished=false;
+function finish(error){if(finished)return;finished=true;if(error)console.error(error);else console.log('Studio smoke passed: chart, dashboard, calculator creation and document insertion');app.exit(error?1:0);}
+const timer=setTimeout(()=>finish(new Error('Studio smoke timeout')),90000);
+app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-load',async()=>{
+  try {
+    const run=js=>win.webContents.executeJavaScript(js);
+    async function wait(js){for(let i=0;i<240;i++){if(await run(js))return;await new Promise(r=>setTimeout(r,250));}throw new Error('Timed out: '+js);}
+    await wait("document.querySelector('.app-shell')?.dataset.ready==='true'");
+    await run("document.querySelector('[data-mode=split]').click();document.querySelector('#studio-button').click()");
+    await wait("!!document.querySelector('#studio-preview-button')");
+    await run("document.querySelector('#studio-preview-button').click()");
+    await wait("document.querySelector('#studio-insert-button')?.disabled===false && !!document.querySelector('#studio-preview .qy-chart-canvas svg')");
+    await run("document.querySelector('#studio-insert-button').click()");
+    await wait("!!document.querySelector('#preview .qy-chart-canvas svg')");
+    for(const mode of ['dashboard','calculator']){
+      await run("document.querySelector('#studio-button').click()");
+      await wait("!!document.querySelector('#studio-kind') && !document.querySelector('#utility-modal').hidden");
+      await run("(()=>{const k=document.querySelector('#studio-kind');k.value="+JSON.stringify(mode)+";k.dispatchEvent(new Event('change',{bubbles:true}));if(k.value==='dashboard')document.querySelector('#studio-sample').click();document.querySelector('#studio-preview-button').click()})()");
+      await wait("document.querySelector('#studio-insert-button')?.disabled===false");
+      await run("document.querySelector('#studio-insert-button').click()");
+      await wait(mode==='calculator'?"!!document.querySelector('#preview .qy-calculator-input input')":"!!document.querySelector('#preview .qy-metric')");
+    }
+    assert.equal(await run("document.querySelectorAll('#preview .qy-rich-error').length"),0);
+    clearTimeout(timer);finish();
+  }catch(error){clearTimeout(timer);finish(error);}
+}));
+require('../electron/main.cjs');

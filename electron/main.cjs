@@ -9,7 +9,9 @@ const workspace = require('./workspace.cjs');
 const { createMediaAccess, inside } = require('./media-access.cjs');
 const mediaAccess = createMediaAccess();
 const crypto = require('node:crypto');
-const { isLite, appName, dataDirectory, updateChannel } = require('./edition.cjs');
+const { isLite, appName: editionName, dataDirectory, updateChannel } = require('./edition.cjs');
+const isStudio = !app.isPackaged && !isLite && process.env.QINGYUE_EDITION === 'studio';
+const appName = isStudio ? '轻阅 Studio' : editionName;
 const {
   registerFileAssociations,
   unregisterFileAssociations,
@@ -29,6 +31,7 @@ const isPortableRuntime = Boolean(portableDir || process.env.PORTABLE_EXECUTABLE
 if (portableDir) app.setPath('userData', path.join(portableDir, dataDirectory));
 else if (legacyUnpackedPortable) app.setPath('userData', path.join(unpackedPortableDir, dataDirectory));
 else if (app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), dataDirectory));
+else if (isStudio) app.setPath('userData', path.join(app.getPath('userData'), 'QingYueStudio-Dev'));
 
 let mainWindow;
 let rendererReady = false;
@@ -215,7 +218,7 @@ function createWindow() {
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) mainWindow.loadURL(devUrl);
-  else mainWindow.loadFile(path.join(__dirname, '..', isLite && !app.isPackaged ? 'dist-lite' : 'dist', 'index.html'));
+  else mainWindow.loadFile(path.join(__dirname, '..', isStudio ? 'dist-studio' : isLite && !app.isPackaged ? 'dist-lite' : 'dist', 'index.html'));
 }
 
 const initialFiles = extractFilePaths(process.argv);
@@ -490,12 +493,12 @@ ipcMain.on('app:close-response', (_event, allow) => {
     mainWindow.close();
   }
 });
-ipcMain.handle('registry:status', () => getAssociationStatus(executablePath()));
+ipcMain.handle('registry:status', () => isStudio ? {registered:false} : getAssociationStatus(executablePath()));
 ipcMain.handle('registry:register', async () => {
   if (!app.isPackaged) throw new Error('请先生成便携版或安装版，再注册文件关联。');
   return registerFileAssociations(executablePath());
 });
-ipcMain.handle('registry:unregister', () => unregisterFileAssociations(executablePath()));
+ipcMain.handle('registry:unregister', () => {if(isStudio)throw new Error('Studio 开发版不操作文件关联');return unregisterFileAssociations(executablePath());});
 ipcMain.handle('registry:open-default-apps', () => shell.openExternal('ms-settings:defaultapps'));
 ipcMain.handle('update:state', () => publicUpdateState());
 ipcMain.handle('update:check', async () => {

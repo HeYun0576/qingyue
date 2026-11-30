@@ -1,0 +1,24 @@
+.studio-composer{display:grid;gap:12px;color:var(--text)}
+.studio-composer [hidden]{display:none!important}
+.studio-layout{display:grid;grid-template-columns:minmax(260px,1fr) minmax(320px,1.2fr);gap:16px;align-items:start}
+.studio-controls,.studio-preview-section{min-width:0;padding:15px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.studio-controls>div,.studio-controls>fieldset,.studio-controls>section{margin-bottom:10px}
+.studio-composer label,.studio-composer legend{font-size:12px;color:var(--text-secondary)}
+.studio-composer input,.studio-composer select,.studio-composer textarea{min-width:0;width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-input);color:var(--text);font:inherit}
+.studio-composer textarea{margin:5px 0 8px;resize:vertical;font:12px Consolas,monospace}
+.studio-field{display:grid;grid-template-columns:105px minmax(0,1fr);align-items:center;gap:8px;margin:8px 0}
+.studio-input-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.studio-input-grid label{display:grid;gap:4px}
+.studio-composer fieldset{min-width:0;border:1px solid var(--border);border-radius:8px;margin:8px 0;padding:10px}
+.studio-data-actions{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.studio-hint,.studio-status{font-size:12px;color:var(--text-secondary);margin:4px 0;overflow-wrap:anywhere}
+.studio-status.error{color:#d14343}
+.studio-table{max-height:150px;overflow:auto;margin-bottom:8px}
+.studio-table table{border-collapse:collapse;width:100%;font-size:11px}
+.studio-table td,.studio-table th{padding:5px 7px;border:1px solid var(--border);white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.studio-preview-section h3{font-size:13px;margin:0 0 10px}
+.studio-preview{min-height:180px;overflow:auto}
+.studio-preview .studio-rendered{width:100%;padding:0;margin:0}
+.studio-preview .qy-rich-block{margin:0;max-width:100%}
+.studio-preview .qy-rich-export{display:none}
+@media(max-width:850px){.studio-layout{grid-template-columns:minmax(0,1fr)}}

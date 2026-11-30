@@ -1,0 +1,40 @@
+name: Studio 0.1.0 development verification
+on:
+  push:
+    branches: ['studio/0.1.0']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: studio-verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run test
+      - run: pnpm run build:studio
+      - name: Studio component creation smoke
+        run: pnpm exec electron tests/studio-smoke.cjs
+      - run: pnpm run build:web
+      - name: Full renderer regression
+        run: pnpm exec electron tests/electron-smoke.cjs
+      - run: pnpm run build:lite
+      - name: Electron Lite renderer regression
+        run: pnpm exec electron tests/electron-smoke.cjs
+        env:
+          QINGYUE_EDITION: lite
+      - run: pnpm run build:tauri
+      - name: Verify edition bundle isolation
+        run: node scripts/verify-studio-isolation.cjs
