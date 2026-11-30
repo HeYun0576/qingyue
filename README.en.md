@@ -137,3 +137,7 @@ A separate Tauri + WebView2 build shares the existing Lite renderer. It does not
 ### Lite 0.3.0-alpha.2 interface refresh
 
 The public name is QingYue Lite. Grouped document tools, aligned scrollable tabs and a compact settings layout with an icon-only update entry. The existing native-preview data directory is preserved. The portable executable is `QingYue-Lite.exe`; re-register file associations if previously registered. This remains a development-branch preview.
+
+### Lite 0.3.0-alpha.3
+
+In-place native-preview upgrades, stale Open With cleanup, first-document priority, compact settings and shortcuts.

@@ -53,6 +53,11 @@ jobs:
         shell: pwsh
         run: ./scripts/ensure-webview2.ps1
       - run: pnpm dist:tauri
+      - name: Installed preview upgrade and uninstall regression
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/test-native-upgrade.ps1
       - name: Preserve production executable before CI-only feature build
         shell: pwsh
         run: |
@@ -86,15 +91,15 @@ jobs:
           Copy-Item production-tauri/QingYue-Lite.exe release-tauri/portable/QingYue-Lite.exe
           Set-Content release-tauri/portable/QingYue-Portable.txt 'Keep this file beside the executable.'
           Copy-Item docs/LITE-TAURI.md release-tauri/portable/README.md
-          Compress-Archive -Path release-tauri/portable/* -DestinationPath release-tauri/QingYue-Lite-0.3.0-alpha.2-Portable-x64.zip
-          $installer = Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*0.3.0-alpha.2*x64-setup.exe'
+          Compress-Archive -Path release-tauri/portable/* -DestinationPath release-tauri/QingYue-Lite-0.3.0-alpha.3-Portable-x64.zip
+          $installer = Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*0.3.0-alpha.3*x64-setup.exe'
           if (@($installer).Count -ne 1) { throw 'Expected exactly one versioned Lite installer' }
-          Copy-Item $installer.FullName release-tauri/QingYue-Lite-0.3.0-alpha.2-Setup-x64.exe
+          Copy-Item $installer.FullName release-tauri/QingYue-Lite-0.3.0-alpha.3-Setup-x64.exe
           Get-ChildItem release-tauri -File | Select-Object Name,Length | Format-Table
           Get-ChildItem release-tauri -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content release-tauri/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: QingYue-Lite-0.3.0-alpha.2-Windows-x64
+          name: QingYue-Lite-0.3.0-alpha.3-Windows-x64
           path: |
             release-tauri/*.exe
             release-tauri/*.zip

@@ -1,6 +1,6 @@
 [package]
 name = "qingyue-lite-tauri"
-version = "0.3.0-alpha.2"
+version = "0.3.0-alpha.3"
 edition = "2021"
 description = "QingYue Lite native WebView2 preview"
 license = "MIT"

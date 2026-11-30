@@ -226,7 +226,15 @@ fn media_response(host:&Host,request:tauri::http::Request<Vec<u8>>)->tauri::http
  run().unwrap_or_else(|_|Response::builder().status(404).body(vec![]).unwrap())
 }
 fn main(){
- let exe=std::env::current_exe().expect("executable path");let cwd=std::env::current_dir().unwrap_or_default();
+ let exe=std::env::current_exe().expect("executable path");
+ let arg=std::env::args().nth(1).unwrap_or_default();
+ // Headless, current-user-only installer operations; do not launch WebView or
+ // touch document recovery, and do not change the user's protected UserChoice.
+ if arg=="--qy-install-associations"||arg=="--qy-uninstall-associations"{
+  let result=if arg=="--qy-install-associations"{registry::cleanup_stale().and_then(|_|registry::register(&exe))}else{registry::unregister(&exe).and_then(|_|registry::cleanup_stale())};
+  std::process::exit(if result.is_ok(){0}else{1});
+ }
+ let cwd=std::env::current_dir().unwrap_or_default();
  let portable=exe.parent().is_some_and(|p|p.join("QingYue-Portable.txt").is_file());
  let data=if portable{exe.parent().unwrap().join("QingYueLite-Tauri-Data")}else{PathBuf::from(std::env::var_os("APPDATA").expect("APPDATA")).join("QingYueLite-Tauri-Data")};
  fs::create_dir_all(data.join("WebView2")).expect("create application data directory");
