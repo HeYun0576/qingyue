@@ -126,6 +126,8 @@ jobs:
         run: pnpm dlx @tauri-apps/cli@2.13.0 build --no-bundle --features ci-smoke --ci
       - name: Real WebView2 rendering, search, persistence and PDF regression
         run: node scripts/tauri-native-runner.cjs src-tauri/target/release/QingYue-Lite.exe integration studio-lite-native-metrics.json
+        env:
+          QY_STUDIO_SCENE_SMOKE: '1'
       - name: Native Lite regression diagnostics (no distribution)
         if: always()
         uses: actions/upload-artifact@v4

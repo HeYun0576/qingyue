@@ -11,6 +11,18 @@ const diagnostics=path.join(root,'tauri-diagnostics');fs.mkdirSync(diagnostics,{
 const {writeFixture}=require('./tauri-smoke-fixture.cjs');
 const fixtureDir=path.join(temp,'fixtures');
 const fixture=writeFixture(fixtureDir,fs.readFileSync(path.join(root,'docs','2.0-demo.md'),'utf8'));
+if(process.env.QY_STUDIO_SCENE_SMOKE==='1'&&mode==='integration'){
+ const {splitEmbeddedAssets,serializeEmbeddedAssets}=require('../electron/embedded-assets.mjs');
+ const {encodeScene}=require('../src/studio/scenes.mjs');
+ const {mindMapSnapshot}=require('../src/studio/studio-spec.mjs');
+ const parsed=splitEmbeddedAssets(fs.readFileSync(fixture,'utf8')),asset=parsed.assets.keys().next().value;
+ assert.ok(asset,'Scene fixture requires an existing embedded PNG');
+ const board={elements:[{id:'native-box',type:'rectangle',x:0,y:0,width:100,height:50,angle:0}],appState:{viewBackgroundColor:'#ffffff'},files:{}};
+ const tree={data:{text:'Native scene root'},children:[{data:{text:'Native scene child'},children:[]}]};
+ const a=encodeScene('whiteboard','qy-studio-scene-'+'a'.repeat(32),board,'![白板快照]['+asset+']');
+ const b=encodeScene('mindmap','qy-studio-scene-'+'b'.repeat(32),tree,mindMapSnapshot(tree).markdown);
+ fs.writeFileSync(fixture,serializeEmbeddedAssets(parsed.body+'\n\n'+a.snippet+'\n\n'+b.snippet+'\n',parsed.assets),'utf8');
+}
 fs.copyFileSync(path.join(fixtureDir,'relative.png'),path.join(temp,'blocked.png'));
 fs.writeFileSync(path.join(temp,'qy-ci-fixture.marker'),'isolated synthetic fixture');
 if(mode==='restore'){

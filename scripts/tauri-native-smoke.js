@@ -40,6 +40,11 @@ void (async()=>{
   try{await window.qingyueNative.readLocalImage(context.blockedImage);}catch{denied=true;}
   check(denied,'Native image IPC denies access outside the document directory');
   check(!details.errors.length,'No rich-block errors');
+  if(fixtureFile.content.includes('#qy-studio-scene-v1-')){
+    await wait(()=>{const image=one('#preview img[alt="白板快照"]');return image?.complete&&image.naturalWidth>0&&one('#preview')?.textContent.includes('Native scene child');},'Native Lite did not render editable-scene snapshots',20000);
+    check(!one('#preview').textContent.includes('#qy-studio-scene-v1-'),'Native Lite hides editable source definitions');
+    check(!one('#preview .studio-scene-edit'),'Native Lite does not load Studio edit controls');
+  }
   const control=one('.qy-calculator-input input'),metric=control.closest('.qy-rich-block').querySelector('.qy-metric-value'),before=metric.textContent;
   control.value='20';control.dispatchEvent(new Event('input',{bubbles:true}));check(metric.textContent!==before,'Interactive calculator updates');
   one('[data-mode=preview]').click();await delay(150);one('#document-search-button').click();

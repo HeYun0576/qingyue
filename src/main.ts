@@ -2361,7 +2361,7 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     }
     const content = showUtility(binding?'编辑文档源白板':filePath ? `白板 · ${filePath.split(/[\\/]/).pop()}` : '新建白板');
     const card = utilityModal.querySelector('.utility-card')!; card.classList.add('wide', 'creative-card');
-    content.innerHTML = `<div class="creative-toolbar"><span>本地离线白板</span><label class="whiteboard-tool-lock"><input id="whiteboard-tool-lock" type="checkbox" checked> 连续使用当前工具</label><button class="button ghost" id="whiteboard-new">清空</button>${__STUDIO__&&studioTab?'<button class="button ghost" id="studio-whiteboard-insert">'+(binding?'更新文档中的白板':'插入可编辑白板')+'</button>'+(binding?'':'<button class="button ghost" id="studio-whiteboard-snapshot">仅插入快照</button>'):''}<button class="button primary" id="whiteboard-save"><i class="codicon codicon-save"></i> 保存白板</button></div><div class="creative-host excalidraw-host" id="whiteboard-host"><div class="creative-loading">正在载入白板组件…</div></div>`;
+    content.innerHTML = `<div class="creative-toolbar"><span>本地离线白板</span><label class="whiteboard-tool-lock"><input id="whiteboard-tool-lock" type="checkbox" checked> 连续使用当前工具</label><button class="button ghost" id="whiteboard-new">清空</button>${__STUDIO__&&studioTab?'<button class="button ghost" id="studio-whiteboard-insert">'+(binding?'更新文档中的白板':'插入可编辑白板')+'</button><label class="whiteboard-tool-lock">背景 <input type="color" id="studio-whiteboard-background" value="#ffffff" aria-label="白板背景颜色"></label>'+(binding?'':'<button class="button ghost" id="studio-whiteboard-snapshot">仅插入快照</button>'):''}<button class="button primary" id="whiteboard-save"><i class="codicon codicon-save"></i> 保存白板</button></div><div class="creative-host excalidraw-host" id="whiteboard-host"><div class="creative-loading">正在载入白板组件…</div></div>`;
     const host = content.querySelector<HTMLElement>('#whiteboard-host')!;
     await import('@excalidraw/excalidraw/index.css');
     const ReactModule: any = await import('react');
@@ -2372,6 +2372,8 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     const root = ReactDomModule.createRoot(host);
     let currentScene = scene;
     let api: any = null;
+    const background=__STUDIO__?content.querySelector<HTMLInputElement>('#studio-whiteboard-background'):null;
+    if(background){const initial=scene.appState?.viewBackgroundColor;if(typeof initial==='string'&&/^#[a-f\d]{6}$/i.test(initial))background.value=initial;else if(typeof initial==='string'&&/^#[a-f\d]{3}$/i.test(initial))background.value='#'+initial.slice(1).split('').map((c:string)=>c+c).join('');background.disabled=true;}
     let keepToolSelected = true;
     let syncingToolLock = false;
     const keepActiveToolLocked = (activeTool: any) => {
@@ -2386,7 +2388,7 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     root.render(ReactModule.createElement(ExcalidrawModule.Excalidraw, {
       initialData: { elements: scene.elements || [], appState: lockWhiteboardTool(scene.appState), files: scene.files || {} },
       langCode: 'zh-CN', theme: appShell.dataset.theme === 'dark' ? 'dark' : 'light',
-      excalidrawAPI: (value: any) => { api = value; },
+      excalidrawAPI: (value: any) => { api = value; if(__STUDIO__&&background)background.disabled=!api; },
       onChange: (elements: any, appState: any, files: any) => {
         keepActiveToolLocked(appState.activeTool);
         currentScene = { type: 'excalidraw', version: 2, source: 'qingyue', elements, appState: { ...appState, collaborators: undefined, activeTool: { ...appState.activeTool, locked: keepToolSelected && appState.activeTool?.type !== 'selection' } }, files };
@@ -2399,9 +2401,10 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
       if (activeTool && activeTool.type !== 'selection') api?.setActiveTool(activeTool.type === 'custom' ? { type: 'custom', customType: activeTool.customType, locked: keepToolSelected } : { type: activeTool.type, locked: keepToolSelected });
     });
     content.querySelector('#whiteboard-new')!.addEventListener('click', () => { if (window.confirm('确定清空当前白板吗？')) api?.resetScene(); });
+    if(__STUDIO__&&background)background.addEventListener('input',()=>api?.updateScene({appState:{viewBackgroundColor:background.value}}));
     if(__STUDIO__){
       const insert=async(event:Event,editable:boolean)=>{
-        const button=event.currentTarget as HTMLButtonElement;button.disabled=true;
+        const button=event.currentTarget as HTMLButtonElement;button.disabled=true;delete host.dataset.sceneError;
         try{
           if(!studioTab?.model||activeTab()!==studioTab||!api)throw Error('请先打开目标 Markdown，等待白板加载');
           const version=binding?boundVersion!:studioTab.model.getVersionId();
@@ -2418,7 +2421,7 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
           const snapshot='![白板快照]['+resource.id+']',alive=()=>host.isConnected&&!utilityModal.hidden;
           if(editable)await persistStudioScene(studioTab,version,'whiteboard',sceneData,snapshot,alive,binding,assets);
           else await appendStudioSnapshot(studioTab,version,snapshot,alive,assets);
-        }catch(error){showToast(String(error),'error');}finally{button.disabled=false;}
+        }catch(error){host.dataset.sceneError=String(error);showToast(String(error),'error');}finally{button.disabled=false;}
       };
       content.querySelector<HTMLButtonElement>('#studio-whiteboard-insert')?.addEventListener('click',event=>void insert(event,true));
       content.querySelector<HTMLButtonElement>('#studio-whiteboard-snapshot')?.addEventListener('click',event=>void insert(event,false));
@@ -2477,13 +2480,19 @@ async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
         }
       }
     }
+    let plainScene=false,plainSceneError='',sceneTools:typeof import('./studio/scenes.mjs')|undefined;
+    if(__STUDIO__&&studioTab){
+      sceneTools=await import('./studio/scenes.mjs');
+      try{data=sceneTools.normalizeScene('mindmap',data);plainScene=true;}catch(error){if(binding)throw error;plainSceneError=String(error);}
+      if(activeTab()!==studioTab||binding&&studioTab.model?.getVersionId()!==boundVersion)throw Error('文档已变化，请重新打开导图');
+    }
     const nodeCount = countMindMapNodes(data);
     if (nodeCount > 8000) throw new Error(`导图包含 ${nodeCount} 个节点，超过 8000 节点安全上限。建议拆分后再编辑。`);
     const content = showUtility(binding?'编辑文档源导图':filePath ? `思维导图 · ${filePath.split(/[\\/]/).pop()}` : '新建思维导图');
     utilityModal.querySelector('.utility-card')!.classList.add('wide', 'creative-card');
-    content.innerHTML = `<div class="creative-toolbar"><span>${nodeCount} 个节点 · 双击节点编辑</span><button class="button ghost" data-mm-command="INSERT_CHILD_NODE">＋ 子节点</button><button class="button ghost" data-mm-command="INSERT_NODE">＋ 同级</button><button class="button ghost" data-mm-command="REMOVE_NODE">删除</button><button class="button ghost" data-mm-command="BACK">撤销</button><button class="button ghost" data-mm-command="FORWARD">重做</button><button class="button ghost" id="mindmap-fit">适应窗口</button>${__STUDIO__&&studioTab?'<button class="button ghost" id="studio-mindmap-insert">'+(binding?'更新文档中的导图':'插入可编辑导图')+'</button>'+(binding?'':'<button class="button ghost" id="studio-mindmap-snapshot">仅插入快照</button>'):''}<button class="button primary" id="mindmap-save"><i class="codicon codicon-save"></i> 保存</button><button class="button ghost" id="mindmap-xmind">导出 XMind</button></div><div class="creative-host mindmap-host" id="mindmap-host"></div>`;
+    content.innerHTML = `<div class="creative-toolbar"><span>${nodeCount} 个节点 · 双击节点编辑${__STUDIO__&&plainScene?' · 可编辑纯文本场景':''}</span><button class="button ghost" data-mm-command="INSERT_CHILD_NODE">＋ 子节点</button><button class="button ghost" data-mm-command="INSERT_NODE">＋ 同级</button><button class="button ghost" data-mm-command="REMOVE_NODE">删除</button><button class="button ghost" data-mm-command="BACK">撤销</button><button class="button ghost" data-mm-command="FORWARD">重做</button><button class="button ghost" id="mindmap-fit">适应窗口</button>${__STUDIO__&&studioTab?(plainScene?'<button class="button ghost" id="studio-mindmap-insert">'+(binding?'更新文档中的导图':'插入可编辑导图')+'</button>':'<span id="studio-mindmap-mode-hint">复杂源数据仅支持快照</span>')+(binding?'':'<button class="button ghost" id="studio-mindmap-snapshot">仅插入快照</button>'):''}<button class="button primary" id="mindmap-save"><i class="codicon codicon-save"></i> 保存</button><button class="button ghost" id="mindmap-xmind">导出 XMind</button></div><div class="creative-host mindmap-host" id="mindmap-host"></div>`;
     const host = content.querySelector<HTMLElement>('#mindmap-host')!;
-    const mindMap: any = new MindMap({
+    const mapOptions={
       el: host, data, layout: 'mindMap', theme: 'default', enableFreeDrag: false,
       themeConfig: {
         paddingX: 22, paddingY: 12,
@@ -2491,23 +2500,26 @@ async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
         second: { textAlign: 'center', paddingX: 22, paddingY: 13 },
         node: { textAlign: 'center', paddingX: 18, paddingY: 10 },
       },
-    });
+    };
+    const mindMap:any=__STUDIO__&&plainScene?sceneTools!.createPlainMindMap(MindMap,mapOptions):new MindMap(mapOptions);
+    if(__STUDIO__&&plainSceneError){const hint=content.querySelector<HTMLElement>('#studio-mindmap-mode-hint');if(hint)hint.title=plainSceneError;}
     content.querySelectorAll<HTMLButtonElement>('[data-mm-command]').forEach((button) => button.addEventListener('click', () => mindMap.execCommand(button.dataset.mmCommand)));
     content.querySelector('#mindmap-fit')!.addEventListener('click', () => mindMap.view?.fit?.());
     if(__STUDIO__){
       const insert=async(event:Event,editable:boolean)=>{
-        const button=event.currentTarget as HTMLButtonElement;button.disabled=true;
+        const button=event.currentTarget as HTMLButtonElement;button.disabled=true;delete host.dataset.sceneError;
         try{
           if(!studioTab?.model||activeTab()!==studioTab)throw Error('目标文档已切换');
           const version=binding?boundVersion!:studioTab.model.getVersionId();
           const {mindMapSnapshot}=await import('./studio/studio-spec.mjs');
           if(!host.isConnected||utilityModal.hidden)throw Error('导图已关闭，取消插入');
+          mindMap.renderer?.textEdit?.hideEditTextBox?.();
           let data=mindMap.getData();
-          if(editable){const {normalizeScene}=await import('./studio/scenes.mjs');data=normalizeScene('mindmap',data);}
+          if(editable){if(!plainScene)throw Error('此导图仅支持展示快照');const {normalizeScene}=await import('./studio/scenes.mjs');data=normalizeScene('mindmap',data);}
           const snapshot=mindMapSnapshot(data),alive=()=>host.isConnected&&!utilityModal.hidden;
           if(editable)await persistStudioScene(studioTab,version,'mindmap',data,snapshot.markdown,alive,binding);
           else await appendStudioSnapshot(studioTab,version,snapshot.markdown,alive);
-        }catch(error){showToast(String(error),'error');}finally{button.disabled=false;}
+        }catch(error){host.dataset.sceneError=String(error);showToast(String(error),'error');}finally{button.disabled=false;}
       };
       content.querySelector<HTMLButtonElement>('#studio-mindmap-insert')?.addEventListener('click',event=>void insert(event,true));
       content.querySelector<HTMLButtonElement>('#studio-mindmap-snapshot')?.addEventListener('click',event=>void insert(event,false));

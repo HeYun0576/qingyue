@@ -8,3 +8,5 @@ export function encodeScene(kind:SceneKind,id:string,input:unknown,snapshot:stri
 export function sceneCandidates(source:string,tokens:readonly SceneToken[]):SceneCandidate[];
 export function sceneBindings(source:string,tokens:readonly SceneToken[]):SceneBinding[];
 export function verifySceneWrite(before:string,after:string,parse:(source:string)=>readonly SceneToken[],id:string,oldBinding?:SceneBinding):SceneBinding;
+
+export function createPlainMindMap(MindMap:any,options:any):any;

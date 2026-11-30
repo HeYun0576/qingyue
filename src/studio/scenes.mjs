@@ -56,7 +56,7 @@ function pngFile(id,file){
   return {id,mimeType:'image/png',dataURL:file.dataURL,created:Number.isFinite(file.created)?file.created:0,...(Number.isFinite(file.lastRetrieved)?{lastRetrieved:file.lastRetrieved}:{})};
 }
 
-const mapTextFields=new Set(['uid','text','fontFamily','fontWeight','fontStyle','textDecoration','textAlign','shape','lineStyle','lineDasharray','borderDasharray','color','fillColor','borderColor','lineColor','gradientStyle','startColor','endColor','gradientDir','nodeType']);
+const mapTextFields=new Set(['uid','text','fontFamily','fontWeight','fontStyle','textDecoration','textAlign','shape','lineStyle','lineDasharray','borderDasharray','color','fillColor','borderColor','lineColor','gradientStyle','startColor','endColor','gradientDir','nodeType','dir']);
 const mapNumberFields=new Set(['fontSize','borderWidth','borderRadius','lineWidth','paddingX','paddingY','customTextWidth','customLeft','customTop','imgWidth','imgHeight','marginX','marginY']);
 const mapBoolFields=new Set(['expand','isActive','richText','resetRichText','isRoot','gradient','isGeneralization','needUpdate']);
 const mapUnsupported=new Set(['image','imageTitle','imageSize','icon','icons','hyperlink','hyperlinkTitle','note','tag','generalization','attachment','attachments','associativeLineTargets','associativeLineTargetControlOffsets','associativeLinePoint','associativeLineText','customData']);
@@ -67,6 +67,7 @@ function validateMindMapData(data){
     if(mapNumberFields.has(key)){valid(value==null||typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<=100000,'导图数值属性无效：'+key);continue;}
     if(mapTextFields.has(key)){
       if(key==='text')continue;
+      if(key==='dir'){valid(value==null||value==='left'||value==='right','导图节点方向无效');continue;}
       // CSS-bearing values must be plain safe property tokens, never a CSS
       // declaration, URL, function with arbitrary text, or escaped sequence.
       if(value==null)continue;
@@ -106,7 +107,14 @@ export function normalizeScene(kind,input){
     let count=0;
     function visit(node,depth){
       valid(plainObject(node)&&plainObject(node.data)&&depth<=50&&++count<=500,'导图须为最多 500 节点、50 层的树');
-      valid(Object.keys(node).every(k=>['data','children'].includes(k)),'导图存在不支持的节点扩展；请仅插入快照');
+      // simple-mind-map 0.14.0-fix.3 getData() adds a version at the
+      // root and may copy the transient inserting flag for new nodes.
+      for(const [key,value] of Object.entries(node)){
+        if(key==='data'||key==='children')continue;
+        if(key==='smmVersion'&&depth===0){valid(typeof value==='string'&&/^\d+\.\d+\.\d+(?:-[a-z0-9.-]{1,32})?$/i.test(value),'导图库版本标记无效');delete node[key];continue;}
+        if(key==='inserting'){valid(typeof value==='boolean','导图编辑状态无效');delete node[key];continue;}
+        throw Error('导图存在不支持的节点扩展：'+key+'；请仅插入快照');
+      }
       valid(typeof node.data.text==='string'&&node.data.text.length<=4000,'导图节点文字无效');
       validateMindMapData(node.data);
       valid(node.children===undefined||Array.isArray(node.children),'导图子节点无效');
@@ -129,6 +137,22 @@ function decode(payload){
   return JSON.parse(decoder.decode(Uint8Array.from(binary,c=>c.charCodeAt(0))));
 }
 export function sceneId(){return PREFIX+crypto.randomUUID().replace(/-/g,'');}
+
+// The full distribution registers RichText globally and converts every plain
+// node to richText:true during construction. Use only the reviewed plain-text
+// editor plugins for bound scenes. Constructor reads pluginList synchronously;
+// restore the original static list in finally, including constructor failures.
+// The instance's destroy() safely checks which registered plugins actually exist.
+export function createPlainMindMap(MindMap,options){
+  const all=MindMap.pluginList;
+  valid(Array.isArray(all)&&all.some(p=>p.instanceName==='richText'),'导图引擎插件结构已变化，无法安全启动可编辑模式');
+  const allowed=new Set(['drag','select','keyboardNavigation']);
+  try{
+    MindMap.pluginList=all.filter(plugin=>allowed.has(plugin.instanceName));
+    return new MindMap(options);
+  }finally{MindMap.pluginList=all;}
+}
+
 export function encodeScene(kind,id,input,snapshot){
   valid(ID.test(id),'场景标识无效');
   valid(typeof snapshot==='string'&&snapshot===normal(snapshot)&&snapshot.length<=MAX_RECORD,'展示快照格式无效或超限');

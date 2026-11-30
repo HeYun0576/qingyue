@@ -15,7 +15,7 @@ const timer=setTimeout(()=>finish(Error('scene smoke timeout')),180000);
 app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load',async()=>{
  try{
   const run=async js=>{try{return await win.webContents.executeJavaScript(js);}catch(e){throw Error('Renderer script failed: '+js+'\n'+e);}};
-  async function wait(js){for(let i=0;i<240;i++){if(await run(js))return;await new Promise(r=>setTimeout(r,250));}throw Error('Timed out: '+js);}
+  async function wait(js){for(let i=0;i<240;i++){if(await run(js))return;const sceneError=await run("document.querySelector('.creative-host[data-scene-error]')?.dataset.sceneError||''");if(sceneError)throw Error('Creative scene rejected: '+sceneError);await new Promise(r=>setTimeout(r,250));}throw Error('Timed out: '+js);}
   const markers=()=>run("document.querySelectorAll('#preview .studio-scene-edit').length");
   const verifyPreview=async()=>{
     await wait("!!document.querySelector('#preview img')&&!!document.querySelector('#preview .qy-chart-canvas svg')");
@@ -28,7 +28,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   if(lite){
     await verifyPreview();assert.equal(await markers(),0);
     assert.ok(await run("document.querySelector('#preview').textContent.includes('Original text retained.')"));
-    assert.ok(await run("document.querySelector('#preview').textContent.includes('Original root')"));
+    assert.ok(await run("document.querySelector('#preview').textContent.includes('Original root')&&document.querySelector('#preview').textContent.includes('Updated child')"));
   }else{
     async function openCreative(){
       await run("document.querySelector('#creative-button').click();document.querySelector('#creative-open').click()");
@@ -49,20 +49,30 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
     // not append; the mind-map node tree and style remain in the source record.
     await run("document.querySelector('#preview .studio-scene-edit[data-scene-kind=whiteboard]').click()");
     await wait("document.querySelector('#studio-whiteboard-insert')?.textContent.includes('更新文档')&&!!document.querySelector('#whiteboard-host canvas')");
-    await new Promise(r=>setTimeout(r,600));
+    await wait("document.querySelector('#studio-whiteboard-background')?.disabled===false");
+    const originalImage=await run("document.querySelector('#preview img').getAttribute('src')");
+    await run("(()=>{const color=document.querySelector('#studio-whiteboard-background');color.value='#f3d9a5';color.dispatchEvent(new Event('input',{bubbles:true}));})()");
+    await new Promise(r=>setTimeout(r,400));
     await run("document.querySelector('#studio-whiteboard-insert').click()");
     await wait("document.querySelector('#utility-modal').hidden&&document.querySelectorAll('#preview .studio-scene-edit').length===2");
+    assert.notEqual(await run("document.querySelector('#preview img').getAttribute('src')"),originalImage,'Whiteboard update must change the rendered snapshot');
     await run("document.querySelector('#preview .studio-scene-edit[data-scene-kind=mindmap]').click()");
     await wait("document.querySelector('#studio-mindmap-insert')?.textContent.includes('更新文档')&&document.querySelector('#mindmap-host')?.textContent.includes('Original child')");
+    // Use the actual node editor (not test-only state injection). Double-click,
+    // modify its plain contenteditable textbox, then commit by clicking outside.
+    await run("(()=>{const n=[...document.querySelectorAll('#mindmap-host .smm-node')].find(e=>e.textContent.includes('Original child'));n.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));})()");
+    await wait("!![...document.querySelectorAll('[contenteditable=true]')].find(e=>e.offsetWidth>0&&e.offsetHeight>0&&e.textContent.includes('Original child'))");
+    await run("(()=>{const e=[...document.querySelectorAll('[contenteditable=true]')].find(e=>e.offsetWidth>0&&e.offsetHeight>0&&e.textContent.includes('Original child'));e.textContent='Updated child';e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#mindmap-fit').click();})()");
     await run("document.querySelector('#studio-mindmap-insert').click()");
     await wait("document.querySelector('#utility-modal').hidden&&document.querySelectorAll('#preview .studio-scene-edit').length===2");
     await run("document.querySelector('#save-button').click()");
-    for(let i=0;i<100&&!fs.readFileSync(fixture,'utf8').includes('#qy-studio-scene-v1-');i++)await new Promise(r=>setTimeout(r,100));
+    await wait("!document.querySelector('#saved-state').classList.contains('unsaved')");
+    for(let i=0;i<100&&!fs.readFileSync(fixture,'utf8').includes('Updated child');i++)await new Promise(r=>setTimeout(r,100));
     const output=fs.readFileSync(fixture,'utf8');assert.ok(output.includes('Original text retained.'));
     const {splitEmbeddedAssets,embeddedReferences}=await import('../electron/embedded-assets.mjs');
     const {sceneBindings}=await import('../src/studio/scenes.mjs');
     const md=new(require('markdown-it'))({html:false}),parsed=splitEmbeddedAssets(output),bindings=sceneBindings(parsed.body,md.parse(parsed.body,{references:embeddedReferences(parsed.assets)}));
-    assert.equal(bindings.length,2);assert.equal(bindings.find(b=>b.kind==='whiteboard').source.elements[0].id,'box1');assert.equal(bindings.find(b=>b.kind==='mindmap').source.children[0].data.text,'Original child');
+    assert.equal(bindings.length,2);assert.equal(bindings.find(b=>b.kind==='whiteboard').source.elements[0].id,'box1');assert.equal(bindings.find(b=>b.kind==='whiteboard').source.appState.viewBackgroundColor,'#f3d9a5');assert.equal(bindings.find(b=>b.kind==='mindmap').source.children[0].data.text,'Updated child');assert.equal(bindings.find(b=>b.kind==='mindmap').source.data.fontSize,20);
     assert.ok(parsed.assets.size>=1);assert.equal((output.match(/^\[qy-studio-scene-/gm)||[]).length,2);
     fs.mkdirSync(evidence,{recursive:true});fs.writeFileSync(path.join(evidence,'creative.md'),output);
     fs.writeFileSync(path.join(evidence,'preview.png'),(await win.webContents.capturePage()).toPNG());
@@ -75,6 +85,13 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
     await wait("document.querySelector('#filename')?.textContent==='creative.md'");
     await run("document.querySelector('[data-mode=preview]').click()");
     await wait("document.querySelectorAll('#preview .studio-scene-edit').length===2");
+    await verifyPreview();
+    await run("document.querySelector('#preview .studio-scene-edit[data-scene-kind=whiteboard]').click()");
+    await wait("document.querySelector('#studio-whiteboard-background')?.disabled===false");
+    assert.equal(await run("document.querySelector('#studio-whiteboard-background').value"),'#f3d9a5');
+    await run("document.querySelector('#utility-close').click();document.querySelector('#preview .studio-scene-edit[data-scene-kind=mindmap]').click()");
+    await wait("document.querySelector('#mindmap-host')?.textContent.includes('Updated child')");
+    await run("document.querySelector('#utility-close').click()");
   }
   clearTimeout(timer);finish();
  }catch(error){clearTimeout(timer);finish(error);}

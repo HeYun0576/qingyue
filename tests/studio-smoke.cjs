@@ -11,7 +11,7 @@ const timer=setTimeout(()=>finish(new Error('Studio smoke timeout')),150000);
 app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-load',async()=>{
   try {
     const run=async js=>{try{return await win.webContents.executeJavaScript(js);}catch(error){throw new Error('Renderer script failed: '+js+'\n'+String(error));}};
-    async function wait(js){for(let i=0;i<240;i++){if(await run(js))return;await new Promise(r=>setTimeout(r,250));}throw new Error('Timed out: '+js);}
+    async function wait(js){for(let i=0;i<240;i++){if(await run(js))return;const sceneError=await run("document.querySelector('.creative-host[data-scene-error]')?.dataset.sceneError||''");if(sceneError)throw Error('Creative scene rejected: '+sceneError);await new Promise(r=>setTimeout(r,250));}throw new Error('Timed out: '+js);}
     await wait("document.querySelector('.app-shell')?.dataset.ready==='true'");
     await run("document.querySelector('[data-mode=split]').click();document.querySelector('#studio-button').click()");
     await wait("!!document.querySelector('#studio-preview-button')");

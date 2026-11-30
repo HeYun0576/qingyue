@@ -61,3 +61,16 @@ test('mind map refuses unknown active fields and CSS-like resource values',async
   const data={data:{text:'Node',fontSize:20,fontFamily:'Microsoft YaHei',fillColor:'rgba(1, 2, 3, 0.5)',uid:'uid-1',expand:true,isActive:false},children:[]};
   assert.deepEqual(normalizeScene('mindmap',data),data);
 });
+
+test('real mind-map engine metadata is accepted without enabling rich text',async()=>{
+  const {normalizeScene,createPlainMindMap}=await load();
+  const actual={smmVersion:'0.14.0-fix.3',data:{text:'Root',uid:'node-1',expand:true,isActive:false},children:[{inserting:false,data:{text:'Child',uid:'node-2',richText:false,dir:'left',expand:true,isActive:false},children:[]}]};
+  const normalized=normalizeScene('mindmap',actual);assert.equal(normalized.smmVersion,undefined);assert.equal(normalized.children[0].inserting,undefined);assert.equal(normalized.children[0].data.dir,'left');
+  assert.throws(()=>normalizeScene('mindmap',{...actual,data:{...actual.data,richText:true}}));
+  assert.throws(()=>normalizeScene('mindmap',{...actual,smmVersion:'url(https://example.invalid)'}));
+  class Engine{constructor(){this.plugins=Engine.pluginList.map(p=>p.instanceName);}}
+  const full=['drag','richText','select','formula','keyboardNavigation','nodeBase64ImageStorage'].map(instanceName=>({instanceName}));Engine.pluginList=full;
+  const instance=createPlainMindMap(Engine,{});assert.deepEqual(instance.plugins,['drag','select','keyboardNavigation']);assert.equal(Engine.pluginList,full);
+  class Broken{constructor(){throw Error('constructor failure');}}Broken.pluginList=full;
+  assert.throws(()=>createPlainMindMap(Broken,{}));assert.equal(Broken.pluginList,full);
+});
