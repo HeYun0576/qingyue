@@ -5,6 +5,7 @@ type HighlightInstance = {priority:number};
 type HighlightRegistry = {set(name:string,value:HighlightInstance):void;delete(name:string):void};
 const registry=()=> (CSS as unknown as {highlights:HighlightRegistry}).highlights;
 const HighlightCtor=()=> (window as unknown as {Highlight:new (...ranges:Range[])=>HighlightInstance}).Highlight;
+let paintedRanges:RangeHit[]|null=null;
 const excluded='script,style,button,input,textarea,select,option,[hidden],.header-anchor,.copy-code,.katex-mathml,.qy-chart-canvas,svg,.qy-rich-export,pre code.language-mermaid,pre code.language-echarts,pre code.language-graph,pre code.language-svg,pre code.language-dashboard,pre code.language-qingyue-ui';
 const block='p,li,td,th,pre,h1,h2,h3,h4,h5,h6,blockquote,div,section,figcaption,dt,dd,summary,article';
 type Segment={node:Text;start:number;end:number};
@@ -53,13 +54,17 @@ export function findRendered(root:HTMLElement,query:string,matchCase=false):{mat
 }
 export function clearRenderedHighlights(){
   const r=registry();if(!r)return;
-  r.delete('qy-search-match');r.delete('qy-search-current');
+  r.delete('qy-search-match');r.delete('qy-search-current');paintedRanges=null;
 }
 export function paintRenderedHighlights(matches:RangeHit[],active=-1){
-  clearRenderedHighlights();
   const r=registry(),Ctor=HighlightCtor();
   if(!r||!Ctor)return;
-  if(matches.length)r.set('qy-search-match',new Ctor(...matches.map(m=>m.range)));
+  r.delete('qy-search-current');
+  if(paintedRanges!==matches){
+    r.delete('qy-search-match');
+    if(matches.length)r.set('qy-search-match',new Ctor(...matches.map(m=>m.range)));
+    paintedRanges=matches;
+  }
   if(active>=0&&matches[active]){
     const current=new Ctor(matches[active].range);current.priority=1;r.set('qy-search-current',current);
   }

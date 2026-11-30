@@ -586,7 +586,7 @@ pre:hover .copy-code { opacity: 1; }
 ::highlight(qy-search-match) { background-color:#fde68a; color:#211500; }
 ::highlight(qy-search-current) { background-color:#fb923c; color:#251100; }
 .qy-editor-find-match { background-color:rgba(250,204,21,.48); border-radius:2px; }
-.qy-editor-find-current { background-color:rgba(251,146,60,.8); border-radius:2px; outline:1px solid #c2410c; }
+.qy-editor-find-current { background-color:rgba(251,146,60,.8) !important; border-radius:2px; outline:1px solid #c2410c; }
 .app-shell[data-theme="dark"] .qy-editor-find-match { background-color:rgba(250,204,21,.34); }
 .app-shell[data-theme="dark"] .qy-editor-find-current { background-color:rgba(251,146,60,.68); }
 .qy-project-hit { background:#fde68a; color:#211500; padding:0; border-radius:2px; }

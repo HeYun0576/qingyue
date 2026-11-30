@@ -30,3 +30,5 @@
 .codicon-symbol-color::before { content: "\eb5c"; }
 .codicon-type-hierarchy::before { content: "\ebb9"; }
 .codicon-unmute::before { content: "\eb75"; }
+
+.codicon-search::before { content: "\ea6d"; }

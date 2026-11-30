@@ -438,6 +438,9 @@ let findScope:FindScope='rendered', findMatchCase=false, findIndex=-1, findTimer
 let sourceFindMatches:SearchMatch[]=[], renderedFindMatches:RangeHit[]=[];
 let sourceTruncated=false,renderedTruncated=false;
 let searchDecorations:monaco.editor.IEditorDecorationsCollection|null=null;
+let activeSearchDecoration:monaco.editor.IEditorDecorationsCollection|null=null;
+let paintedSourceMatches:SearchMatch[]|null=null;
+let pendingFindReset=false,pendingFindJump=false;
 type LiteSearchAdapter={getSearchText():string;setSearchMatches(matches:SearchMatch[],active:number):void;revealSearchMatch(match:SearchMatch):void};
 const liteSearch=()=>editor as unknown as LiteSearchAdapter;
 function hasSourceFind(){return currentDocumentKind==='text'&&currentView!=='preview'&&Boolean(activeTab()?.model);}
@@ -452,18 +455,25 @@ function syncFindScope(){
 }
 function clearSourceFind(){
   searchDecorations?.clear();searchDecorations=null;
+  activeSearchDecoration?.clear();activeSearchDecoration=null;paintedSourceMatches=null;
   if(__LITE__)liteSearch().setSearchMatches([],-1);
 }
 function paintSourceFind(){
   const active=findScope==='source'?findIndex:-1;
   if(__LITE__){liteSearch().setSearchMatches(sourceFindMatches,active);return;}
-  searchDecorations?.clear();searchDecorations=null;
   const model=editor.getModel();
-  if(!model||!sourceFindMatches.length)return;
-  searchDecorations=editor.createDecorationsCollection(sourceFindMatches.map((hit,index)=>{
+  if(!model||!sourceFindMatches.length){clearSourceFind();return;}
+  const rangeOf=(hit:SearchMatch)=>{
     const a=model.getPositionAt(hit.start),b=model.getPositionAt(hit.end);
-    return {range:new monaco.Range(a.lineNumber,a.column,b.lineNumber,b.column),options:{inlineClassName:index===active?'qy-editor-find-current':'qy-editor-find-match'}};
-  }));
+    return new monaco.Range(a.lineNumber,a.column,b.lineNumber,b.column);
+  };
+  if(paintedSourceMatches!==sourceFindMatches){
+    searchDecorations?.clear();
+    searchDecorations=editor.createDecorationsCollection(sourceFindMatches.map(hit=>({range:rangeOf(hit),options:{inlineClassName:'qy-editor-find-match'}})));
+    paintedSourceMatches=sourceFindMatches;
+  }
+  activeSearchDecoration?.clear();activeSearchDecoration=null;
+  if(active>=0&&sourceFindMatches[active])activeSearchDecoration=editor.createDecorationsCollection([{range:rangeOf(sourceFindMatches[active]),options:{inlineClassName:'qy-editor-find-current',zIndex:10}}]);
 }
 function paintFind(){
   paintSourceFind();
@@ -487,7 +497,7 @@ function revealFind(){
   }
 }
 function refreshDocumentFind(reset=false,jump=false,preferredLine?:number,preferredColumn=1){
-  window.clearTimeout(findTimer);findTimer=0;
+  window.clearTimeout(findTimer);findTimer=0;pendingFindReset=false;pendingFindJump=false;
   if(findPanel.hidden)return;
   syncFindScope();
   const query=findInput.value;
@@ -510,6 +520,13 @@ function refreshDocumentFind(reset=false,jump=false,preferredLine?:number,prefer
     }else{
       let best=Infinity;findIndex=0;
       renderedFindMatches.forEach((hit,index)=>{if(hit.line===null)return;const d=Math.abs(hit.line-preferredLine);if(d<best){best=d;findIndex=index;}});
+      const exact=renderedFindMatches.map((hit,index)=>({hit,index})).filter(item=>item.hit.line===preferredLine);
+      if(exact.length>1&&currentDocumentKind==='text'){
+        const line=editor.getModel()?.getLineContent(preferredLine)||'';
+        const offsets=findLiteral(line,query,findMatchCase).matches;
+        const ordinal=offsets.findIndex(hit=>hit.end>=preferredColumn);
+        if(ordinal>=0&&ordinal<exact.length)findIndex=exact[ordinal].index;
+      }
     }
   }else if(reset||findIndex<0)findIndex=0;
   else findIndex=Math.min(findIndex,total-1);
@@ -518,22 +535,27 @@ function refreshDocumentFind(reset=false,jump=false,preferredLine?:number,prefer
 }
 function scheduleDocumentFind(reset=false,jump=false){
   if(findPanel.hidden)return;
+  pendingFindReset ||= reset;pendingFindJump ||= jump;
   window.clearTimeout(findTimer);
-  findTimer=window.setTimeout(()=>refreshDocumentFind(reset,jump),90);
+  findTimer=window.setTimeout(()=>refreshDocumentFind(pendingFindReset,pendingFindJump),90);
 }
 function moveDocumentFind(direction:number){
   if(findPanel.hidden)return;
-  if(findTimer){refreshDocumentFind(true,true);return;}
+  if(findTimer){
+    const reset=pendingFindReset;
+    refreshDocumentFind(reset,pendingFindJump);
+    if(reset)return;
+  }
   findIndex=wrapMatch(findIndex,direction,findLength());paintFind();revealFind();
 }
 function closeDocumentFind(restoreFocus=false){
-  window.clearTimeout(findTimer);findTimer=0;
+  window.clearTimeout(findTimer);findTimer=0;pendingFindReset=false;pendingFindJump=false;
   findPanel.hidden=true;findButton.classList.remove('active');findButton.setAttribute('aria-expanded','false');
   appShell.classList.remove('document-find-open');
   clearSourceFind();clearRenderedHighlights();
   sourceFindMatches=[];renderedFindMatches=[];findIndex=-1;
   if(restoreFocus){
-    if(currentDocumentKind==='text'&&currentView==='edit')editor.focus();
+    if(currentDocumentKind==='text'&&(currentView==='edit'||currentView==='split'&&findScope==='source'))editor.focus();
     else (currentDocumentKind==='text'?previewScroll:officeScroll).focus({preventScroll:true});
   }
 }
@@ -564,12 +586,15 @@ document.querySelector('#document-find-close')!.addEventListener('click',()=>clo
 // Capture before Monaco or the native textarea's key handlers. Do not steal shortcuts from modals.
 window.addEventListener('keydown',event=>{
   if(event.isComposing||!activeTab()||!utilityModal.hidden||!settingsModal.hidden||!confirmModal.hidden)return;
-  const target=event.target as HTMLElement|null;
+  const target=event.target instanceof Element?event.target:null;
   if(target?.closest('.project-search,.project-replace,.shortcut-capture'))return;
   if((event.ctrlKey||event.metaKey)&&!event.shiftKey&&!event.altKey&&event.key.toLowerCase()==='f'){
     event.preventDefault();event.stopImmediatePropagation();openDocumentFind();return;
   }
-  if(findPanel.hidden)return;
+  if(findPanel.hidden){
+    if(event.key==='F3'){event.preventDefault();event.stopImmediatePropagation();openDocumentFind();}
+    return;
+  }
   if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closeDocumentFind(true);return;}
   if(event.key==='F3'||(event.key==='Enter'&&target===findInput)){
     event.preventDefault();event.stopImmediatePropagation();moveDocumentFind(event.shiftKey?-1:1);
@@ -1215,7 +1240,7 @@ function applyView(mode: ViewMode) {
   appShell.dataset.view = mode;
   document.querySelectorAll<HTMLButtonElement>('.view-tab').forEach((button) => button.classList.toggle('active', button.dataset.mode === mode));
   if (activeTab()) activeTab()!.view = mode;
-  requestAnimationFrame(() => { editor.layout(); if (mode !== 'edit') void renderMermaidDiagrams(); if(!findPanel.hidden){syncFindScope();refreshDocumentFind(true,false);} });
+  requestAnimationFrame(() => { editor.layout(); if (mode !== 'edit') void renderMermaidDiagrams(); if(!findPanel.hidden){syncFindScope();refreshDocumentFind(true,true);} });
   scheduleSessionSave();
 }
 
@@ -2758,7 +2783,7 @@ async function searchProject() {
         }else if(result.officeKind==='docx'){
           openDocumentFind(query,undefined,1,matchCase);
         }else if(result.line){
-          if(currentView==='split')editor.focus();
+          if(currentView==='split'){editor.focus();findScope='source';}
           openDocumentFind(query,result.line,result.column,matchCase);
           if(!findLength()&&currentView==='preview'){
             applyView('split');findScope='source';refreshDocumentFind(true,true,result.line,result.column);

@@ -117,6 +117,7 @@ class LiteEditor {
   }
   getSearchText(){return this.textarea.value;}
   setSearchMatches(matches:SearchMatch[],active:number){
+    if(!matches.length){this.searchMatches=[];this.currentSearch=-1;this.searchLayer.replaceChildren();return;}
     const text=this.textarea.value;
     if(this.searchText!==text){
       this.searchText=text;this.searchLines=[0];

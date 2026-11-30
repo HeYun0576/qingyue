@@ -16,7 +16,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
     const run=js=>win.webContents.executeJavaScript(js);
     for(let i=0;i<100;i++){if(await run("document.querySelector('.app-shell')?.dataset.ready==='true'"))break;await new Promise(r=>setTimeout(r,200));}
     const wait=()=>new Promise(r=>setTimeout(r,250));
-    const keyboard=async (key,mods={})=>run("window.dispatchEvent(new KeyboardEvent('keydown',"+JSON.stringify({key,code:key==='f'?'KeyF':key,bubbles:true,cancelable:true,...mods})+"))");
+    const keyboard=async (key,mods={})=>run("(document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',"+JSON.stringify({key,code:key==='f'?'KeyF':key,bubbles:true,cancelable:true,...mods})+"))");
     const query=async text=>{await run("(()=>{const i=document.querySelector('#document-find-input');i.value="+JSON.stringify(text)+";i.dispatchEvent(new Event('input',{bubbles:true}));})()");await wait();};
     const count=()=>run("document.querySelector('#document-find-count').textContent");
     const original=await run("document.querySelector('#preview').textContent");
@@ -29,6 +29,8 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
     assert.ok(await run("document.querySelector('#preview-scroll').scrollTop")>1000);
     await keyboard('F3');assert.equal(await count(),'1 / 3');
     await query('Alpha BETA');assert.equal(await count(),'1 / 1');
+    await query('not-existing-xyz');assert.equal(await count(),'无匹配');
+    assert.equal(await run("document.querySelector('#document-find-next').disabled"),true);
     await query('alpha');await run("document.querySelector('#document-find-case').click()");assert.equal(await count(),'1 / 2');
     await run("document.querySelector('#document-find-case').click()");
     await run("document.querySelector('[data-mode=edit]').click()");await wait();
@@ -44,6 +46,12 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
     assert.equal(await run("CSS.highlights.has('qy-search-match')"),false);
     assert.equal(await sourcePaint(),0);
     assert.equal(await run("document.querySelector('#preview').textContent"),original);
+    await run("document.querySelector('#fullscreen-button').click()");await wait();await wait();
+    assert.equal(await run("document.querySelector('.app-shell').classList.contains('fullscreen-reading')"),true);
+    await keyboard('f',{ctrlKey:true});await query('alpha');assert.equal(await count(),'1 / 3');
+    await keyboard('Escape');assert.equal(await run("document.querySelector('#document-find').hidden"),true);
+    assert.equal(await run("document.querySelector('.app-shell').classList.contains('fullscreen-reading')"),true);
+    await run("document.querySelector('#exit-fullscreen').click()");await wait();
     assert.equal(fs.readFileSync(fixture,'utf8').includes('Alpha **BETA** alpha'),true);
     clearTimeout(timeout);finish();
   }catch(error){clearTimeout(timeout);finish(error);}
