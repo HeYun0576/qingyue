@@ -1,3 +1,4 @@
+import {sceneCandidates} from './scenes.mjs';
 // The draft is a reversible source transformation, not an HTML-to-Markdown converter.
 const editable=new Set(['heading_open','paragraph_open','bullet_list_open','ordered_list_open','blockquote_open','table_open','fence','code_block','hr']);
 const rich=new Set(['echarts','graph','dashboard','qingyue-ui','svg']);
@@ -18,6 +19,7 @@ export function scanDocument(source,parse){
   source=normal(source);validateSize(source);
   const lines=source.split('\n'),offsets=[0];for(let i=0;i<lines.length;i++)offsets.push(offsets[i]+lines[i].length+(i<lines.length-1?1:0));
   const tokens=parse(source),ranges=[];
+  const boundLines=new Set(sceneCandidates(source,tokens).map(scene=>scene.startLine));
   for(const t of tokens){
     if(t.level!==0||!t.map||t.type==='inline'||t.type.endsWith('_close'))continue;
     const [a,b]=t.map;
@@ -39,8 +41,8 @@ export function scanDocument(source,parse){
     if(r.start<cursor)throw Error('无法安全识别文档结构');
     gap(r.start);const raw=stripTail(source.slice(r.start,r.end)),end=r.start+raw.length;
     if(raw.trim()){
-      const movable=!r.overlap&&editable.has(r.kind)&&!(r.kind==='fence'&&!closedFence(raw))&&!/<!--|<\/?audio\b|^\s*\[[^\]\n]+\]:/mi.test(raw);
-      cards.push({start:r.start,end,raw,kind:r.kind,info:r.info,line:r.line,movable,label:label(raw,r.kind,r.info)});
+      const movable=!boundLines.has(r.line)&&!r.overlap&&editable.has(r.kind)&&!(r.kind==='fence'&&!closedFence(raw))&&!/<!--|<\/?audio\b|^\s*\[[^\]\n]+\]:/mi.test(raw);
+      cards.push({start:r.start,end,raw,kind:r.kind,info:r.info,line:r.line,movable,label:boundLines.has(r.line)?'可编辑创作场景 · 请在原文打开编辑器':label(raw,r.kind,r.info)});
     }
     cursor=end;
   }

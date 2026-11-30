@@ -101,3 +101,6 @@
 .studio-composer #studio-special-section,.studio-composer #studio-graph-section,.studio-composer #studio-edit-graph-section{border:1px solid var(--border);border-radius:8px;padding:10px;margin:8px 0}
 .studio-composer #studio-graph-section textarea,.studio-composer #studio-edit-graph-section textarea{font-size:12px}
 .studio-composer #studio-special-hint{padding:5px 0;line-height:1.5}
+
+.studio-scene-edit{margin:6px 0 4px 8px;padding:5px 9px;border:1px solid var(--border);border-radius:6px;color:var(--blue);background:var(--surface-input);font-size:12px;cursor:pointer}
+.studio-scene-edit:hover,.studio-scene-edit:focus-visible{border-color:var(--blue);background:var(--soft-blue)}

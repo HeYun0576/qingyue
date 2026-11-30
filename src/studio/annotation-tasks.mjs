@@ -11,7 +11,7 @@ export function annotationTasks(name,source,annotations){
     const n=notes[i],line=Number(n.line),valid=Number.isInteger(line)&&line>=1&&line<=lines.length;
     let context=valid?lines[line-1].trim().slice(0,200):'';
     // Image data URIs and other long embedded payloads are never copied as context.
-    if(/data:[^,]+;base64,/i.test(context)||/^\[qy-image-[a-f0-9]{64}\]:/i.test(context))context='[内嵌资源，已省略]';
+    if(/data:[^,]+;base64,/i.test(context)||/^\[qy-image-[a-f0-9]{64}\]:/i.test(context)||/^\[qy-studio-scene-[a-f0-9]{32}\]:/i.test(context))context='[内嵌资源，已省略]';
     output.push('## 任务 '+(i+1)+' · '+(valid?'第 '+line+' 行':'行定位已失效，请人工确认'),'当前行参考：'+JSON.stringify(context||'（空白或未知）'),'修改要求：'+safeText(n.text).replace(/\r?\n/g,'\n  '),'');
   }
   const text=output.join('\n');if(text.length>128*1024)throw Error('修改任务过长，请分批处理');return text;

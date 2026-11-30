@@ -55,9 +55,9 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     await wait("!!document.querySelector('#studio-mindmap-insert')&&!!document.querySelector('#mindmap-host svg')");
     await run("document.querySelector('#studio-mindmap-insert').click()");
     await wait("document.querySelectorAll('#preview .qy-chart-canvas svg').length>=2");
-    await run("document.querySelector('#utility-close').click();document.querySelector('#save-button').click()");
+    await run("if(!document.querySelector('#utility-modal').hidden)document.querySelector('#utility-close').click();document.querySelector('#save-button').click()");
     for(let i=0;i<100&&!fs.readFileSync(fixture,'utf8').includes('思维导图 · 结构快照');i++)await new Promise(r=>setTimeout(r,100));
-    const output=fs.readFileSync(fixture,'utf8');assert.ok(output.includes('思维导图 · 结构快照'));assert.ok(output.includes('Read and create.'));
+    const output=fs.readFileSync(fixture,'utf8');assert.ok(output.includes('思维导图 · 结构快照'));assert.ok(output.includes('Read and create.'));assert.ok(output.includes('#qy-studio-scene-v1-'));
     const exported=path.join(__dirname,'..','release','studio-roundtrip.md');fs.mkdirSync(path.dirname(exported),{recursive:true});fs.writeFileSync(exported,output);
     clearTimeout(timer);finish();
   }catch(error){clearTimeout(timer);finish(error);}
