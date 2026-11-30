@@ -13,3 +13,9 @@ export function editableRichBlocks(source:string,tokens:readonly {type:string;le
 export function createExistingBlock(kind:RichKind,source:string,edits?:{title?:string;colors?:string[];legend?:boolean}):RichBlock;
 export function simpleChartTable(source:string):Table|null;
 export function replaceSimpleChartData(source:string,table:Table):RichBlock;
+
+export function compileFormula(raw:string,variables:readonly string[]):unknown;
+export type AdvancedInput=CalculatorFields&{id:string};
+export type AdvancedOutput={label:string;unit:string;decimals:string;formula:string};
+export function createAdvancedCalculator(settings:{title:string;inputs:AdvancedInput[];outputs:AdvancedOutput[]}):RichBlock;
+export function mindMapSnapshot(data:unknown):RichBlock;

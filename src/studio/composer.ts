@@ -1,4 +1,4 @@
-import { createChart, createDashboard, createCalculator, parseTable, tableFromRows, createExistingBlock, simpleChartTable, replaceSimpleChartData, MAX_SOURCE, type Table, type RichBlock, type CalculatorFields, type EditableComponent } from './studio-spec.mjs';
+import { createChart, createDashboard, createAdvancedCalculator, parseTable, tableFromRows, createExistingBlock, simpleChartTable, replaceSimpleChartData, MAX_SOURCE, type Table, type RichBlock, type AdvancedInput, type AdvancedOutput, type EditableComponent } from './studio-spec.mjs';
 import { renderRichBlocks, disposeRichBlocks } from '../renderer/rich-renderer';
 import './studio.css';
 
@@ -15,18 +15,10 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     '<div class="studio-field"><label for="studio-format">数据格式</label><select id="studio-format"><option value="auto">自动识别</option><option value="csv">CSV</option><option value="tsv">TSV</option><option value="json">JSON</option></select></div>'+
     '<label for="studio-data">数据（第一行为表头，JSON 可使用对象数组）</label><textarea id="studio-data" rows="6" spellcheck="false"></textarea>'+
     '<button class="button ghost" id="studio-read-data">读取数据及字段</button><p id="studio-data-summary" class="studio-hint"></p><div id="studio-table" class="studio-table"></div></div>'+
-    '<div id="studio-chart-section"><div class="studio-field"><label for="studio-chart-type">图表类型</label><select id="studio-chart-type"><option value="bar">柱状图</option><option value="line">折线图</option><option value="pie">饼图</option><option value="donut">环形图</option><option value="scatter">散点图</option></select></div>'+
+    '<div id="studio-chart-section"><div class="studio-field"><label for="studio-chart-type">图表类型</label><select id="studio-chart-type"><option value="bar">柱状图</option><option value="line">折线图</option><option value="pie">饼图</option><option value="donut">环形图</option><option value="scatter">散点图</option><option value="area">面积图</option><option value="combo">柱线组合图（同量纲）</option></select></div>'+
     '<div class="studio-field"><label for="studio-category">分类 / X 轴</label><select id="studio-category"></select></div><div class="studio-field"><label for="studio-value">首个数值系列</label><select id="studio-value"></select></div><label for="studio-extra-values">附加系列（Ctrl 多选，最多共 8 个）</label><select id="studio-extra-values" multiple size="3"></select><details><summary>数据筛选、排序和聚合</summary><div class="studio-field"><label for="studio-filter">筛选列</label><select id="studio-filter"></select></div><div class="studio-input-grid"><label>筛选方式<select id="studio-filter-mode"><option value="contains">包含</option><option value="equals">等于</option></select></label><label>筛选内容<input id="studio-filter-query"></label></div><div class="studio-field"><label for="studio-sort">按首个系列排序</label><select id="studio-sort"><option value="none">原顺序</option><option value="asc">升序</option><option value="desc">降序</option></select></div><div class="studio-field"><label for="studio-aggregate">同类数据聚合</label><select id="studio-aggregate"><option value="none">不聚合</option><option value="sum">求和</option><option value="average">平均</option><option value="min">最小</option><option value="max">最大</option></select></div></details><details><summary>样式设置</summary><label>系列颜色（逗号分隔 #RRGGBB）<input id="studio-colors" placeholder="#3370ff,#0d9488"></label><div class="studio-checks"><label><input id="studio-legend" type="checkbox" checked>显示图例</label><label><input id="studio-stack" type="checkbox">柱状图堆叠</label><label><input id="studio-smooth" type="checkbox">折线平滑</label></div></details></div>'+
     '<div id="studio-dashboard-section" hidden><p class="studio-hint">按列顺序填写：指标名称、数值、可选单位、可选进度（0–100）。最多 24 项。</p></div>'+
-    '<div id="studio-calculator-section" hidden>'+['a','b'].map((id,i)=>'<fieldset><legend>输入 '+(i+1)+'</legend><div class="studio-input-grid">'+
-      '<label>名称<input id="studio-'+id+'-label" value="'+(i===0?'并发用户数':'单用户带宽')+'"></label>'+
-      '<label>单位<input id="studio-'+id+'-unit" value="'+(i===0?'人':'Mbps')+'"></label>'+
-      '<label>最小值<input type="number" id="studio-'+id+'-min" value="'+(i===0?'100':'1')+'"></label>'+
-      '<label>最大值<input type="number" id="studio-'+id+'-max" value="'+(i===0?'2000':'20')+'"></label>'+
-      '<label>初始值<input type="number" id="studio-'+id+'-value" value="'+(i===0?'500':'8')+'"></label>'+
-      '<label>步长<input type="number" id="studio-'+id+'-step" value="'+(i===0?'100':'1')+'"></label></div></fieldset>').join('')+
-    '<div class="studio-field"><label for="studio-op">运算</label><select id="studio-op"><option value="*">输入 1 × 输入 2</option><option value="+">输入 1 + 输入 2</option><option value="-">输入 1 − 输入 2</option><option value="/">输入 1 ÷ 输入 2</option><option value="min">最小值</option><option value="max">最大值</option></select></div>'+
-    '<div class="studio-input-grid"><label>结果名称<input id="studio-output-label" value="带宽需求"></label><label>单位<input id="studio-output-unit" value="Mbps"></label><label>小数位数<input type="number" id="studio-decimals" min="0" max="6" value="2"></label></div></div>'+
+    '<div id="studio-calculator-section" hidden><p class="studio-hint">支持最多 12 个输入及结果。用参数 ID 编写四则公式、括号、min(a,b)、max(a,b)；不会执行代码。</p><div id="studio-advanced-inputs"></div><button class="button ghost" id="studio-add-input">＋ 输入参数</button><div id="studio-advanced-outputs"></div><button class="button ghost" id="studio-add-output">＋ 计算结果</button><p class="studio-hint">除数为零等运行时无效结果显示为 —，请合理设置参数范围。</p></div>'+
     '</div><div id="studio-edit-section" hidden><p id="studio-edit-label" class="studio-hint"></p><div class="studio-field"><label for="studio-edit-title">标题</label><input id="studio-edit-title" maxlength="120"></div><div id="studio-edit-chart-style" hidden><label>颜色（逗号分隔 #RRGGBB）<input id="studio-edit-colors"></label><div class="studio-field"><label for="studio-edit-legend">图例</label><select id="studio-edit-legend"><option value="keep">保持原配置</option><option value="show">显示</option><option value="hide">隐藏</option></select></div></div><button class="button ghost" id="studio-apply-properties">应用属性到配置</button><div id="studio-edit-table-section" hidden><label for="studio-edit-table">数据表（JSON 二维表 / TSV / CSV，可粘贴数据，保留列名）</label><textarea id="studio-edit-table" rows="7" spellcheck="false"></textarea><button class="button ghost" id="studio-apply-data">应用数据到配置</button></div><details open><summary>完整组件配置（保留高级属性）</summary><textarea id="studio-edit-source" rows="14" spellcheck="false" aria-label="组件配置 JSON"></textarea></details><p class="studio-hint">应用属性或数据后重新预览，确认更新才写入文档。</p></div></section><section class="studio-preview-section"><h3>阅读效果预览</h3><div id="studio-preview" aria-live="polite" class="studio-preview"></div></section></div>'+
     '<p id="studio-status" role="status" class="studio-status"></p><div class="modal-actions"><button class="button ghost" id="studio-preview-button">生成预览</button><button class="button primary" id="studio-insert-button" disabled>插入文档末尾</button></div></div>';
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>host.querySelector<T>('#studio-'+id)!;
@@ -67,13 +59,39 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     el('data-section').hidden=kind==='calculator';el('chart-section').hidden=kind!=='chart';el('dashboard-section').hidden=kind!=='dashboard';el('calculator-section').hidden=kind!=='calculator';
     invalidate();
   }
-  function calculatorInput(id:string):CalculatorFields {
-    return {label:val(id+'-label'),unit:val(id+'-unit'),min:val(id+'-min'),max:val(id+'-max'),value:val(id+'-value'),step:val(id+'-step')};
+  const inputHost=el('advanced-inputs'),outputHost=el('advanced-outputs');
+  function addCalculatorRow(kind:'input'|'output',defaults:Record<string,string>={}){
+    const container=kind==='input'?inputHost:outputHost;
+    if(container.children.length>=12){report('最多 12 项',true);return;}
+    const fieldset=document.createElement('fieldset');fieldset.className='studio-calculator-row';
+    const legend=document.createElement('legend');legend.textContent=kind==='input'?'输入参数':'计算结果';fieldset.append(legend);
+    const grid=document.createElement('div');grid.className='studio-input-grid';fieldset.append(grid);
+    const fields=kind==='input'?[['id','参数 ID','text'],['label','名称','text'],['unit','单位','text'],['min','最小值','number'],['max','最大值','number'],['value','初始值','number'],['step','步长','number']]:[['label','结果名称','text'],['unit','单位','text'],['decimals','小数位数','number'],['formula','计算公式','text']];
+    const used=[...inputHost.querySelectorAll<HTMLInputElement>('[data-field="id"]')].map(i=>i.value);
+    const nextId='abcdefghijkl'.split('').find(id=>!used.includes(id))||'x';
+    const base:Record<string,string>=kind==='input'?{id:nextId,label:'参数 '+nextId,unit:'',min:'0',max:'100',value:'10',step:'1'}:{label:'计算结果',unit:'',decimals:'2',formula:used[0]||'0'};
+    for(const [id,label,type] of fields){
+      const wrapper=document.createElement('label');wrapper.textContent=label;
+      const field=document.createElement('input');field.type=type;field.dataset.field=id;field.value=defaults[id]??base[id]??'';field.setAttribute('aria-label',label);
+      if(type==='number')field.step='any';
+      if(id==='formula'){field.maxLength=256;wrapper.classList.add('studio-formula-field');}
+      field.addEventListener('input',invalidate);wrapper.append(field);grid.append(wrapper);
+    }
+    const remove=document.createElement('button');remove.type='button';remove.className='button ghost';remove.textContent='删除此项';remove.addEventListener('click',()=>{fieldset.remove();invalidate();});fieldset.append(remove);
+    container.append(fieldset);invalidate();
   }
+  function calculatorRows<T>(container:HTMLElement):T[]{
+    return [...container.querySelectorAll<HTMLElement>('.studio-calculator-row')].map(row=>Object.fromEntries([...row.querySelectorAll<HTMLInputElement>('[data-field]')].map(input=>[input.dataset.field!,input.value])) as T);
+  }
+  el('add-input').addEventListener('click',()=>addCalculatorRow('input'));
+  el('add-output').addEventListener('click',()=>addCalculatorRow('output'));
+  addCalculatorRow('input',{id:'a',label:'并发用户数',unit:'人',min:'100',max:'2000',value:'500',step:'100'});
+  addCalculatorRow('input',{id:'b',label:'单用户带宽',unit:'Mbps',min:'1',max:'20',value:'8',step:'1'});
+  addCalculatorRow('output',{label:'带宽需求',unit:'Mbps',decimals:'2',formula:'a*b'});
   function build():RichBlock {
     if(target)return createExistingBlock(target.kind,val('edit-source'));
     const title=val('title').trim(),kind=val('kind');
-    if(kind==='calculator')return createCalculator({title,inputs:[calculatorInput('a'),calculatorInput('b')],op:val('op'),label:val('output-label'),unit:val('output-unit'),decimals:val('decimals')});
+    if(kind==='calculator')return createAdvancedCalculator({title,inputs:calculatorRows<AdvancedInput>(inputHost),outputs:calculatorRows<AdvancedOutput>(outputHost)});
     const table=readData();
     const first=Number(val('value')),extra=[...el<HTMLSelectElement>('extra-values').selectedOptions].map(option=>Number(option.value));
     const values=[first,...extra.filter(i=>i!==first)];const filter=val('filter');

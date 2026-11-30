@@ -85,10 +85,11 @@ function block(kind, value) {
 }
 export function createChart(table, settings) {
   const {type,title,category,value}=settings;
-  if(!['bar','line','pie','donut','scatter'].includes(type))throw new Error('图表类型不受支持');
+  if(!['bar','line','pie','donut','scatter','area','combo'].includes(type))throw new Error('图表类型不受支持');
   const columns=settings.values??[value];
   if(!Array.isArray(columns)||columns.length<1||columns.length>8||new Set(columns).size!==columns.length||
      !Number.isInteger(category)||!table.columns[category]||columns.some(i=>!Number.isInteger(i)||i===category||!table.columns[i]))throw new Error('请选择分类列与 1–8 个不同的数值列');
+  if(type==='combo'&&columns.length<2)throw new Error('组合图至少选择两个数值系列，且应使用相同量纲');
   if(['pie','donut'].includes(type)&&columns.length!==1)throw new Error('饼图和环形图仅支持一个数值列');
   const filter=settings.filter, aggregate=settings.aggregate??'none', sort=settings.sort??'none';
   if(!['none','sum','average','min','max'].includes(aggregate)||!['none','asc','desc'].includes(sort))throw new Error('无效的数据处理方式');
@@ -124,7 +125,7 @@ export function createChart(table, settings) {
   }else{
     root.xAxis={type:'category',data:names};root.yAxis={type:'value'};
     if(columns.length===1)root.yAxis.name=table.columns[columns[0]];
-    root.series=columns.map((col,i)=>({type,name:table.columns[col],data:values[i],...(type==='bar'&&settings.stack?{stack:'total'}:{}),...(type==='line'&&settings.smooth?{smooth:true}:{})}));
+    root.series=columns.map((col,i)=>{const seriesType=type==='area'?'line':type==='combo'?(i===0?'bar':'line'):type;return {type:seriesType,name:table.columns[col],data:values[i],...(type==='bar'&&settings.stack?{stack:'total'}:{}),...(seriesType==='line'&&settings.smooth?{smooth:true}:{}),...(type==='area'?{areaStyle:{opacity:.23}}:{})};});
   }
   return block('echarts',root);
 }
@@ -221,4 +222,67 @@ export function replaceSimpleChartData(source,table){
   const next=series.map((s,i)=>({...s,data:table.rows.map((row,j)=>numeric(row[i+1],'第 '+(j+2)+' 行 '+table.columns[i+1]))}));
   d.series=Array.isArray(d.series)?next:next[0];
   return block('echarts',d);
+}
+
+// Compile a small, bounded arithmetic grammar into the shared declarative AST.
+// Never evaluate input with eval, Function, a script engine or property access.
+export function compileFormula(raw,variables){
+  if(typeof raw!=='string'||raw.length>256||!raw.trim())throw Error('公式需为 1–256 字符');
+  const tokens=[];let offset=0;
+  while(offset<raw.length){
+    const rest=raw.slice(offset);
+    const whitespace=rest.match(/^\s+/);if(whitespace){offset+=whitespace[0].length;continue;}
+    const match=rest.match(/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|^[a-z][a-z0-9_]*|^[()+*/,\-]/i);
+    if(!match)throw Error('不支持的公式字符：'+rest[0]);
+    tokens.push(match[0]);offset+=match[0].length;if(tokens.length>128)throw Error('公式过长');
+  }
+  let at=0;
+  function take(expected){if(tokens[at]!==expected)throw Error('公式缺少 '+expected);at++;}
+  function primary(depth){
+    if(depth>12)throw Error('公式嵌套过深');
+    const t=tokens[at++];
+    if(t===undefined)throw Error('公式不完整');
+    if(t==='('){const expr=sum(depth+1);take(')');return expr;}
+    if(t==='+'||t==='-'){const expr=primary(depth+1);return t==='+'?expr:{op:'-',args:[0,expr]};}
+    if(/^(?:\d|\.)/.test(t)){const n=Number(t);if(!Number.isFinite(n))throw Error('无效数值');return n;}
+    if((t==='min'||t==='max')&&tokens[at]==='('){at++;const a=sum(depth+1);take(',');const b=sum(depth+1);take(')');return {op:t,args:[a,b]};}
+    if(variables.includes(t))return {var:t};
+    throw Error('未知参数或函数：'+t);
+  }
+  function product(depth){let a=primary(depth);while(tokens[at]==='*'||tokens[at]==='/'){const op=tokens[at++];a={op,args:[a,primary(depth)]};}return a;}
+  function sum(depth){let a=product(depth);while(tokens[at]==='+'||tokens[at]==='-'){const op=tokens[at++];a={op,args:[a,product(depth)]};}return a;}
+  const result=sum(0);if(at!==tokens.length)throw Error('公式存在多余内容');
+  function check(node,depth=0){if(depth>12)throw Error('公式运算层级超过 12');if(node?.args)node.args.forEach(v=>check(v,depth+1));}
+  check(result);return result;
+}
+export function createAdvancedCalculator(settings){
+  const {title,inputs,outputs}=settings;
+  if(!Array.isArray(inputs)||!Array.isArray(outputs)||inputs.length<1||inputs.length>12||outputs.length<1||outputs.length>12)throw Error('支持 1–12 个输入和 1–12 个结果');
+  const ids=new Set();
+  const mapped=inputs.map(input=>{
+    const id=input.id.trim();
+    if(!/^[a-z][a-z0-9_]{0,31}$/i.test(id)||ids.has(id)||!input.label.trim())throw Error('参数名必须唯一且由字母、数字、下划线组成，显示名称不能为空');
+    ids.add(id);const r={id,label:input.label,unit:input.unit,min:numeric(input.min,'最小值'),max:numeric(input.max,'最大值'),value:numeric(input.value,'初始值'),step:numeric(input.step,'步长')};
+    if(r.min>=r.max||r.value<r.min||r.value>r.max||r.step<=0||r.step>r.max-r.min)throw Error('参数 '+id+' 的范围、初始值或步长不合理');return r;
+  });
+  return block('qingyue-ui',{title:title||'交互计算器',inputs:mapped,outputs:outputs.map(output=>{
+    if(!output.label.trim())throw Error('结果名称不能为空');
+    return {label:output.label,unit:output.unit,decimals:numeric(output.decimals,'小数位数'),expr:compileFormula(output.formula,[...ids])};
+  })});
+}
+export function mindMapSnapshot(data){
+  const root=data?.root||data;
+  const nodes=[],links=[],seen=new Set();
+  function visit(node,parent,depth){
+    if(!node||typeof node!=='object'||depth>50||seen.has(node)||nodes.length>=500)throw Error('导图结构无效或超过 500 节点 / 50 层');
+    seen.add(node);const id='n'+(nodes.length+1);
+    const name=typeof node.data?.text==='string'?node.data.text.trim().slice(0,250):'';
+    nodes.push({id,name:name||'未命名节点',symbolSize:depth===0?42:24});
+    if(parent)links.push({source:parent,target:id});
+    if(node.children!==undefined&&!Array.isArray(node.children))throw Error('导图子节点格式无效');
+    for(const child of node.children||[])visit(child,id,depth+1);
+  }
+  visit(root,null,0);
+  const result=block('graph',{title:'思维导图 · 结构快照',nodes,links});
+  chartOption(result.source,'graph');return result;
 }

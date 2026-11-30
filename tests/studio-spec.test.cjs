@@ -78,3 +78,23 @@ test('Studio package configuration cannot inherit stable identity or update feed
   const config=require('../build/studio-builder.cjs'),full=require('../package.json').build;
   assert.notEqual(config.appId,full.appId);assert.notEqual(config.executableName,full.executableName);assert.equal(config.extraMetadata.qingyueEdition,'studio');assert.equal(config.publish,null);assert.equal(config.directories.output,'release/studio');
 });
+
+test('safe multi-input formulas compile to existing calculator AST',async()=>{
+  const {compileFormula,createAdvancedCalculator}=await load(),{calculatorSpec,evaluateExpression}=await validators();
+  assert.equal(evaluateExpression(compileFormula('a*(1+b/100)+max(c,2)',['a','b','c']),{a:10,b:20,c:3}),15);
+  assert.equal(evaluateExpression(compileFormula('-(a-2)+.5e1',['a']),{a:3}),4);
+  for(const formula of ['a.constructor','a;alert(1)','Math.max(a,1)','a**2','unknown+1','a/','min(a,2,3)'])assert.throws(()=>compileFormula(formula,['a']));
+  const input=id=>({id,label:id,unit:'',min:'1',max:'10',value:'2',step:'1'});
+  const block=createAdvancedCalculator({title:'三参数',inputs:['a','b','c'].map(input),outputs:[{label:'sum',unit:'',decimals:'2',formula:'a+b+c'},{label:'mul',unit:'',decimals:'0',formula:'a*b*c'}]});
+  const spec=calculatorSpec(block.source);assert.equal(spec.inputs.length,3);assert.equal(spec.outputs.length,2);assert.equal(evaluateExpression(spec.outputs[1].expr,{a:2,b:3,c:4}),24);
+});
+test('area and combo use only supported shared series types',async()=>{
+  const {parseTable,createChart}=await load(),{chartOption}=await validators(),table=parseTable('x,a,b\nA,1,2\nB,3,4');
+  assert.deepEqual(chartOption(createChart(table,{type:'combo',title:'',category:0,value:1,values:[1,2]}).source).series.map(s=>s.type),['bar','line']);
+  assert.ok(chartOption(createChart(table,{type:'area',title:'',category:0,value:1}).source).series[0].areaStyle);
+});
+test('mindmap snapshot preserves tree relations using shared graph syntax',async()=>{
+  const {mindMapSnapshot}=await load(),{chartOption}=await validators();
+  const block=mindMapSnapshot({data:{text:'Root'},children:[{data:{text:'Child'},children:[]}]});
+  assert.equal(block.kind,'graph');const chart=chartOption(block.source,'graph');assert.equal(chart.series[0].data.length,2);assert.equal(chart.series[0].links.length,1);
+});

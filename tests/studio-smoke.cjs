@@ -6,7 +6,7 @@ process.env.QINGYUE_EDITION='studio';
 const fixture=path.join(profile,'studio.md');fs.writeFileSync(fixture,'# Studio fixture\n\nRead and create.\n');
 process.argv.splice(1,process.argv.length-1,fixture);
 let finished=false;
-function finish(error){if(finished)return;finished=true;if(error)console.error(error);else console.log('Studio smoke passed: chart/dashboard/calculator creation, inline edit, save and source preservation');app.exit(error?1:0);}
+function finish(error){if(finished)return;finished=true;if(error)console.error(error);else console.log('Studio smoke passed: component creation, inline edit, multi-parameter calculator, document reorder, save and source preservation');app.exit(error?1:0);}
 const timer=setTimeout(()=>finish(new Error('Studio smoke timeout')),90000);
 app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-load',async()=>{
   try {
@@ -33,12 +33,22 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     for(const mode of ['dashboard','calculator']){
       await run("document.querySelector('#studio-button').click()");
       await wait("!!document.querySelector('#studio-kind') && !document.querySelector('#utility-modal').hidden");
-      await run("(()=>{const k=document.querySelector('#studio-kind');k.value="+JSON.stringify(mode)+";k.dispatchEvent(new Event('change',{bubbles:true}));if(k.value==='dashboard')document.querySelector('#studio-sample').click();document.querySelector('#studio-preview-button').click()})()");
+      await run("(()=>{const k=document.querySelector('#studio-kind');k.value="+JSON.stringify(mode)+";k.dispatchEvent(new Event('change',{bubbles:true}));if(k.value==='dashboard')document.querySelector('#studio-sample').click();if(k.value==='calculator'){document.querySelector('#studio-add-input').click();document.querySelector('#studio-add-output').click();}document.querySelector('#studio-preview-button').click()})()");
       await wait("document.querySelector('#studio-insert-button')?.disabled===false");
       await run("document.querySelector('#studio-insert-button').click()");
       await wait(mode==='calculator'?"!!document.querySelector('#preview .qy-calculator-input input')":"!!document.querySelector('#preview .qy-metric')");
     }
     assert.equal(await run("document.querySelectorAll('#preview .qy-rich-error').length"),0);
+    await wait("document.querySelectorAll('#preview .qy-calculator-input input').length===3");
+    await run("document.querySelector('#studio-arrange-button').click()");
+    await wait("!!document.querySelector('#studio-arrange-apply')&&!document.querySelector('#utility-modal').hidden");
+    await run("document.querySelector('#studio-arrange-list [data-index=1]').click();document.querySelector('#studio-arrange-down').click()");
+    await wait("document.querySelector('#studio-arrange-apply')?.disabled===false");
+    await run("document.querySelector('#studio-arrange-apply').click()");
+    await wait("document.querySelector('#utility-modal').hidden");
+    await run("document.querySelector('#save-button').click()");
+    for(let i=0;i<100&&!fs.readFileSync(fixture,'utf8').includes('qingyue-ui');i++)await new Promise(r=>setTimeout(r,100));
+    const arranged=fs.readFileSync(fixture,'utf8');assert.ok(arranged.indexOf('Updated chart')<arranged.indexOf('Read and create.'));assert.ok(arranged.includes('qingyue-ui'));
     clearTimeout(timer);finish();
   }catch(error){clearTimeout(timer);finish(error);}
 }));

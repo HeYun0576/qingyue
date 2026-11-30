@@ -36,10 +36,10 @@ jobs:
       - name: Upload Studio preview artifacts (no Release publication)
         uses: actions/upload-artifact@v4
         with:
-          name: QingYue-Studio-0.2.0-alpha.1-Windows-x64
+          name: QingYue-Studio-0.3.0-alpha.1-Windows-x64
           path: |
-            release/studio/QingYue-Studio-0.2.0-alpha.1-Portable-x64.exe
-            release/studio/QingYue-Studio-0.2.0-alpha.1-Setup-x64.exe
+            release/studio/QingYue-Studio-0.3.0-alpha.1-Portable-x64.exe
+            release/studio/QingYue-Studio-0.3.0-alpha.1-Setup-x64.exe
           if-no-files-found: error
           retention-days: 30
       - run: pnpm run build:web

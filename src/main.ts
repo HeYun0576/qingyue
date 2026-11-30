@@ -104,6 +104,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
           <button class="icon-button" id="export-button" title="导出文档" aria-label="导出文档">${icons.export}</button>
           <button class="icon-button" id="insert-button" title="插入图片、音频或附件" aria-label="插入附件">${icons.attach}</button>
           <button class="icon-button" id="assets-button" title="文档图片资源" aria-label="图片资源">${icons.image}</button>
+          ${__STUDIO__ ? '<button class="icon-button" id="studio-arrange-button" title="文档编排与模板" aria-label="文档编排与模板"><i class="codicon codicon-layout"></i></button>' : ''}
           ${__STUDIO__ ? '<button class="icon-button" id="studio-button" title="富文档创作" aria-label="富文档创作"><i class="codicon codicon-graph"></i></button>' : ''}
           ${__LITE__ ? '' : '<button class="icon-button" id="creative-button" title="白板、思维导图与图片工具" aria-label="创作工具"><i class="codicon codicon-symbol-color"></i></button>'}
         </div>
@@ -2127,6 +2128,56 @@ async function decorateStudioRichBlocks(generation:number){
   }
 }
 
+
+async function showStudioDocumentDesigner(){
+  if(!__STUDIO__)return;
+  const tab=activeTab(),model=tab?.model;
+  if(!tab||!model||!markdownDocument||currentDocumentKind!=='text'||tab.largeMode)return showToast('请先打开普通 Markdown 文档');
+  // Bookmarks and annotations currently store numeric line positions. Do not
+  // silently invalidate them through a whole-document rearrangement.
+  if(tab.bookmarks.length||tab.annotations.length)return showToast('当前文档含书签或批注；请使用无标记的副本进行文档编排，以保护原定位','error');
+  try{
+    const {mountDocumentDesigner}=await import('./studio/document-designer');
+    if(activeTab()!==tab||editor.getModel()!==model)return;
+    const source=model.getValue(monaco.editor.EndOfLinePreference.LF),version=model.getVersionId();
+    const content=showUtility('Studio · 文档编排与模板');
+    utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
+    activeUtilityCleanup=mountDocumentDesigner(content,{
+      source,parse:s=>md.parse(s,{references:embeddedReferences(tab.embeddedAssets)}),
+      theme:()=>appShell.dataset.theme||'light',
+      render:s=>DOMPurify.sanitize(md.render(s,{references:embeddedReferences(tab.embeddedAssets)}),{RETURN_DOM_FRAGMENT:true,FORBID_TAGS:['audio','video','source','iframe','object','embed'],FORBID_ATTR:['src','srcset','href','data-local-path','data-qy-native-image']}),
+      apply:draft=>{
+        if(activeTab()!==tab||editor.getModel()!==model||model.getVersionId()!==version||tab.bookmarks.length||tab.annotations.length)throw Error('文档或标记已变化，请重新打开工作台');
+        if(draft===source)return;
+        editor.pushUndoStop();
+        if(!editor.executeEdits('studio-arrange-document',[{range:model.getFullModelRange(),text:draft.replace(/\n/g,model.getEOL()),forceMoveMarkers:true}]))throw Error('应用失败');
+        editor.pushUndoStop();activeUtilityCleanup?.();activeUtilityCleanup=null;utilityModal.hidden=true;
+        setDirty(true);applyView('split');editor.focus();showToast('文档编排已应用，可撤销');
+      }
+    });
+  }catch(error){showToast(String(error),'error');}
+}
+
+function studioSnapshotTarget(){
+  const tab=activeTab();
+  return __STUDIO__&&tab?.model&&markdownDocument&&currentDocumentKind==='text'&&!tab.largeMode?tab:null;
+}
+async function appendStudioSnapshot(tab:TabState,version:number,snippet:string,assets?:Map<string,string>){
+  const model=tab.model;
+  const {arrangeDocument}=await import('./studio/document-layout.mjs');
+  if(!model||activeTab()!==tab||editor.getModel()!==model||model.getVersionId()!==version||!markdownDocument||tab.largeMode)throw Error('文档已变化，未插入快照');
+  const source=model.getValue(monaco.editor.EndOfLinePreference.LF);
+  const next=arrangeDocument(source,s=>md.parse(s,{references:embeddedReferences(assets||tab.embeddedAssets)}),{type:'insert',index:null,snippet});
+  const suffix=next.source.slice(source.length);
+  if(!next.source.startsWith(source))throw Error('快照不得修改原文');
+  const last=model.getLineCount(),col=model.getLineMaxColumn(last);
+  editor.pushUndoStop();
+  if(!editor.executeEdits('studio-append-snapshot',[{range:new monaco.Range(last,col,last,col),text:suffix.replace(/\n/g,model.getEOL()),forceMoveMarkers:true}]))throw Error('快照插入失败');
+  if(assets)tab.embeddedAssets=assets;
+  editor.pushUndoStop();setDirty(true);
+  showToast('已插入文档快照，可在 Lite 阅读');
+}
+
 function showCreativeMenu() {
   if (__LITE__) return;
   const content = showUtility('创作与媒体工具');
@@ -2154,6 +2205,7 @@ async function openCreativeFile(filePath: string) {
 
 async function showWhiteboard(filePath?: string) {
   if (__LITE__) return;
+  const studioTab=studioSnapshotTarget();
   try {
     const lockWhiteboardTool = (appState: any = {}) => ({
       ...appState,
@@ -2170,7 +2222,7 @@ async function showWhiteboard(filePath?: string) {
     }
     const content = showUtility(filePath ? `白板 · ${filePath.split(/[\\/]/).pop()}` : '新建白板');
     const card = utilityModal.querySelector('.utility-card')!; card.classList.add('wide', 'creative-card');
-    content.innerHTML = `<div class="creative-toolbar"><span>本地离线白板</span><label class="whiteboard-tool-lock"><input id="whiteboard-tool-lock" type="checkbox" checked> 连续使用当前工具</label><button class="button ghost" id="whiteboard-new">清空</button><button class="button primary" id="whiteboard-save"><i class="codicon codicon-save"></i> 保存白板</button></div><div class="creative-host excalidraw-host" id="whiteboard-host"><div class="creative-loading">正在载入白板组件…</div></div>`;
+    content.innerHTML = `<div class="creative-toolbar"><span>本地离线白板</span><label class="whiteboard-tool-lock"><input id="whiteboard-tool-lock" type="checkbox" checked> 连续使用当前工具</label><button class="button ghost" id="whiteboard-new">清空</button>${studioTab?'<button class="button ghost" id="studio-whiteboard-insert">插入文档图片快照</button>':''}<button class="button primary" id="whiteboard-save"><i class="codicon codicon-save"></i> 保存白板</button></div><div class="creative-host excalidraw-host" id="whiteboard-host"><div class="creative-loading">正在载入白板组件…</div></div>`;
     await import('@excalidraw/excalidraw/index.css');
     const ReactModule: any = await import('react');
     const ReactDomModule: any = await import('react-dom/client');
@@ -2206,6 +2258,20 @@ async function showWhiteboard(filePath?: string) {
       if (activeTool && activeTool.type !== 'selection') api?.setActiveTool(activeTool.type === 'custom' ? { type: 'custom', customType: activeTool.customType, locked: keepToolSelected } : { type: activeTool.type, locked: keepToolSelected });
     });
     content.querySelector('#whiteboard-new')!.addEventListener('click', () => { if (window.confirm('确定清空当前白板吗？')) api?.resetScene(); });
+    content.querySelector<HTMLButtonElement>('#studio-whiteboard-insert')?.addEventListener('click',async event=>{
+      const button=event.currentTarget as HTMLButtonElement;button.disabled=true;
+      try{
+        if(!studioTab?.model||activeTab()!==studioTab||!api)throw Error('请先打开目标 Markdown，等待白板加载');
+        const version=studioTab.model.getVersionId(),elements=api.getSceneElements().filter((e:any)=>!e.isDeleted);
+        if(!elements.length)throw Error('白板为空');
+        const blob=await ExcalidrawModule.exportToBlob({elements,appState:{...api.getAppState(),exportBackground:true,exportEmbedScene:false,exportWithDarkMode:false},files:api.getFiles(),mimeType:'image/png',maxWidthOrHeight:1920});
+        if(!host.isConnected)throw Error('白板已关闭，取消插入');
+        const resource=await prepareImage(new Uint8Array(await blob.arrayBuffer()),'白板快照.png','balanced');
+        if(!host.isConnected)throw Error('白板已关闭，取消插入');
+        const assets=new Map(studioTab.embeddedAssets||[]);addEmbeddedAsset(assets,resource.id,resource.uri);
+        await appendStudioSnapshot(studioTab,version,'![白板快照]['+resource.id+']',assets);
+      }catch(error){showToast(String(error),'error');}finally{button.disabled=false;}
+    });
     content.querySelector('#whiteboard-save')!.addEventListener('click', async () => {
       const destination = filePath || await window.qingyue.saveAsDialog('未命名白板.excalidraw');
       if (!destination) return;
@@ -2234,6 +2300,7 @@ function countMindMapNodes(node: any): number {
 
 async function showMindMap(filePath?: string) {
   if (__LITE__) return;
+  const studioTab=studioSnapshotTarget();
   try {
     const MindMapModule: any = await import('simple-mind-map/full.js');
     const MindMap = MindMapModule.default;
@@ -2259,7 +2326,7 @@ async function showMindMap(filePath?: string) {
     if (nodeCount > 8000) throw new Error(`导图包含 ${nodeCount} 个节点，超过 8000 节点安全上限。建议拆分后再编辑。`);
     const content = showUtility(filePath ? `思维导图 · ${filePath.split(/[\\/]/).pop()}` : '新建思维导图');
     utilityModal.querySelector('.utility-card')!.classList.add('wide', 'creative-card');
-    content.innerHTML = `<div class="creative-toolbar"><span>${nodeCount} 个节点 · 双击节点编辑</span><button class="button ghost" data-mm-command="INSERT_CHILD_NODE">＋ 子节点</button><button class="button ghost" data-mm-command="INSERT_NODE">＋ 同级</button><button class="button ghost" data-mm-command="REMOVE_NODE">删除</button><button class="button ghost" data-mm-command="BACK">撤销</button><button class="button ghost" data-mm-command="FORWARD">重做</button><button class="button ghost" id="mindmap-fit">适应窗口</button><button class="button primary" id="mindmap-save"><i class="codicon codicon-save"></i> 保存</button><button class="button ghost" id="mindmap-xmind">导出 XMind</button></div><div class="creative-host mindmap-host" id="mindmap-host"></div>`;
+    content.innerHTML = `<div class="creative-toolbar"><span>${nodeCount} 个节点 · 双击节点编辑</span><button class="button ghost" data-mm-command="INSERT_CHILD_NODE">＋ 子节点</button><button class="button ghost" data-mm-command="INSERT_NODE">＋ 同级</button><button class="button ghost" data-mm-command="REMOVE_NODE">删除</button><button class="button ghost" data-mm-command="BACK">撤销</button><button class="button ghost" data-mm-command="FORWARD">重做</button><button class="button ghost" id="mindmap-fit">适应窗口</button>${studioTab?'<button class="button ghost" id="studio-mindmap-insert">插入文档拓扑快照</button>':''}<button class="button primary" id="mindmap-save"><i class="codicon codicon-save"></i> 保存</button><button class="button ghost" id="mindmap-xmind">导出 XMind</button></div><div class="creative-host mindmap-host" id="mindmap-host"></div>`;
     const host = content.querySelector<HTMLElement>('#mindmap-host')!;
     const mindMap: any = new MindMap({
       el: host, data, layout: 'mindMap', theme: 'default', enableFreeDrag: false,
@@ -2272,6 +2339,17 @@ async function showMindMap(filePath?: string) {
     });
     content.querySelectorAll<HTMLButtonElement>('[data-mm-command]').forEach((button) => button.addEventListener('click', () => mindMap.execCommand(button.dataset.mmCommand)));
     content.querySelector('#mindmap-fit')!.addEventListener('click', () => mindMap.view?.fit?.());
+    content.querySelector<HTMLButtonElement>('#studio-mindmap-insert')?.addEventListener('click',async event=>{
+      const button=event.currentTarget as HTMLButtonElement;button.disabled=true;
+      try{
+        if(!studioTab?.model||activeTab()!==studioTab)throw Error('目标文档已切换');
+        const version=studioTab.model.getVersionId();
+        const {mindMapSnapshot}=await import('./studio/studio-spec.mjs');
+        if(!host.isConnected)throw Error('导图已关闭，取消插入');
+        const snapshot=mindMapSnapshot(mindMap.getData());
+        await appendStudioSnapshot(studioTab,version,snapshot.markdown);
+      }catch(error){showToast(String(error),'error');}finally{button.disabled=false;}
+    });
     content.querySelector('#mindmap-save')!.addEventListener('click', async () => {
       const destination = filePath && ['.mindmap', '.smm'].includes(extensionOf(filePath)) ? filePath : await window.qingyue.saveAsDialog('未命名导图.mindmap');
       if (!destination) return;
@@ -3366,7 +3444,7 @@ document.querySelector('#export-button')!.addEventListener('click', showExportMe
 document.querySelector('#insert-button')!.addEventListener('click', () => void insertAttachment());
 document.querySelector('#assets-button')!.addEventListener('click', showEmbeddedAssets);
 document.querySelector('#creative-button')?.addEventListener('click', showCreativeMenu);
-if (__STUDIO__) document.querySelector('#studio-button')?.addEventListener('click',()=>void showStudioComposer());
+if (__STUDIO__) {document.querySelector('#studio-button')?.addEventListener('click',()=>void showStudioComposer());document.querySelector('#studio-arrange-button')?.addEventListener('click',()=>void showStudioDocumentDesigner());}
 document.querySelector('#help-button')!.addEventListener('click', showHelp);
 document.querySelector('#settings-button')!.addEventListener('click', showSettings);
 document.querySelector('#import-legacy-button')?.addEventListener('click',async()=>{try{if(!window.confirm('选择旧 QingYueLite-Data 文件夹。只复制恢复和历史数据到新目录，不修改旧版本；新版本恢复目录必须为空。继续？'))return;if(await window.qingyueNative?.importLegacy()){showToast('导入成功，正在恢复旧版标签。');await restorePreviousSession();}}catch(e){showToast(String(e),'error');}});
