@@ -1196,7 +1196,7 @@ async function renderMermaidNow(force = false, root:HTMLElement = preview, darkO
   const blocks = [...root.querySelectorAll<HTMLElement>('pre code.language-mermaid')];
   if (!blocks.length) return;
   try {
-    mermaidPromise ||= import('mermaid').catch(error=>{mermaidPromise=undefined;throw error;});
+    mermaidPromise ||= import('mermaid').catch(error=>{mermaidPromise=null;throw error;});
     const { default: mermaid } = await mermaidPromise;
     const dark = darkOverride ?? (appShell.dataset.theme === 'dark');
     mermaid.initialize({
@@ -3299,7 +3299,7 @@ async function exportMarkdown(format: ExportFormat) {
   const sourceSignature=()=>exportTab.kind==='text'?textWithAssets(exportTab):exportTab.kind==='docx'?wordEditor.innerHTML:JSON.stringify([activeSheetIndex,...excelChanges]);
   const source=sourceSignature(),model=exportTab.model,sourcePath=exportTab.path;
   const valid=()=>activeTab()===exportTab&&exportTab.model===model&&exportTab.path===sourcePath&&sourceSignature()===source&&(!__STUDIO__||!studioVisualController?.editing());
-  if (markdownDocument) { if (renderTimer || currentView === 'edit') renderMarkdown(); await renderMermaidDiagrams(true); if(__TAURI_LITE__)await pendingNativeImages; }
+  if (markdownDocument) { if (previewStale || renderTimer || currentView === 'edit') renderMarkdown(); await renderMermaidDiagrams(true); if(__TAURI_LITE__)await pendingNativeImages; }
   if (!valid()) return showToast('文档已变化，请重新导出','error');
   const stem = currentName.replace(/\.[^.]+$/, '');
   const destination = await window.qingyue.saveAsDialog(`${stem}.${format}`);

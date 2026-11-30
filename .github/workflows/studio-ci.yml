@@ -31,6 +31,12 @@ jobs:
           $code=$LASTEXITCODE
           Set-Content release/audit/pnpm-audit-exit.txt $code
           Write-Host "pnpm audit exit code: $code (inspect artifact, not a clean bill of health)"
+          try {
+            $audit=Get-Content release/audit/pnpm-audit.json -Raw | ConvertFrom-Json
+            if ($audit.metadata) { Write-Host ("Audit summary: " + ($audit.metadata | ConvertTo-Json -Compress -Depth 8)) }
+            if ($audit.advisories) { $audit.advisories.PSObject.Properties | ForEach-Object { $a=$_.Value; if ($a.severity -in @('high','critical')) { Write-Host ("AUDIT " + $a.severity + " " + $a.module_name + " " + $a.title + " affected=" + $a.vulnerable_versions + " patched=" + $a.patched_versions) } } }
+            if ($audit.error) { Write-Host ("Audit error: " + ($audit.error | ConvertTo-Json -Compress -Depth 4)) }
+          } catch { Write-Warning 'Audit JSON could not be parsed; inspect artifact' }
           exit 0
       - name: Upload dependency advisory inventory
         if: always()

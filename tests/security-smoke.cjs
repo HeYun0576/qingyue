@@ -11,7 +11,9 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   await wait("document.querySelector('.app-shell')?.dataset.ready==='true'");
   assert.ok(await run("window.qingyue.getAppInfo().then(x=>!!x.version)"));
   const originalUrl=win.webContents.getURL();
-  await run("(()=>{const a=document.createElement('a');a.href='data:text/html,<h1>blocked</h1>';document.body.append(a);a.click();a.remove();})()");
+  const destination=path.join(profile,'blocked-navigation.html');fs.writeFileSync(destination,'<!doctype html><h1>Blocked navigation</h1>');
+  const localUrl=require('node:url').pathToFileURL(destination).href;
+  await run("(()=>{const a=document.createElement('a');a.href="+JSON.stringify(localUrl)+";document.body.append(a);a.click();a.remove();})()");
   await new Promise(r=>setTimeout(r,350));assert.equal(win.webContents.getURL(),originalUrl);
   await run("document.querySelector('#export-button').click()");
   await wait("!document.querySelector('#utility-modal').hidden");
