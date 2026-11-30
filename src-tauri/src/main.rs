@@ -107,7 +107,7 @@ fn sync_command(host:&Host,op:&str,p:Value)->Result<Value>{
  "read_history"=>{let _g=host.store_lock.lock().map_err(err)?;storage::read_history(&host.data,field(&p,"identity")?,field(&p,"file")?)}
  "import_legacy"=>import_legacy(host),
  "app_info"=>Ok(info(host)),
- "update_state"=>Ok(json!({"status":"idle","supported":false,"channel":"lite","version":null,"percent":0,"transferred":0,"total":0,"message":"Tauri 预览版仅手动更新","installDirectory":std::env::current_exe().ok().and_then(|p|p.parent().map(Path::to_path_buf))})),
+ "update_state"=>Ok(json!({"status":"idle","supported":false,"channel":"lite","version":null,"percent":0,"transferred":0,"total":0,"message":"预览版仅支持手动更新","installDirectory":std::env::current_exe().ok().and_then(|p|p.parent().map(Path::to_path_buf))})),
  "open_external"=>{open_url(input(&p)?)?;Ok(Value::Null)}
  "reveal_file"=>{let path=allowed_file(host,input(&p)?,false)?;std::process::Command::new("explorer.exe").arg(format!("/select,{}",path.display())).spawn().map_err(err)?;Ok(Value::Null)}
  "default_apps"=>{open::that_detached("ms-settings:defaultapps").map_err(err)?;Ok(Value::Null)}
@@ -128,6 +128,15 @@ async fn qingyue_command(window:WebviewWindow,app:tauri::AppHandle,host:tauri::S
  "frontend_failed"=>{startup_log(&host.data,"frontend-startup-failed");Ok(Value::Null)}
  #[cfg(feature="ci-smoke")]
  "ci_smoke_context"=>smoke_context(&host),
+ #[cfg(feature="ci-smoke")]
+ "ci_smoke_window"=>{
+  if !smoke_enabled(&host){return Err("CI fixture missing".into())}
+  if let (Some(w),Some(h))=(payload["width"].as_f64(),payload["height"].as_f64()){
+   if !(900.0..=1600.0).contains(&w)||!(600.0..=1000.0).contains(&h){return Err("CI viewport out of range".into())}
+   window.set_size(tauri::LogicalSize::new(w,h)).map_err(err)?;
+  }
+  Ok(json!({"title":window.title().map_err(err)?}))
+ },
  #[cfg(feature="ci-smoke")]
  "ci_smoke_allow_folder"=>{
   if !smoke_enabled(&host){return Err("CI fixture missing".into())}
@@ -241,7 +250,7 @@ fn main(){
    let log_data=initial.data.clone();
    let load_data=initial.data.clone();
    WebviewWindowBuilder::new(app,"main",WebviewUrl::App("index.html".into()))
-    .title("轻阅 Lite · Tauri").inner_size(width,height).min_inner_size(900.0,600.0).maximized(geometry["maximized"].as_bool().unwrap_or(false)).use_https_scheme(true).data_directory(initial.data.join("WebView2"))
+    .title("轻阅 Lite").inner_size(width,height).min_inner_size(900.0,600.0).maximized(geometry["maximized"].as_bool().unwrap_or(false)).use_https_scheme(true).data_directory(initial.data.join("WebView2"))
     .on_navigation(move|url|{
       let allowed=(url.scheme()=="tauri"&&url.host_str()==Some("localhost"))||(url.scheme()=="https"&&url.host_str()==Some("tauri.localhost"))||(cfg!(debug_assertions)&&url.scheme()=="http"&&url.host_str()==Some("127.0.0.1")&&url.port()==Some(5173));
       if !allowed{startup_log(&log_data,&format!("blocked-navigation: {}://{}",url.scheme(),url.host_str().unwrap_or("")));}

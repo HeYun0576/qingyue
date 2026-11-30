@@ -41,7 +41,7 @@ function memory(){
  assert.ok(outcome,'Native startup/integration timed out; see startup log');
  assert.ok(outcome.ok,JSON.stringify(outcome));assert.ok(readyMs!==null,'Frontend did not report opened document');
  if(mode==='integration'){
-  assert.ok(outcome.steps.length>=23,'Integration assertion set incomplete');
+  assert.ok(outcome.steps.length>=58,'Integration and UI layout assertion set incomplete');
   const pdf=fs.readFileSync(path.join(fixtureDir,'native-smoke.pdf'));assert.equal(pdf.subarray(0,4).toString(),'%PDF');assert.ok(pdf.length>1000);
   assert.ok(fs.readFileSync(path.join(fixtureDir,'native-smoke.html'),'utf8').includes('QingYue native smoke'));
   assert.equal(fs.readFileSync(path.join(fixtureDir,'native-smoke-copy.md'),'utf8'),fs.readFileSync(fixture,'utf8'));

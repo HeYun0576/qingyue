@@ -133,3 +133,7 @@ QingYue is released under the [MIT License](LICENSE). Issues, suggestions, and p
 ## Lite Tauri architecture preview (2.0 development branch only)
 
 A separate Tauri + WebView2 build shares the existing Lite renderer. It does not replace the released Electron edition. See [migration notes](docs/LITE-TAURI.md).
+
+### Lite 0.3.0-alpha.2 interface refresh
+
+The public name is QingYue Lite. Grouped document tools, aligned scrollable tabs and a compact settings layout with an icon-only update entry. The existing native-preview data directory is preserved. The portable executable is `QingYue-Lite.exe`; re-register file associations if previously registered. This remains a development-branch preview.

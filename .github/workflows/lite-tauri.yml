@@ -39,13 +39,13 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force production-tauri | Out-Null
-          Copy-Item src-tauri/target/release/qingyue-lite-tauri.exe production-tauri/QingYueLiteTauri.exe
+          Copy-Item src-tauri/target/release/QingYue-Lite.exe production-tauri/QingYue-Lite.exe
       - name: Launch exact production executable without CDP
-        run: node scripts/tauri-native-runner.cjs production-tauri/QingYueLiteTauri.exe production tauri-production-metrics.json
+        run: node scripts/tauri-native-runner.cjs production-tauri/QingYue-Lite.exe production tauri-production-metrics.json
       - name: Build separate CI-only native integration executable
         run: pnpm dlx @tauri-apps/cli@2.13.0 build --no-bundle --features ci-smoke --ci
       - name: Real WebView2 integration — rendering, search, persistence and PDF
-        run: node scripts/tauri-native-runner.cjs src-tauri/target/release/qingyue-lite-tauri.exe integration tauri-metrics.json
+        run: node scripts/tauri-native-runner.cjs src-tauri/target/release/QingYue-Lite.exe integration tauri-metrics.json
       - name: Compare against released Electron Lite on the same runner (diagnostic)
         continue-on-error: true
         shell: pwsh
@@ -65,16 +65,18 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force release-tauri/portable | Out-Null
-          Copy-Item production-tauri/QingYueLiteTauri.exe release-tauri/portable/QingYueLiteTauri.exe
+          Copy-Item production-tauri/QingYue-Lite.exe release-tauri/portable/QingYue-Lite.exe
           Set-Content release-tauri/portable/QingYue-Portable.txt 'Keep this file beside the executable.'
           Copy-Item docs/LITE-TAURI.md release-tauri/portable/README.md
-          Compress-Archive -Path release-tauri/portable/* -DestinationPath release-tauri/QingYue-Lite-Tauri-0.3.0-alpha.1-Portable-x64.zip
-          Copy-Item src-tauri/target/release/bundle/nsis/*.exe release-tauri/
+          Compress-Archive -Path release-tauri/portable/* -DestinationPath release-tauri/QingYue-Lite-0.3.0-alpha.2-Portable-x64.zip
+          $installer = Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*0.3.0-alpha.2*x64-setup.exe'
+          if (@($installer).Count -ne 1) { throw 'Expected exactly one versioned Lite installer' }
+          Copy-Item $installer.FullName release-tauri/QingYue-Lite-0.3.0-alpha.2-Setup-x64.exe
           Get-ChildItem release-tauri -File | Select-Object Name,Length | Format-Table
           Get-ChildItem release-tauri -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content release-tauri/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: QingYue-Lite-Tauri-0.3.0-alpha.1-Windows-x64
+          name: QingYue-Lite-0.3.0-alpha.2-Windows-x64
           path: |
             release-tauri/*.exe
             release-tauri/*.zip

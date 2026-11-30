@@ -67,6 +67,21 @@ const icons = {
   close: svg('<path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
   check: svg('<path d="m5 12.5 4 4L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
   info: svg('<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 11v6M12 7.5v.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
+  file: svg('<path d="M6 3.5h8l4 4v13H6zM14 3.5v4.5h4" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>'),
+  export: svg('<path d="M12 16V3m-4 4 4-4 4 4M4 13v7h16v-7" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>'),
+  attach: svg('<path d="m9 13.5 6.8-6.8a3 3 0 0 1 4.2 4.2l-8.8 8.8a5 5 0 0 1-7.1-7.1L13 3.7a3.8 3.8 0 0 1 5.4 5.4L10 17.5a1.8 1.8 0 1 1-2.5-2.5l6.7-6.7" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>'),
+  image: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.65"/><circle cx="9" cy="9" r="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m4 17 5-4 3 2.5 4-5 4 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+  help: svg('<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9.4 9a2.8 2.8 0 0 1 5.4 1c0 1.9-2.8 2-2.8 4m0 3v.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'),
+  more: svg('<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/>'),
+  clock: svg('<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.5v5l3.5 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'),
+  update: svg('<path d="M7.4 17.2H6a4.2 4.2 0 0 1-.8-8.3 6.8 6.8 0 0 1 13.3 1.3 3.6 3.6 0 0 1-.5 7H17M12 10.5v9m-3.5-3.5L12 19.5l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'),
+  book: svg('<path d="M12 5.5c-3-2-6-2-9-.5v14c3-1.5 6-1.5 9 .5 3-2 6-2 9-.5V5c-3-1.5-6-1.5-9 .5V19" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>'),
+  play: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m10 8 6 4-6 4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>'),
+  keyboard: svg('<rect x="2.8" y="5.5" width="18.4" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6.5 9h.2m3.4 0h.2m3.4 0h.2m3.4 0h.2M6.5 12.5h.2m3.4 0h.2m3.4 0h.2m3.4 0h.2M8 15.5h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+  bookmark: svg('<path d="M6.5 3.8h11v16l-5.5-4-5.5 4z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>'),
+  comment: svg('<path d="M3.5 4.5h14v10h-8L5 18v-3.5H3.5zM19.5 8h1v11h-3v3l-4-3H10" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round"/>'),
+  speaker: svg('<path d="M3.5 9h4l5-4v14l-5-4h-4zM16 8.5a5 5 0 0 1 0 7M18.7 5.8a8.5 8.5 0 0 1 0 12.4" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>'),
+  search: svg('<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="m15.2 15.2 5 5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>'),
 };
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
@@ -74,34 +89,57 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     <header class="topbar">
       <div class="brand"><span class="brand-icon">${icons.logo}</span><span class="brand-name">${__LITE__ ? '轻阅 Lite' : '轻阅'}</span></div>
       <div class="document-title" id="document-title"><span id="filename">欢迎使用轻阅.md</span><span class="dirty-dot" id="dirty-dot"></span></div>
-      <div class="top-actions">
-        <button class="icon-button" id="open-button" title="打开（Ctrl+O）">${icons.folder}</button>
-        <button class="icon-button" id="save-button" title="保存（Ctrl+S）">${icons.save}</button>
-        <span class="toolbar-divider"></span>
-        ${__LITE__ ? '' : `<button class="icon-button" id="format-button" title="格式化 JSON/JSONC、JS/TS、CSS、HTML、YAML（Shift+Alt+F）">${icons.format}</button>
-        <button class="icon-button" id="validate-button" title="结构校验">${icons.check}</button>
-        <button class="icon-button" id="diff-button" title="与其他文件对比">${icons.split}</button>`}
-        <button class="icon-button" id="export-button" title="导出 Markdown"><i class="codicon codicon-export"></i></button>
-        <button class="icon-button" id="insert-button" title="插入图片、音频或附件"><i class="codicon codicon-attach"></i></button>
-        <button class="icon-button" id="assets-button" title="文档图片资源"><i class="codicon codicon-file-media"></i></button>
-        ${__LITE__ ? '' : '<button class="icon-button" id="creative-button" title="白板、思维导图与图片工具"><i class="codicon codicon-symbol-color"></i></button>'}
-        <button class="icon-button" id="help-button" title="使用帮助"><i class="codicon codicon-question"></i></button>
-        <button class="icon-button" id="settings-button" title="便携版与文件关联">${icons.settings}</button>
+      <div class="top-actions" role="toolbar" aria-label="文档工具">
+        <div class="toolbar-group" aria-label="文件">
+          <button class="icon-button" id="open-button" title="打开（Ctrl+O）" aria-label="打开文件">${icons.folder}</button>
+          <button class="icon-button" id="save-button" title="保存（Ctrl+S）" aria-label="保存文件">${icons.save}</button>
+        </div>
+        ${__LITE__ ? '' : `<span class="toolbar-divider" aria-hidden="true"></span><div class="toolbar-group" aria-label="编辑工具">
+          <button class="icon-button" id="format-button" title="格式化 JSON/JSONC、JS/TS、CSS、HTML、YAML（Shift+Alt+F）" aria-label="格式化文档">${icons.format}</button>
+          <button class="icon-button" id="validate-button" title="结构校验" aria-label="结构校验">${icons.check}</button>
+          <button class="icon-button" id="diff-button" title="与其他文件对比" aria-label="文件对比">${icons.split}</button>
+        </div>`}
+        <span class="toolbar-divider" aria-hidden="true"></span>
+        <div class="toolbar-group" aria-label="导出与资源">
+          <button class="icon-button" id="export-button" title="导出文档" aria-label="导出文档">${icons.export}</button>
+          <button class="icon-button" id="insert-button" title="插入图片、音频或附件" aria-label="插入附件">${icons.attach}</button>
+          <button class="icon-button" id="assets-button" title="文档图片资源" aria-label="图片资源">${icons.image}</button>
+          ${__LITE__ ? '' : '<button class="icon-button" id="creative-button" title="白板、思维导图与图片工具" aria-label="创作工具"><i class="codicon codicon-symbol-color"></i></button>'}
+        </div>
+        <span class="toolbar-divider" aria-hidden="true"></span>
+        <div class="toolbar-group" aria-label="应用">
+          <button class="icon-button" id="help-button" title="使用帮助" aria-label="使用帮助">${icons.help}</button>
+          <button class="icon-button" id="settings-button" title="设置" aria-label="设置">${icons.settings}</button>
+        </div>
       </div>
     </header>
-    <div class="tab-strip"><div class="document-tabs" id="document-tabs"></div><button class="new-tab" id="new-tab" title="新建标签">＋</button><button class="tab-menu-button" id="tab-menu-button" title="标签页管理"><i class="codicon codicon-ellipsis"></i></button><div class="tab-menu" id="tab-menu" hidden><button data-tab-action="close-current">关闭当前标签</button><button data-tab-action="close-right">关闭右侧标签</button><button data-tab-action="close-all">关闭全部标签</button></div></div>
+    <div class="tab-strip">
+      <div class="tab-track">
+        <div class="document-tabs" id="document-tabs" role="tablist" aria-label="已打开文档"></div>
+        <button class="new-tab" id="new-tab" title="新建标签（Ctrl+N）" aria-label="新建标签">${icons.plus}</button>
+      </div>
+      <div class="tab-strip-spacer"></div>
+      <button class="tab-menu-button" id="tab-menu-button" title="标签页管理" aria-label="标签页管理" aria-expanded="false" aria-controls="tab-menu">${icons.more}</button>
+      <div class="tab-menu" id="tab-menu" hidden>
+        <div class="tab-menu-heading">已打开文档</div><div class="tab-menu-list" id="tab-menu-list"></div>
+        <div class="tab-menu-divider"></div>
+        <button data-tab-action="close-current">关闭当前标签</button>
+        <button data-tab-action="close-right">关闭右侧标签</button>
+        <button data-tab-action="close-all">关闭全部标签</button>
+      </div>
+    </div>
     <nav class="viewbar">
       <div class="viewbar-left"><button class="text-button" id="project-button">${icons.folder}<span>文件夹</span></button><div class="view-tabs" role="tablist" aria-label="显示方式">
-        <button data-mode="split" class="view-tab active">${icons.split}<span>分栏</span></button>
-        <button data-mode="edit" class="view-tab">${icons.edit}<span>编辑</span></button>
-        <button data-mode="preview" class="view-tab">${icons.preview}<span>阅读</span></button>
+        <button data-mode="split" class="view-tab active" title="分栏模式" aria-label="分栏模式">${icons.split}<span>分栏</span></button>
+        <button data-mode="edit" class="view-tab" title="编辑模式" aria-label="编辑模式">${icons.edit}<span>编辑</span></button>
+        <button data-mode="preview" class="view-tab" title="阅读模式" aria-label="阅读模式">${icons.preview}<span>阅读</span></button>
       </div></div>
       <div class="viewbar-right">
-        <button class="text-button" id="bookmark-button" title="书签管理（Ctrl+Shift+B 快速添加）"><i class="codicon codicon-bookmark"></i><span>书签</span><b class="nav-count" id="bookmark-count" hidden>0</b></button>
-        <button class="text-button" id="annotation-button" title="添加批注（Ctrl+Shift+M）"><i class="codicon codicon-comment-discussion"></i><span>批注</span><b class="nav-count" id="annotation-count" hidden>0</b></button>
-        <button class="text-button" id="history-button" title="历史版本（Ctrl+Shift+H）">↶<span>历史</span></button>
-        <button class="text-button" id="speech-button" title="朗读设置（Ctrl+Shift+L）"><i class="codicon codicon-unmute"></i><span>朗读</span></button>
-        <button class="text-button" id="document-search-button" title="文档搜索（Ctrl+F）"><i class="codicon codicon-search"></i><span>搜索</span></button>
+        <button class="text-button" id="bookmark-button" title="书签管理（Ctrl+Shift+B 快速添加）">${icons.bookmark}<span>书签</span><b class="nav-count" id="bookmark-count" hidden>0</b></button>
+        <button class="text-button" id="annotation-button" title="添加批注（Ctrl+Shift+M）">${icons.comment}<span>批注</span><b class="nav-count" id="annotation-count" hidden>0</b></button>
+        <button class="text-button" id="history-button" title="历史版本（Ctrl+Shift+H）">${icons.clock}<span>历史</span></button>
+        <button class="text-button" id="speech-button" title="朗读设置（Ctrl+Shift+L）">${icons.speaker}<span>朗读</span></button>
+        <button class="text-button" id="document-search-button" title="文档搜索（Ctrl+F）">${icons.search}<span>搜索</span></button>
         <button class="text-button" id="outline-button" title="文档目录（Ctrl+Shift+O）">${icons.outline}<span>目录</span></button>
         <button class="text-button primary-quiet" id="fullscreen-button">${icons.fullscreen}<span>全屏阅读</span><kbd>F11</kbd></button>
       </div>
@@ -165,27 +203,55 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   </div>
   <div class="modal-backdrop" id="settings-modal" hidden>
     <section class="modal settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <button class="modal-close" id="settings-close" aria-label="关闭">${icons.close}</button>
-      <div class="settings-heading"><div class="modal-symbol brand-symbol">${icons.logo}</div><div><h2 id="settings-title">轻阅设置</h2><p>便携版免安装；安装版支持原目录增量更新。</p></div></div>
-      <div class="settings-row"><div><h3>资源管理器“打开方式”</h3><p id="association-description">正在检查注册状态…</p></div><button class="button primary" id="association-button">注册文件关联</button></div>
-      <div class="extension-list"><span>Markdown</span><span>JSON / YAML</span>${__LITE__ ? '' : '<span>Word / Excel</span>'}<span>代码文件</span><span>TXT / LOG</span><span>CSV / 配置</span></div>
-      <div class="settings-note">${icons.info}<p>注册只写入当前 Windows 用户，不需要管理员权限。BAT、CMD、PowerShell 等可执行脚本受安全保护，不会被轻阅注册或改变双击执行行为；仍可从轻阅内部打开编辑。</p></div>
-      <div class="settings-footer">${__TAURI_LITE__ ? '<button class="button ghost" id="import-legacy-button">导入旧 Lite 恢复数据</button>' : ''}<button class="button ghost" id="default-apps-button">打开系统默认应用设置</button><span id="app-version"></span></div>
-      <div class="settings-row update-settings-row"><div><h3>软件更新</h3><p id="update-description">正在读取更新方式…</p><div class="update-progress" id="update-progress" hidden><span></span></div></div><button class="button ghost" id="update-button">检查更新</button></div>
-      <div class="appearance-settings">
-        <label>阅读主题<select id="theme-select"><option value="system">跟随系统</option><option value="light">明亮</option><option value="dark">深色</option><option value="eye">护眼</option><option value="paper">纸张</option></select></label>
-        <label>字号<input id="font-size-range" type="range" min="13" max="22" value="15"><span id="font-size-value">15px</span></label>
-        <label>行宽<input id="line-width-range" type="range" min="640" max="1100" step="20" value="820"><span id="line-width-value">820px</span></label>
+      <header class="settings-heading">
+        <div class="modal-symbol brand-symbol">${icons.logo}</div>
+        <div class="settings-heading-copy"><h2 id="settings-title">轻阅设置</h2><p>管理阅读偏好、文件关联、启动与快捷键。</p></div>
+        <div class="settings-header-actions">
+          <button class="icon-button settings-update-toggle" id="settings-update-toggle" aria-label="软件更新" aria-expanded="false" aria-controls="settings-update-popover" title="软件更新">${icons.update}<span class="update-indicator" id="update-indicator" hidden></span></button>
+          <button class="icon-button settings-close-button" id="settings-close" aria-label="关闭设置" title="关闭设置">${icons.close}</button>
+        </div>
+        <div class="settings-update-popover" id="settings-update-popover" hidden>
+          <h3>软件更新</h3><p id="update-description" role="status" aria-live="polite">正在读取更新方式…</p>
+          <div class="update-progress" id="update-progress" hidden><span></span></div>
+          <div class="settings-update-actions"><button class="button primary" id="update-button">查看新版本</button></div>
+        </div>
+      </header>
+      <div class="settings-scroll" id="settings-scroll">
+        <section class="settings-section association-section" aria-labelledby="association-title">
+          <div class="settings-section-header">
+            <span class="settings-section-icon">${icons.file}</span>
+            <div class="settings-section-copy"><h3 id="association-title">文件关联</h3><p id="association-description">正在检查注册状态…</p></div>
+            <div class="settings-section-actions"><span class="association-status" id="association-status" data-registered="unknown">检查中</span><button class="button primary" id="association-button" disabled>注册文件关联</button></div>
+          </div>
+          <div class="extension-list"><span class="extension-label">关联类型</span><span>Markdown</span><span>JSON / YAML</span>${__LITE__ ? '' : '<span>Word / Excel</span>'}<span>代码文件</span><span>TXT / LOG</span><span>CSV / 配置</span></div>
+          <div class="settings-note">${icons.info}<p>仅注册当前 Windows 用户，无需管理员权限。BAT、CMD、PowerShell 等可执行脚本不改变双击执行行为；仍可在轻阅中打开编辑。</p></div>
+          <div class="settings-footer">
+            <div class="settings-footer-actions">${__TAURI_LITE__ ? '<button class="button ghost" id="import-legacy-button">导入旧 Lite 恢复数据</button>' : ''}<button class="button ghost" id="default-apps-button">系统默认应用设置</button></div>
+            <span id="app-version"></span>
+          </div>
+        </section>
+        <section class="settings-section" aria-labelledby="appearance-title">
+          <div class="settings-section-header"><span class="settings-section-icon">${icons.book}</span><div class="settings-section-copy"><h3 id="appearance-title">阅读偏好</h3><p>调整阅读显示效果，让内容更易读。</p></div></div>
+          <div class="appearance-settings">
+            <label for="theme-select"><span>阅读主题</span><select id="theme-select"><option value="system">跟随系统</option><option value="light">明亮</option><option value="dark">深色</option><option value="eye">护眼</option><option value="paper">纸张</option></select></label>
+            <label for="font-size-range"><span>字号 <output id="font-size-value">15px</output></span><input id="font-size-range" type="range" min="13" max="22" value="15"></label>
+            <label for="line-width-range"><span>行宽 <output id="line-width-value">820px</output></span><input id="line-width-range" type="range" min="640" max="1100" step="20" value="820"></label>
+          </div>
+        </section>
+        <section class="settings-section" aria-labelledby="startup-title">
+          <div class="settings-section-header"><span class="settings-section-icon">${icons.play}</span><div class="settings-section-copy"><h3 id="startup-title">启动与打开</h3><p>配置应用启动行为与文档恢复方式。</p></div></div>
+          <div class="startup-settings">
+            <label class="settings-field"><span>Markdown 默认模式</span><select id="default-view-select"><option value="preview">阅读</option><option value="edit">编辑</option><option value="split">分栏</option></select></label>
+            <label class="settings-field"><span>启动时</span><select id="startup-mode-select"><option value="restore">恢复上次状态（推荐）</option><option value="empty">全新打开（无文件）</option><option value="blank">新建空白 Markdown</option></select></label>
+            <label class="checkbox-setting"><input type="checkbox" id="remember-folder-check"><span>记住上次文件夹及打开 / 关闭状态</span></label>
+            <p class="startup-hint">恢复标签、当前文档、阅读位置、分栏比例、目录宽度及侧栏状态。双击文件时优先显示该文件。</p>
+            <div class="startup-actions"><button class="button primary" id="save-startup-settings">保存设置</button><button class="button ghost" id="restore-previous-session">恢复上次标签</button><button class="button ghost" id="clear-project">关闭并忘记文件夹</button></div>
+          </div>
+        </section>
+        <section class="settings-section" aria-labelledby="shortcuts-title">
+          <div class="settings-section-header"><span class="settings-section-icon">${icons.keyboard}</span><div class="settings-section-copy"><h3 id="shortcuts-title">快捷键</h3><p>自定义应用内快捷键，避开系统与其他软件冲突。</p></div><button class="button ghost" id="shortcut-settings-button">自定义快捷键</button></div>
+        </section>
       </div>
-      <div class="startup-settings">
-        <h3>启动与打开</h3>
-        <label>Markdown 默认模式<select id="default-view-select"><option value="preview">阅读</option><option value="edit">编辑</option><option value="split">分栏</option></select></label>
-        <label>启动时<select id="startup-mode-select"><option value="restore">恢复上次状态（推荐）</option><option value="empty">全新打开（无文件）</option><option value="blank">新建空白 Markdown</option></select></label>
-        <label class="checkbox-setting"><input type="checkbox" id="remember-folder-check"> 记住上次文件夹及打开 / 关闭状态</label>
-        <p>默认恢复标签、当前文档、阅读位置、分栏比例、目录宽度及侧栏状态。双击文件时仍优先显示该文件。</p>
-        <div><button class="button primary" id="save-startup-settings">保存设置</button><button class="button ghost" id="restore-previous-session">恢复上次标签</button><button class="button ghost" id="clear-project">关闭并忘记文件夹</button></div>
-      </div>
-      <div class="settings-row shortcut-settings-row"><div><h3>快捷键</h3><p>可修改应用内快捷键，避开系统、输入法或其他软件占用的组合。</p></div><button class="button ghost" id="shortcut-settings-button">自定义快捷键</button></div>
     </section>
   </div>
   <div class="modal-backdrop" id="utility-modal" hidden>
@@ -631,20 +697,49 @@ function captureActiveTab() {
   }
 }
 
+function setTabMenuOpen(open:boolean){
+  tabMenu.hidden=!open;
+  document.querySelector('#tab-menu-button')?.setAttribute('aria-expanded',String(open));
+}
+
 function renderTabs() {
-  documentTabs.innerHTML = '';
+  documentTabs.replaceChildren();
+  const list=document.querySelector<HTMLElement>('#tab-menu-list')!;
+  list.replaceChildren();
   tabs.forEach((tab) => {
-    const button = document.createElement('button');
-    button.className = `document-tab${tab.id === activeTabId ? ' active' : ''}`;
-    button.title = tab.path || tab.name;
-    button.innerHTML = `<span class="tab-name">${escapeHtml(tab.name)}</span>${tab.dirty ? '<span class="tab-dirty"></span>' : ''}<span class="tab-close" title="关闭">×</span>`;
-    button.addEventListener('click', (event) => {
-      if ((event.target as HTMLElement).closest('.tab-close')) closeTab(tab.id);
-      else activateTab(tab.id);
-    });
-    documentTabs.append(button);
+    const active=tab.id===activeTabId;
+    const row=document.createElement('div');
+    row.className='document-tab'+(active?' active':'');
+    row.dataset.tabId=tab.id;
+    const select=document.createElement('button');
+    select.type='button';select.className='tab-select';
+    select.setAttribute('role','tab');select.setAttribute('aria-selected',String(active));
+    select.title=tab.path||tab.name;select.setAttribute('aria-label',tab.name);
+    select.innerHTML='<span class="tab-file-icon">'+icons.file+'</span><span class="tab-name">'+escapeHtml(tab.name)+'</span>'+(tab.dirty?'<span class="tab-dirty" title="未保存" aria-label="未保存"></span>':'');
+    select.addEventListener('click',()=>activateTab(tab.id));
+    select.addEventListener('auxclick',event=>{if(event.button===1){event.preventDefault();void closeTab(tab.id);}});
+    const close=document.createElement('button');
+    close.type='button';close.className='tab-close';close.title='关闭 '+tab.name;
+    close.setAttribute('aria-label','关闭 '+tab.name);close.innerHTML=icons.close;
+    close.addEventListener('click',()=>void closeTab(tab.id));
+    row.append(select,close);documentTabs.append(row);
+    const item=document.createElement('button');
+    item.type='button';item.className='tab-menu-document'+(active?' active':'');item.dataset.openTabId=tab.id;
+    item.title=tab.path||tab.name;item.innerHTML='<span class="tab-menu-file">'+icons.file+'</span><span>'+escapeHtml(tab.name)+'</span>'+(active?icons.check:'');
+    list.append(item);
   });
-  documentTabs.querySelector('.document-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if(!tabs.length){const note=document.createElement('span');note.className='tab-menu-empty';note.textContent='暂无打开文档';list.append(note);}
+  const currentIndex=tabs.findIndex(t=>t.id===activeTabId);
+  tabMenu.querySelectorAll<HTMLButtonElement>('[data-tab-action]').forEach(button=>{
+    button.disabled=button.dataset.tabAction==='close-right'?currentIndex<0||currentIndex===tabs.length-1:!tabs.length;
+  });
+  // Scroll the tab viewport only, never the application or document.
+  const active=documentTabs.querySelector<HTMLElement>('.document-tab.active');
+  if(active){
+    const outer=documentTabs.getBoundingClientRect(),inner=active.getBoundingClientRect();
+    if(inner.left<outer.left)documentTabs.scrollLeft-=outer.left-inner.left;
+    else if(inner.right>outer.right)documentTabs.scrollLeft+=inner.right-outer.right;
+  }
 }
 
 async function closeTabs(ids: string[]) {
@@ -762,7 +857,7 @@ function activateTab(id: string) {
   dirtyDot.classList.toggle('visible', dirty);
   savedState.classList.toggle('unsaved', dirty);
   savedState.innerHTML = dirty ? '<span class="unsaved-mark">●</span> 未保存' : `${icons.check} 已保存`;
-  document.title = `${dirty ? '● ' : ''}${currentName} - 轻阅`;
+  document.title = `${dirty ? '● ' : ''}${currentName} - ${__LITE__ ? '轻阅 Lite' : '轻阅'}`;
   window.qingyue.setDirty(tabs.some((item) => item.dirty));
   renderTabs();
   updateMarkerCounts();
@@ -1255,7 +1350,7 @@ function setDirty(value: boolean) {
   savedState.classList.toggle('unsaved', value);
   savedState.innerHTML = value ? '<span class="unsaved-mark">●</span> 未保存' : `${icons.check} 已保存`;
   window.qingyue.setDirty(tabs.some((item) => item.dirty));
-  document.title = `${value ? '● ' : ''}${currentName} - 轻阅`;
+  document.title = `${value ? '● ' : ''}${currentName} - ${__LITE__ ? '轻阅 Lite' : '轻阅'}`;
   if (changed || tabChanged) renderTabs();
   scheduleSessionSave();
   if (value) scheduleHistorySnapshot();
@@ -1702,7 +1797,9 @@ async function toggleFullscreen(force?: boolean) {
 }
 
 async function showSettings() {
+  const opening=settingsModal.hidden;
   settingsModal.hidden = false;
+  if(opening){setSettingsUpdateOpen(false);document.querySelector<HTMLElement>('#settings-scroll')!.scrollTop=0;}
   document.querySelector<HTMLSelectElement>('#default-view-select')!.value = startupSettings.defaultView;
   document.querySelector<HTMLSelectElement>('#startup-mode-select')!.value = startupSettings.startupMode;
   document.querySelector<HTMLInputElement>('#remember-folder-check')!.checked = startupSettings.rememberFolder;
@@ -1715,13 +1812,23 @@ async function showSettings() {
     button.textContent = status.registered ? '移除文件关联' : '注册文件关联';
     button.classList.toggle('danger-quiet', status.registered);
     button.classList.toggle('primary', !status.registered);
-    description.textContent = status.registered ? '已注册。资源管理器右键“打开方式”中只显示“轻阅”，可执行脚本除外。' : info.packaged ? '尚未注册。注册后可从资源管理器直接打开支持的安全文件类型。' : '开发模式不能注册，请先生成便携版或安装版。';
+    const statusLabel=document.querySelector<HTMLElement>('#association-status')!;
+    statusLabel.dataset.registered=String(status.registered);
+    statusLabel.textContent=status.registered?'已关联':'未关联';
+    description.textContent=status.registered?'可在资源管理器中通过“打开方式”打开支持的文件。':info.packaged?'注册后可从资源管理器打开支持的文件。':'开发模式不能注册，请使用正式构建。';
     button.disabled = !info.packaged;
-    document.querySelector<HTMLElement>('#app-version')!.textContent = `${__TAURI_LITE__ ? '轻阅 Lite · Tauri' : __LITE__ ? '轻阅 Lite' : '轻阅'} ${info.version} · ${info.portable ? '便携运行' : info.packaged ? '安装版' : '开发模式'}`;
+    document.querySelector<HTMLElement>('#app-version')!.textContent = `${__LITE__ ? '轻阅 Lite' : '轻阅'} ${info.version} · ${info.portable ? '便携运行' : info.packaged ? '安装版' : '开发模式'}`;
     renderUpdateState(update);
   } catch (error) {
     description.textContent = error instanceof Error ? error.message : String(error);
+    document.querySelector<HTMLElement>('#association-status')!.textContent='状态未知';
+    button.disabled=true;
   }
+}
+
+function setSettingsUpdateOpen(open:boolean){
+  document.querySelector<HTMLElement>('#settings-update-popover')!.hidden=!open;
+  document.querySelector('#settings-update-toggle')!.setAttribute('aria-expanded',String(open));
 }
 
 function updateBytes(value: number) {
@@ -1735,8 +1842,11 @@ function renderUpdateState(state: UpdateState) {
   const button = document.querySelector<HTMLButtonElement>('#update-button')!;
   const progress = document.querySelector<HTMLElement>('#update-progress')!;
   const progressBar = progress.querySelector<HTMLElement>('span')!;
+  const indicator=document.querySelector<HTMLElement>('#update-indicator')!;
+  indicator.hidden=__TAURI_LITE__||!state.supported||!['available','ready'].includes(state.status);
+  document.querySelector('#settings-update-toggle')!.setAttribute('title',indicator.hidden?'软件更新':'有新版本可用');
   if (__TAURI_LITE__) {
-    description.textContent = 'Tauri Lite 预览版暂未接入签名自动更新；请从独立测试包手动升级。';
+    description.textContent = '当前为预览版，暂不支持应用内自动更新。请前往下载页面手动升级。';
     button.textContent = '查看新版本'; button.disabled = false; button.dataset.action = 'releases'; progress.hidden = true; return;
   }
   if (!state.supported) {
@@ -3179,15 +3289,24 @@ document.querySelector('#fullscreen-button')!.addEventListener('click', () => to
 document.querySelector('#exit-fullscreen')!.addEventListener('click', () => toggleFullscreen(false));
 revealButton.addEventListener('click', () => currentPath && window.qingyue.revealFile(currentPath));
 
-document.querySelector('#tab-menu-button')!.addEventListener('click', (event) => { event.stopPropagation(); tabMenu.hidden = !tabMenu.hidden; });
-tabMenu.addEventListener('click', (event) => {
-  const action = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-tab-action]')?.dataset.tabAction;
-  tabMenu.hidden = true;
-  if (action === 'close-current') void closeTabs([activeTabId]);
-  if (action === 'close-right') void closeTabsToRight();
-  if (action === 'close-all') void closeTabs(tabs.map((tab) => tab.id));
+documentTabs.addEventListener('wheel',event=>{
+  if(documentTabs.scrollWidth<=documentTabs.clientWidth||event.ctrlKey||event.metaKey)return;
+  const delta=Math.abs(event.deltaX)>Math.abs(event.deltaY)?event.deltaX:event.deltaY;
+  if(delta){event.preventDefault();documentTabs.scrollLeft+=delta*(event.deltaMode===1?24:event.deltaMode===2?documentTabs.clientWidth:1);}
+},{passive:false});
+document.querySelector('#tab-menu-button')!.addEventListener('click',event=>{event.stopPropagation();setTabMenuOpen(tabMenu.hidden);});
+tabMenu.addEventListener('click',event=>{
+  const target=event.target instanceof Element?event.target:null;
+  const documentId=target?.closest<HTMLButtonElement>('[data-open-tab-id]')?.dataset.openTabId;
+  const action=target?.closest<HTMLButtonElement>('[data-tab-action]')?.dataset.tabAction;
+  if(!documentId&&!action)return;
+  setTabMenuOpen(false);
+  if(documentId)activateTab(documentId);
+  else if(action==='close-current')void closeTabs([activeTabId]);
+  else if(action==='close-right')void closeTabsToRight();
+  else if(action==='close-all')void closeTabs(tabs.map(tab=>tab.id));
 });
-document.addEventListener('click', (event) => { if (!(event.target as HTMLElement).closest('#tab-menu-button, #tab-menu')) tabMenu.hidden = true; });
+document.addEventListener('click',event=>{if(event.target instanceof Element&&!event.target.closest('#tab-menu-button,#tab-menu'))setTabMenuOpen(false);});
 
 document.querySelectorAll<HTMLButtonElement>('#confirm-modal [data-choice]').forEach((button) => button.addEventListener('click', () => {
   confirmModal.hidden = true;
@@ -3195,8 +3314,12 @@ document.querySelectorAll<HTMLButtonElement>('#confirm-modal [data-choice]').for
   confirmResolver = null;
 }));
 
-document.querySelector('#settings-close')!.addEventListener('click', () => { settingsModal.hidden = true; });
-settingsModal.addEventListener('click', (event) => { if (event.target === settingsModal) settingsModal.hidden = true; });
+document.querySelector('#settings-close')!.addEventListener('click',()=>{setSettingsUpdateOpen(false);settingsModal.hidden=true;});
+document.querySelector('#settings-update-toggle')!.addEventListener('click',event=>{event.stopPropagation();setSettingsUpdateOpen(document.querySelector<HTMLElement>('#settings-update-popover')!.hidden);});
+settingsModal.addEventListener('click',event=>{
+  if(event.target===settingsModal){setSettingsUpdateOpen(false);settingsModal.hidden=true;}
+  else if(event.target instanceof Element&&!event.target.closest('#settings-update-popover,#settings-update-toggle'))setSettingsUpdateOpen(false);
+});
 document.querySelector('#default-apps-button')!.addEventListener('click', () => window.qingyue.openDefaultApps());
 document.querySelector('#update-button')!.addEventListener('click', async () => {
   const button = document.querySelector<HTMLButtonElement>('#update-button')!;
@@ -3312,7 +3435,10 @@ window.addEventListener('keydown', (event) => {
     }
   }
   if (event.key === 'Escape') {
-    if (!settingsModal.hidden) settingsModal.hidden = true;
+    if (!settingsModal.hidden) {
+      if(!document.querySelector<HTMLElement>('#settings-update-popover')!.hidden)setSettingsUpdateOpen(false);
+      else settingsModal.hidden=true;
+    } else if(!tabMenu.hidden)setTabMenuOpen(false);
     else if (!confirmModal.hidden) {
       confirmModal.hidden = true;
       confirmResolver?.('cancel');

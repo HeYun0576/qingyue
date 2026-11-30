@@ -80,6 +80,60 @@ void (async()=>{
   const png=[...document.images].find(i=>i.src.startsWith('data:image/png'))?.src;
   await api.exportPdf({path:context.pdf,html:'<!doctype html><meta charset=utf-8><h1>QingYue native PDF smoke</h1><p>中文 PDF</p><img width="20" src="'+png+'">'});
   check(true,'Native WebView2 PDF export IPC completed');
+
+  // Actual WebView2 layout regression against the approved application chrome.
+  const box=element=>element.getBoundingClientRect();
+  const mid=r=>(r.top+r.bottom)/2;
+  const visible=element=>element&&!element.hidden&&box(element).width>0&&box(element).height>0;
+  const checkChrome=label=>{
+    const top=box(one('.topbar')),strip=box(one('.tab-strip')),view=box(one('.viewbar')),menu=box(one('#tab-menu-button')),plus=box(one('#new-tab')),track=box(one('#document-tabs'));
+    const actions=[...document.querySelectorAll('.top-actions .icon-button')].map(box);
+    check(top.bottom<=strip.top+1&&strip.bottom<=view.top+1,'Independent header, tabs and reading toolbar: '+label);
+    check(actions.every(r=>Math.abs(mid(r)-mid(top))<=2&&r.left>=top.left&&r.right<=top.right+1),'Top tool icons share a row: '+label);
+    check(actions.every((r,i)=>i===0||r.left>=actions[i-1].right-.5),'Top tool icons do not overlap: '+label);
+    check(Math.abs(mid(menu)-mid(strip))<=2&&Math.abs(mid(plus)-mid(strip))<=2,'Plus and overflow menu share tab centerline: '+label);
+    check(Math.abs(plus.left-track.right)<=2&&plus.right<=menu.left+1&&Math.abs(menu.right-strip.right)<=2,'Plus follows tabs; overflow anchored right: '+label);
+    check([...document.querySelectorAll('.document-tab')].every(e=>Math.abs(mid(box(e))-mid(strip))<=2),'All tabs use same centerline: '+label);
+    check(box(one('.viewbar-left')).right<=box(one('.viewbar-right')).left+1,'Reading toolbar groups do not overlap: '+label);
+  };
+  const wide=await invoke('ci_smoke_window',{width:1360,height:860});
+  await wait(()=>Math.abs(window.innerWidth-1360)<40,'Wide window resize not applied',10000);
+  await delay(180);check(wide.title==='轻阅 Lite','Native window title has no runtime suffix');
+  checkChrome('wide / single tab');
+  one('#new-tab').click();await delay(100);
+  check(document.querySelectorAll('.document-tab').length===2,'New tab action opens a second document');
+  checkChrome('wide / two tabs');
+  for(let i=0;i<10;i++)one('#new-tab').click();
+  await delay(150);check(document.querySelectorAll('.document-tab').length===12,'Multiple tabs created');
+  await invoke('ci_smoke_window',{width:920,height:650});
+  await wait(()=>Math.abs(window.innerWidth-920)<40,'Narrow window resize not applied',10000);
+  await delay(180);checkChrome('narrow / overflowing tabs');
+  check(one('#document-tabs').scrollWidth>one('#document-tabs').clientWidth,'Overflowing tabs scroll horizontally');
+  one('#tab-menu-button').click();await delay(70);
+  check(visible(one('#tab-menu'))&&box(one('#tab-menu')).top>=box(one('.tab-strip')).bottom-1,'Tab menu opens below its own row');
+  check(document.querySelectorAll('#tab-menu-list [data-open-tab-id]').length===12,'Tab manager lists all documents including overflowed tabs');
+  one('#tab-menu-list [data-open-tab-id]').click();await delay(100);
+  one('#tab-menu-button').click();one('#tab-menu [data-tab-action="close-right"]').click();
+  await wait(()=>document.querySelectorAll('.document-tab').length===1,'Close-right did not preserve first document',10000);
+  checkChrome('narrow / single tab');
+  one('#settings-button').click();
+  await wait(()=>one('#app-version').textContent.includes('0.3.0-alpha.2'),'Settings version did not initialize',10000);
+  const header=one('.settings-heading'),scroll=one('#settings-scroll'),update=one('#settings-update-toggle'),close=one('#settings-close');
+  check(!one('#app-version').textContent.includes('Tauri')&&!one('.settings-card').innerText.includes('Tauri'),'Settings uses public Lite name only');
+  check(document.querySelectorAll('.settings-scroll > .settings-section').length===4,'Settings contains four clearly separated sections');
+  check(one('#settings-update-popover').hidden&&!update.textContent.trim(),'Update is an icon-only entry, hidden detail by default');
+  check(Math.abs(mid(box(update))-mid(box(close)))<=1.5&&box(update).right<box(close).left,'Update and close icons aligned');
+  update.click();await delay(100);
+  check(visible(one('#settings-update-popover'))&&one('#update-button').dataset.action==='releases','Update popover preserves manual update action');
+  check(!one('#update-description').textContent.includes('Tauri'),'Update message has no runtime name');
+  update.click();check(one('#settings-update-popover').hidden,'Update detail closes cleanly');
+  const hTop=box(header).top;scroll.scrollTop=scroll.scrollHeight;await delay(100);
+  check(Math.abs(box(header).top-hTop)<=1&&box(one('#shortcut-settings-button')).bottom<=box(scroll).bottom+1,'Settings header stays fixed while last section is reachable');
+  check(scroll.scrollWidth<=scroll.clientWidth+2,'Settings has no horizontal overflow');
+  const theme=one('#theme-select'),prior=theme.value;theme.value='dark';theme.dispatchEvent(new Event('change',{bubbles:true}));
+  check(one('.app-shell').dataset.theme==='dark','Settings supports dark theme');
+  theme.value=prior;theme.dispatchEvent(new Event('change',{bubbles:true}));
+  close.click();check(one('#settings-modal').hidden,'Settings closes correctly');
   await invoke('ci_smoke_report',{ok:true,steps,details,rendererReadyMs:readyMs});
  }catch(error){
   try{await invoke('ci_smoke_report',{ok:false,steps,details,error:String(error),stack:String(error?.stack||'').slice(0,4000)});}catch(reportError){console.error('CI report failed',reportError);}
