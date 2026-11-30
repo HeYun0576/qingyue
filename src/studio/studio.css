@@ -97,3 +97,7 @@
 .app-shell[data-studio-visual="true"] .markdown-body{padding-top:30px}
 .studio-annotation-tools{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin:8px 0 12px}
 .studio-annotation-tools span{color:var(--text-secondary);font-size:12px;flex:1 1 180px}
+
+.studio-composer #studio-special-section,.studio-composer #studio-graph-section,.studio-composer #studio-edit-graph-section{border:1px solid var(--border);border-radius:8px;padding:10px;margin:8px 0}
+.studio-composer #studio-graph-section textarea,.studio-composer #studio-edit-graph-section textarea{font-size:12px}
+.studio-composer #studio-special-hint{padding:5px 0;line-height:1.5}

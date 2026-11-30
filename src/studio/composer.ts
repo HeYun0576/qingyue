@@ -1,15 +1,18 @@
 import { createChart, createDashboard, createAdvancedCalculator, parseTable, tableFromRows, createExistingBlock, simpleChartTable, replaceSimpleChartData, MAX_SOURCE, type Table, type RichBlock, type AdvancedInput, type AdvancedOutput, type EditableComponent } from './studio-spec.mjs';
 import { renderRichBlocks, disposeRichBlocks } from '../renderer/rich-renderer';
 import './studio.css';
+import {ADVANCED_CHARTS,TOPOLOGY_SAMPLE,createAdvancedChart,createTopology,topologyTables} from './advanced-charts.mjs';
 
 const chartSample='月份,流量,去年同期\n一月,12,10\n二月,18,13\n三月,25,20\n四月,22,19';
 const dashboardSample='名称,数值,单位,进度\n在线设备,132,台,\n利用率,68,%,68\n可用率,99.9,%,99.9';
 
 export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;components:EditableComponent[];initialLine?:number;insert:(block:RichBlock,target?:EditableComponent)=>void}):()=>void {
   host.innerHTML = '<div class="studio-composer"><p class="studio-hint">可视化创建富 Markdown 组件。预览与 Lite 使用相同渲染器；插入后仍是普通 .md 源码。</p>'+
-    '<div class="studio-layout"><aside class="studio-library"><h3>组件库</h3><div class="studio-library-actions"><button type="button" data-new-kind="chart">＋ 数据图表</button><button type="button" data-new-kind="dashboard">＋ 指标卡片</button><button type="button" data-new-kind="calculator">＋ 交互计算器</button></div><h3>当前文档组件</h3><div id="studio-components" class="studio-component-list"></div><p class="studio-hint">选择已有组件可在原位置更新；复杂配置不会被自动简化。</p></aside><section class="studio-controls"><h3>属性与数据</h3><div id="studio-new-section">'+
-    '<div class="studio-field"><label for="studio-kind">组件类型</label><select id="studio-kind"><option value="chart">数据图表</option><option value="dashboard">指标卡片</option><option value="calculator">交互计算器</option></select></div>'+
+    '<div class="studio-layout"><aside class="studio-library"><h3>组件库</h3><div class="studio-library-actions"><button type="button" data-new-kind="chart">＋ 数据图表</button><button type="button" data-new-kind="special">＋ 高级图形</button><button type="button" data-new-kind="graph">＋ 关系拓扑</button><button type="button" data-new-kind="dashboard">＋ 指标卡片</button><button type="button" data-new-kind="calculator">＋ 交互计算器</button></div><h3>当前文档组件</h3><div id="studio-components" class="studio-component-list"></div><p class="studio-hint">选择已有组件可在原位置更新；复杂配置不会被自动简化。</p></aside><section class="studio-controls"><h3>属性与数据</h3><div id="studio-new-section">'+
+    '<div class="studio-field"><label for="studio-kind">组件类型</label><select id="studio-kind"><option value="chart">数据图表</option><option value="special">高级图形</option><option value="graph">关系拓扑</option><option value="dashboard">指标卡片</option><option value="calculator">交互计算器</option></select></div>'+
     '<div class="studio-field"><label for="studio-title">组件标题</label><input id="studio-title" maxlength="120" placeholder="可选"></div>'+
+    '<div id="studio-special-section" hidden><div class="studio-field"><label for="studio-special-type">高级图形</label><select id="studio-special-type"></select></div><p id="studio-special-hint" class="studio-hint"></p><p class="studio-hint">按提示准备列顺序，也可导入 Excel/CSV/JSON 后选择“使用示例”了解结构。示例会替换当前数据。</p></div>'+
+    '<div id="studio-graph-section" hidden><div class="studio-field"><label for="studio-graph-layout">拓扑布局</label><select id="studio-graph-layout"><option value="force">力导向</option><option value="circular">环形</option></select></div><label for="studio-graph-nodes">节点表 · ID、名称、大小（可选 8–80）</label><textarea id="studio-graph-nodes" rows="7" spellcheck="false"></textarea><label for="studio-graph-links">连线表 · 来源 ID、去向 ID、数值（可选）</label><textarea id="studio-graph-links" rows="6" spellcheck="false"></textarea><p class="studio-hint">支持粘贴 Excel/TSV、CSV、JSON 二维表。最多 500 节点、1000 连线；连线表留空可生成独立节点。</p><button class="button ghost" id="studio-graph-sample">加载拓扑示例</button></div>'+
     '<div id="studio-data-section"><div class="studio-data-actions"><button class="button ghost" id="studio-import">导入 CSV / JSON / Excel</button><button class="button ghost" id="studio-sample">使用示例</button></div>'+
     '<p id="studio-import-status" class="studio-hint" role="status"></p><div class="studio-field" id="studio-sheet-field" hidden><label for="studio-sheet">Excel 工作表</label><select id="studio-sheet"></select></div>'+
     '<div class="studio-field"><label for="studio-format">数据格式</label><select id="studio-format"><option value="auto">自动识别</option><option value="csv">CSV</option><option value="tsv">TSV</option><option value="json">JSON</option></select></div>'+
@@ -19,7 +22,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     '<div class="studio-field"><label for="studio-category">分类 / X 轴</label><select id="studio-category"></select></div><div class="studio-field"><label for="studio-value">首个数值系列</label><select id="studio-value"></select></div><label for="studio-extra-values">附加系列（Ctrl 多选，最多共 8 个）</label><select id="studio-extra-values" multiple size="3"></select><details><summary>数据筛选、排序和聚合</summary><div class="studio-field"><label for="studio-filter">筛选列</label><select id="studio-filter"></select></div><div class="studio-input-grid"><label>筛选方式<select id="studio-filter-mode"><option value="contains">包含</option><option value="equals">等于</option></select></label><label>筛选内容<input id="studio-filter-query"></label></div><div class="studio-field"><label for="studio-sort">按首个系列排序</label><select id="studio-sort"><option value="none">原顺序</option><option value="asc">升序</option><option value="desc">降序</option></select></div><div class="studio-field"><label for="studio-aggregate">同类数据聚合</label><select id="studio-aggregate"><option value="none">不聚合</option><option value="sum">求和</option><option value="average">平均</option><option value="min">最小</option><option value="max">最大</option></select></div></details><details><summary>样式设置</summary><label>系列颜色（逗号分隔 #RRGGBB）<input id="studio-colors" placeholder="#3370ff,#0d9488"></label><div class="studio-checks"><label><input id="studio-legend" type="checkbox" checked>显示图例</label><label><input id="studio-stack" type="checkbox">柱状图堆叠</label><label><input id="studio-smooth" type="checkbox">折线平滑</label></div></details></div>'+
     '<div id="studio-dashboard-section" hidden><p class="studio-hint">按列顺序填写：指标名称、数值、可选单位、可选进度（0–100）。最多 24 项。</p></div>'+
     '<div id="studio-calculator-section" hidden><p class="studio-hint">支持最多 12 个输入及结果。用参数 ID 编写四则公式、括号、min(a,b)、max(a,b)；不会执行代码。</p><div id="studio-advanced-inputs"></div><button class="button ghost" id="studio-add-input">＋ 输入参数</button><div id="studio-advanced-outputs"></div><button class="button ghost" id="studio-add-output">＋ 计算结果</button><p class="studio-hint">除数为零等运行时无效结果显示为 —，请合理设置参数范围。</p></div>'+
-    '</div><div id="studio-edit-section" hidden><p id="studio-edit-label" class="studio-hint"></p><div class="studio-field"><label for="studio-edit-title">标题</label><input id="studio-edit-title" maxlength="120"></div><div id="studio-edit-chart-style" hidden><label>颜色（逗号分隔 #RRGGBB）<input id="studio-edit-colors"></label><div class="studio-field"><label for="studio-edit-legend">图例</label><select id="studio-edit-legend"><option value="keep">保持原配置</option><option value="show">显示</option><option value="hide">隐藏</option></select></div></div><button class="button ghost" id="studio-apply-properties">应用属性到配置</button><div id="studio-edit-table-section" hidden><label for="studio-edit-table">数据表（JSON 二维表 / TSV / CSV，可粘贴数据，保留列名）</label><textarea id="studio-edit-table" rows="7" spellcheck="false"></textarea><button class="button ghost" id="studio-apply-data">应用数据到配置</button></div><details open><summary>完整组件配置（保留高级属性）</summary><textarea id="studio-edit-source" rows="14" spellcheck="false" aria-label="组件配置 JSON"></textarea></details><p class="studio-hint">应用属性或数据后重新预览，确认更新才写入文档。</p></div></section><section class="studio-preview-section"><h3>阅读效果预览</h3><div id="studio-preview" aria-live="polite" class="studio-preview"></div></section></div>'+
+    '</div><div id="studio-edit-section" hidden><p id="studio-edit-label" class="studio-hint"></p><div class="studio-field"><label for="studio-edit-title">标题</label><input id="studio-edit-title" maxlength="120"></div><div id="studio-edit-chart-style" hidden><label>颜色（逗号分隔 #RRGGBB）<input id="studio-edit-colors"></label><div class="studio-field"><label for="studio-edit-legend">图例</label><select id="studio-edit-legend"><option value="keep">保持原配置</option><option value="show">显示</option><option value="hide">隐藏</option></select></div></div><button class="button ghost" id="studio-apply-properties">应用属性到配置</button><div id="studio-edit-table-section" hidden><label for="studio-edit-table">数据表（JSON 二维表 / TSV / CSV，可粘贴数据，保留列名）</label><textarea id="studio-edit-table" rows="7" spellcheck="false"></textarea><button class="button ghost" id="studio-apply-data">应用数据到配置</button></div><div id="studio-edit-graph-section" hidden><div class="studio-field"><label for="studio-edit-graph-layout">拓扑布局</label><select id="studio-edit-graph-layout"><option value="force">力导向</option><option value="circular">环形</option></select></div><label for="studio-edit-graph-nodes">节点表</label><textarea id="studio-edit-graph-nodes" rows="7" spellcheck="false"></textarea><label for="studio-edit-graph-links">连线表（可留空）</label><textarea id="studio-edit-graph-links" rows="6" spellcheck="false"></textarea><button class="button ghost" id="studio-apply-graph">应用节点及连线到配置</button><p class="studio-hint">仅对可完整转换的简式 graph 启用；复杂拓扑继续使用完整配置编辑。</p></div><details open><summary>完整组件配置（保留高级属性）</summary><textarea id="studio-edit-source" rows="14" spellcheck="false" aria-label="组件配置 JSON"></textarea></details><p class="studio-hint">应用属性或数据后重新预览，确认更新才写入文档。</p></div></section><section class="studio-preview-section"><h3>阅读效果预览</h3><div id="studio-preview" aria-live="polite" class="studio-preview"></div></section></div>'+
     '<p id="studio-status" role="status" class="studio-status"></p><div class="modal-actions"><button class="button ghost" id="studio-preview-button">生成预览</button><button class="button primary" id="studio-insert-button" disabled>插入文档末尾</button></div></div>';
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>host.querySelector<T>('#studio-'+id)!;
   const val=(id:string)=>el<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>(id).value;
@@ -29,6 +32,10 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
   let excel:ExcelSheetData[]=[];
   let fields:string[]=[];let target:EditableComponent|undefined;
   const componentList=el('components');
+  el<HTMLSelectElement>('special-type').replaceChildren(...ADVANCED_CHARTS.map(p=>new Option(p.name,p.id)));
+  const specialPreset=()=>ADVANCED_CHARTS.find(p=>p.id===val('special-type'))||ADVANCED_CHARTS[0];
+  const updateSpecialHint=()=>{el('special-hint').textContent=specialPreset().hint;};
+  updateSpecialHint();set('graph-nodes',TOPOLOGY_SAMPLE.nodes);set('graph-links',TOPOLOGY_SAMPLE.links);
   const report=(message:string,error=false)=>{status.textContent=message;status.classList.toggle('error',error);};
   const clear=()=>{revision++;current=null;insert.disabled=true;if(root){disposeRichBlocks(root);root=null;}preview.replaceChildren();};
   const invalidate=()=>{clear();report('参数已更新，请重新生成预览。');};
@@ -56,7 +63,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
   function readData(){const table=parseTable(val('data'),val('format'));setFields(table);return table;}
   function refreshKind(){
     const kind=val('kind');
-    el('data-section').hidden=kind==='calculator';el('chart-section').hidden=kind!=='chart';el('dashboard-section').hidden=kind!=='dashboard';el('calculator-section').hidden=kind!=='calculator';
+    el('data-section').hidden=kind==='calculator'||kind==='graph';el('chart-section').hidden=kind!=='chart';el('dashboard-section').hidden=kind!=='dashboard';el('calculator-section').hidden=kind!=='calculator';el('special-section').hidden=kind!=='special';el('graph-section').hidden=kind!=='graph';
     invalidate();
   }
   const inputHost=el('advanced-inputs'),outputHost=el('advanced-outputs');
@@ -92,7 +99,9 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     if(target)return createExistingBlock(target.kind,val('edit-source'));
     const title=val('title').trim(),kind=val('kind');
     if(kind==='calculator')return createAdvancedCalculator({title,inputs:calculatorRows<AdvancedInput>(inputHost),outputs:calculatorRows<AdvancedOutput>(outputHost)});
+    if(kind==='graph')return createTopology({title,layout:val('graph-layout'),nodes:val('graph-nodes'),links:val('graph-links')});
     const table=readData();
+    if(kind==='special')return createAdvancedChart(table,{type:val('special-type'),title});
     const first=Number(val('value')),extra=[...el<HTMLSelectElement>('extra-values').selectedOptions].map(option=>Number(option.value));
     const values=[first,...extra.filter(i=>i!==first)];const filter=val('filter');
     return kind==='dashboard'?createDashboard(table,title):createChart(table,{title,type:val('chart-type'),category:Number(val('category')),value:first,values,filter:filter===''?undefined:{column:Number(filter),mode:val('filter-mode'),query:val('filter-query')},aggregate:val('aggregate'),sort:val('sort'),legend:el<HTMLInputElement>('legend').checked,colors:val('colors').split(',').map(v=>v.trim()).filter(Boolean),stack:el<HTMLInputElement>('stack').checked,smooth:el<HTMLInputElement>('smooth').checked});
@@ -111,7 +120,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
   }
   function syncExistingFields(){
     if(!target)return;
-    el('edit-chart-style').hidden=true;el('edit-table-section').hidden=true;
+    el('edit-chart-style').hidden=true;el('edit-table-section').hidden=true;el('edit-graph-section').hidden=true;
     try{
       const data=JSON.parse(val('edit-source'));
       set('edit-title',typeof data.title==='string'?data.title:typeof data.title?.text==='string'?data.title.text:'');
@@ -119,6 +128,8 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
       el('edit-chart-style').hidden=!chart;set('edit-colors',Array.isArray(data.color)&&data.color.every((v:unknown)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))?data.color.join(','):'');set('edit-legend','keep');
       const table=target.kind==='echarts'?simpleChartTable(val('edit-source')):null;
       if(table){el('edit-table-section').hidden=false;set('edit-table',JSON.stringify([table.columns,...table.rows],null,2));}
+      const graph=target.kind==='graph'?topologyTables(val('edit-source')):null;
+      if(graph){el('edit-graph-section').hidden=false;set('edit-graph-layout',graph.layout);set('edit-graph-nodes',graph.nodes);set('edit-graph-links',graph.links);}
     }catch{set('edit-title','');set('edit-colors','');set('edit-legend','keep');}
   }
   function chooseExisting(component:EditableComponent){
@@ -157,12 +168,18 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     catch(error){report(String(error),true);}
   });
 
+  el('apply-graph').addEventListener('click',()=>{
+    if(target?.kind!=='graph')return;
+    try{const original=topologyTables(val('edit-source'));if(!original)throw Error('复杂拓扑不能转换为节点表');const block=createTopology({title:val('edit-title')||original.title,layout:val('edit-graph-layout'),nodes:val('edit-graph-nodes'),links:val('edit-graph-links')});set('edit-source',block.source);syncExistingFields();invalidate();report('节点与连线已应用，请预览后更新。');}catch(error){report(String(error),true);}
+  });
+  el('graph-sample').addEventListener('click',()=>{set('graph-nodes',TOPOLOGY_SAMPLE.nodes);set('graph-links',TOPOLOGY_SAMPLE.links);invalidate();});
+  el('special-type').addEventListener('change',updateSpecialHint);
   el('kind').addEventListener('change',refreshKind);
   for(const input of host.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select')){
     if(input.id==='studio-kind'||input.id==='studio-sheet')continue;
     input.addEventListener('input',()=>{if(input.id==='studio-data'||input.id==='studio-format'){el('table').replaceChildren();el('data-summary').textContent='请重新读取数据。';}if(input.id==='studio-edit-source')syncExistingFields();invalidate();});
   }
-  el('sample').addEventListener('click',()=>{resetExcel();set('data',val('kind')==='dashboard'?dashboardSample:chartSample);set('format','csv');invalidate();try{readData();}catch(error){report(String(error),true);}});
+  el('sample').addEventListener('click',()=>{resetExcel();set('data',val('kind')==='dashboard'?dashboardSample:val('kind')==='special'?specialPreset().sample:chartSample);set('format','csv');invalidate();try{readData();}catch(error){report(String(error),true);}});
   el('read-data').addEventListener('click',()=>{invalidate();try{readData();report('数据已读取，请设置组件并生成预览。');}catch(error){report(String(error),true);}});
   el('sheet').addEventListener('change',()=>{invalidate();try{fillSheet(Number(val('sheet')));}catch(error){report(String(error),true);}});
   el('import').addEventListener('click',async()=>{
