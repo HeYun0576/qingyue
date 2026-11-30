@@ -41,3 +41,30 @@ test('folder search includes Office names and delegates Office content extractio
   assert.ok(results.some((item) => item.matchKind === 'filename'));
   assert.ok(results.some((item) => item.matchKind === 'office'));
 });
+
+test('recovery and history preserve self-contained images and deduplicate repeated resources', async () => {
+  const fs = require('node:fs/promises');
+  const os = require('node:os');
+  const path = require('node:path');
+  const workspace = require('../electron/workspace.cjs');
+  const { serializeEmbeddedAssets } = await import('../electron/embedded-assets.mjs');
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'qingyue-assets-test-'));
+  try {
+    const id='qy-image-'+'a'.repeat(64);
+    const uri='data:image/png;base64,YWJj';
+    const content=serializeEmbeddedAssets('![a]['+id+']',new Map([[id,uri]]));
+    await workspace.saveSession(root,{tabs:[{name:'a.md',dirty:true,content},{name:'b.md',dirty:true,content}]});
+    assert.equal((await workspace.loadSession(root)).tabs[1].content,content);
+    assert.equal((await fs.readdir(path.join(root,'recovery','assets'))).length,1);
+    await workspace.archiveSession(root);
+    await workspace.saveSession(root,{tabs:[]});
+    assert.equal((await workspace.loadArchivedSession(root)).tabs[0].content,content);
+    await workspace.saveHistory(root,{identity:'a',name:'a.md',content});
+    await workspace.saveHistory(root,{identity:'a',name:'a.md',content:content.replace('![a]','![b]')});
+    const records=await workspace.listHistory(root,'a');
+    assert.equal(records.length,2);
+    assert.ok((await workspace.readHistory(root,'a',records[0].file)).content.includes(uri));
+    const [historyDir]=await fs.readdir(path.join(root,'history'));
+    assert.equal((await fs.readdir(path.join(root,'history',historyDir,'assets'))).length,1);
+  } finally { await fs.rm(root,{recursive:true,force:true}); }
+});

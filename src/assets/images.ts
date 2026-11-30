@@ -26,8 +26,8 @@ function imageMime(bytes: Uint8Array): string | undefined {
   if (ascii(0, 2) === 'BM') return 'image/bmp';
   return undefined;
 }
-export async function prepareImage(input: Uint8Array, name: string): Promise<{ id: string; uri: string; name: string }> {
-  if (!input.length || input.byteLength > MAX_IMAGE_BYTES) throw new Error('单张图片须小于等于 6 MiB，请先压缩');
+export async function prepareImage(input: Uint8Array, name: string, quality: 'original'|'balanced' = 'original'): Promise<{ id: string; uri: string; name: string }> {
+  if (!input.length || input.byteLength > (quality === 'balanced' ? 24 * 1024 * 1024 : MAX_IMAGE_BYTES)) throw new Error('图片超过导入上限，请先缩小或启用均衡压缩');
   let bytes = new Uint8Array(input);
   let mime = imageMime(bytes);
   if (!mime && /\.svg$/i.test(name)) {
@@ -35,14 +35,27 @@ export async function prepareImage(input: Uint8Array, name: string): Promise<{ i
     mime = 'image/svg+xml';
   }
   if (!mime) throw new Error('不支持的图片格式或文件内容无效');
-  const blob = new Blob([bytes], { type: mime });
+  let blob = new Blob([bytes], { type: mime });
   const probe = new Image();
   const objectUrl = URL.createObjectURL(blob);
   try {
     probe.src = objectUrl;
     await probe.decode();
     if (!probe.naturalWidth || !probe.naturalHeight || probe.naturalWidth * probe.naturalHeight > 32_000_000) throw new Error('图片像素超过 3200 万，请先缩小');
+    // GIF animation and vector geometry are preserved; never silently flatten them.
+    if (quality === 'balanced' && mime !== 'image/gif' && mime !== 'image/svg+xml') {
+      const scale=Math.min(1,2560/Math.max(probe.naturalWidth,probe.naturalHeight));
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(probe.naturalWidth*scale));canvas.height=Math.max(1,Math.round(probe.naturalHeight*scale));
+      const ctx=canvas.getContext('2d');if(!ctx)throw new Error('图片压缩失败');
+      ctx.drawImage(probe,0,0,canvas.width,canvas.height);
+      const compressed=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error('图片压缩失败')),'image/webp',.86));
+      if (compressed.type==='image/webp' && (compressed.size<blob.size || scale<1)) {
+        blob=compressed;bytes=new Uint8Array(await compressed.arrayBuffer());
+      }
+    }
   } finally { URL.revokeObjectURL(objectUrl); }
+  if (blob.size > MAX_IMAGE_BYTES) throw new Error('处理后的图片仍超过 6 MiB');
   const hash = await crypto.subtle.digest('SHA-256', bytes);
   const id = 'qy-image-' + Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
   const uri = await new Promise<string>((resolve, reject) => {

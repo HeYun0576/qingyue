@@ -16,6 +16,9 @@ test('embedded markdown round-trips, body stays independent of image bytes', asy
   assert.deepEqual(reopened.assets, resources);
   assert.equal(embeddedReferences(resources)[id.toUpperCase()].href, uri);
   assert.equal(serializeEmbeddedAssets(reopened.body, reopened.assets), stored);
+  const MarkdownIt = require('markdown-it');
+  assert.ok(new MarkdownIt().render(body, {references: embeddedReferences(resources)}).includes(uri));
+  assert.ok(new MarkdownIt().render(stored).includes(uri));
 });
 test('unmanaged Markdown and malformed trailer are not silently removed', async () => {
   const { splitEmbeddedAssets, serializeEmbeddedAssets, addEmbeddedAsset } = await asset;
@@ -25,4 +28,11 @@ test('unmanaged Markdown and malformed trailer are not silently removed', async 
   assert.equal(splitEmbeddedAssets(malformed).body, malformed);
   assert.throws(() => addEmbeddedAsset(new Map(), id, 'data:text/html;base64,AAAA'));
   assert.throws(() => serializeEmbeddedAssets('', new Map([['bad', uri]])));
+});
+
+test('a previous resource-marker example in the body does not swallow the last trailer', async () => {
+  const { splitEmbeddedAssets, serializeEmbeddedAssets } = await asset;
+  const body = '# Example\n\n<!-- qingyue:assets:v1 -->\nnot a managed trailer\n';
+  const stored = serializeEmbeddedAssets(body,new Map([[id,uri]]));
+  assert.equal(splitEmbeddedAssets(stored).body,body);
 });

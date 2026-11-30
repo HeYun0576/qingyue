@@ -628,7 +628,7 @@ function serializeSession() {
 function scheduleSessionSave() {
   if (restoringSession) return;
   window.clearTimeout(sessionTimer);
-  sessionTimer = window.setTimeout(() => window.qingyue.saveSession(serializeSession()).catch(() => undefined), 700);
+  sessionTimer = window.setTimeout(() => window.qingyue.saveSession(serializeSession()).catch(error => showToast(`会话恢复保存失败：${String(error)}`, 'error')), 700);
 }
 
 function scheduleHistorySnapshot() {
@@ -1867,7 +1867,7 @@ function isDroppedFileOpenable(filePath: string) {
 }
 
 async function insertImageBytes(bytes: Uint8Array, name: string, expectedTab = activeTab()) {
-  const resource = await prepareImage(bytes, name);
+  const resource = await prepareImage(bytes, name, localStorage.getItem('qingyue-image-quality') === 'balanced' ? 'balanced' : 'original');
   if (!expectedTab?.model || activeTab() !== expectedTab || !markdownDocument) throw new Error('文档已切换，请重新插入图片');
   const assets = expectedTab.embeddedAssets ||= new Map();
   addEmbeddedAsset(assets, resource.id, resource.uri);
@@ -1885,7 +1885,7 @@ async function insertAttachment(sourcePath?: string) {
   try {
     if (imageExtensions.has(extensionOf(selected))) {
       const stat = await window.qingyue.statFile(selected);
-      if (stat.size > MAX_IMAGE_BYTES) throw new Error('单张图片须小于等于 6 MiB，请先压缩');
+      if (stat.size > (localStorage.getItem('qingyue-image-quality') === 'balanced' ? 24 * 1024 * 1024 : MAX_IMAGE_BYTES)) throw new Error('图片超过导入上限，请在图片资源面板选择均衡压缩或先缩小图片');
       await insertImageBytes(await window.qingyue.readBinary(selected), stat.name, tab);
       return;
     }
@@ -1913,7 +1913,7 @@ window.addEventListener('paste', async (event) => {
   const tab = activeTab();
   for (const image of images) {
     try {
-      if (image.size > MAX_IMAGE_BYTES) throw new Error('单张图片须小于等于 6 MiB');
+      if (image.size > (localStorage.getItem('qingyue-image-quality') === 'balanced' ? 24 * 1024 * 1024 : MAX_IMAGE_BYTES)) throw new Error('图片超过导入上限，请先缩小或启用均衡压缩');
       await insertImageBytes(new Uint8Array(await image.arrayBuffer()), image.name || '截图.png', tab);
     } catch (error) { showToast(String(error), 'error'); break; }
   }
@@ -1965,6 +1965,24 @@ function showEmbeddedAssets() {
   const migrate = document.createElement('button'); migrate.className = 'button ghost'; migrate.textContent = '迁移旧 .assets 图片';
   migrate.addEventListener('click', async () => { try { await migrateLegacyImages(); showEmbeddedAssets(); } catch (error) { showToast(String(error), 'error'); } });
   root.append(migrate);
+  const quality = document.createElement('select');
+  quality.setAttribute('aria-label','新增图片质量');
+  for (const [value,label] of [['original','原图（默认）'],['balanced','均衡压缩（WebP）']]) {
+    const option=document.createElement('option');option.value=value;option.textContent=label;quality.append(option);
+  }
+  quality.value=localStorage.getItem('qingyue-image-quality')==='balanced'?'balanced':'original';
+  quality.addEventListener('change',()=>localStorage.setItem('qingyue-image-quality',quality.value));
+  root.append(quality);
+  const clean=document.createElement('button');clean.className='button ghost';clean.textContent='清理未引用图片';
+  clean.addEventListener('click',()=>{
+    if (!tab?.model || activeTab()!==tab) return;
+    const body=tab.model.getValue().toLowerCase();
+    const unused=[...assets.keys()].filter(id=>!body.includes(id));
+    if (!unused.length) return showToast('没有未引用的图片');
+    if (!window.confirm('将清理 '+unused.length+' 张未引用图片。旧撤销记录可能无法恢复已清理图片，是否继续？')) return;
+    unused.forEach(id=>assets.delete(id));setDirty(true);showEmbeddedAssets();
+  });
+  root.append(clean);
   for (const [id, uri] of assets) {
     const row = document.createElement('div'); row.className = 'utility-row';
     const image = document.createElement('img'); image.src = uri; image.alt = '内嵌图片'; image.loading = 'lazy'; image.style.cssText = 'width:64px;height:48px;object-fit:contain';
@@ -2609,6 +2627,7 @@ async function restoreSavedTabs(session: SavedSession | null) {
           const file = largeMode ? await window.qingyue.readLargeFile(String(saved.path)) : await window.qingyue.readFile(String(saved.path));
           content = file.content; encoding = file.encoding; largeMode = Boolean(file.largeMode);
         }
+        if (saved.assetRecoveryWarning) showToast('恢复图片缓存缺失，已保留正文，请从原文档检查图片', 'error');
         const tab = createTextTab(String(saved.name || '恢复文档.md'), saved.path ? String(saved.path) : null, content, encoding, largeMode, Boolean(saved.dirty), String(saved.id || newTabId()), false);
         tab.view = ['edit', 'split', 'preview'].includes(String(saved.view)) ? saved.view as ViewMode : tab.view;
         tab.previewScrollTop = Number(saved.previewScrollTop) || 0;
@@ -2737,7 +2756,17 @@ editor.onDidScrollChange((event) => {
 });
 
 preview.addEventListener('click', (event) => {
-  const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>('a');
+  const target = event.target as HTMLElement;
+  if (target instanceof HTMLImageElement && target.src && !target.closest('a')) {
+    const root = showUtility(target.alt || '图片预览');
+    const image=document.createElement('img');image.src=target.src;image.alt=target.alt;image.style.cssText='display:block;max-width:100%;max-height:65vh;object-fit:contain;margin:auto';
+    const zoom=document.createElement('input');zoom.type='range';zoom.min='50';zoom.max='250';zoom.value='100';zoom.setAttribute('aria-label','图片缩放');
+    const host=document.createElement('div');host.style.cssText='overflow:auto;max-height:70vh';host.append(image);
+    zoom.addEventListener('input',()=>{image.style.maxWidth='none';image.style.maxHeight='none';image.style.width=(Number(zoom.value)/100*Math.min(target.naturalWidth,host.clientWidth||target.naturalWidth))+'px';});
+    root.append(zoom,host);
+    return;
+  }
+  const anchor = target.closest<HTMLAnchorElement>('a');
   if (!anchor) return;
   const localPath = anchor.dataset.localPath;
   if (localPath) {

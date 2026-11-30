@@ -19,3 +19,5 @@ dashboard 使用 {"title":"运行状态","metrics":[{"label":"在线设备","val
 qingyue-ui 使用 {"title":"带宽估算","inputs":[{"id":"rate","label":"码率","min":5,"max":100,"step":5,"value":30,"unit":"Mbps"}],"outputs":[{"label":"带宽","expr":{"op":"*","args":[{"var":"rate"},1.2]},"decimals":1,"unit":"Mbps"}]}。表达式只允许数值、变量及 + - * / min max 二元运算，无任意代码执行。
 
 每块 JSON/SVG 上限 512 KiB，最多 32 个富图表。复杂图表需要有效的 ECharts 数据结构，配置错误仅影响当前块。
+
+恢复和历史快照使用应用数据目录内独立的 SHA-256 内容寻址资源库；文档仍独立携带图片。可选均衡 WebP 压缩（最长边 2560），SVG 和 GIF 不会被扁平化。资源面板可显式清理未引用资源。

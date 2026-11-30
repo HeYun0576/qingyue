@@ -1,7 +1,7 @@
 // Declarative input only. No JS evaluation, callbacks, external images or URL actions.
 const rootKeys = new Set(['title','legend','tooltip','grid','xAxis','yAxis','radiusAxis','angleAxis','polar','radar','calendar','dataset','visualMap','dataZoom','series','color','animation','textStyle','backgroundColor','axisPointer','aria','parallel','parallelAxis','singleAxis']);
 const seriesTypes = new Set(['bar','line','pie','scatter','effectScatter','radar','heatmap','boxplot','candlestick','sankey','funnel','gauge','treemap','tree','graph','sunburst','pictorialBar','lines','parallel','themeRiver']);
-const blocked = new Set(['__proto__','prototype','constructor','link','target','url','href','image','renderItem','formatter','itemFormatter','valueFormatter','extraCssText','transform','graphic','toolbox','map','geo','media','baseOption']);
+const blocked = new Set(['__proto__','prototype','constructor','link','url','href','image','renderItem','formatter','itemFormatter','valueFormatter','extraCssText','transform','graphic','toolbox','map','geo','media','baseOption']);
 export function parseRichJson(source) {
   if (source.length > 512 * 1024) throw new Error('图表配置超过 512 KiB');
   const data = JSON.parse(source);
@@ -58,7 +58,7 @@ export function calculatorSpec(source) {
   if (!Array.isArray(data.inputs) || !Array.isArray(data.outputs) || data.inputs.length > 12 || data.outputs.length > 12 || !data.outputs.length) throw new Error('计算器最多 12 个输入及 12 个输出');
   const ids = new Set();
   for (const input of data.inputs) {
-    if (!input || !/^[a-z][a-z0-9_]{0,31}$/i.test(input.id) || ids.has(input.id) || !number(input.min) || !number(input.max) || !number(input.value) || input.min >= input.max || input.value < input.min || input.value > input.max || input.step !== undefined && (!number(input.step) || input.step <= 0)) throw new Error('计算器输入参数无效');
+    if (!input || typeof input.id !== 'string' || !/^[a-z][a-z0-9_]{0,31}$/i.test(input.id) || ids.has(input.id) || !number(input.min) || !number(input.max) || !number(input.value) || input.min >= input.max || input.value < input.min || input.value > input.max || input.step !== undefined && (!number(input.step) || input.step <= 0)) throw new Error('计算器输入参数无效');
     ids.add(input.id);
   }
   for (const output of data.outputs) {

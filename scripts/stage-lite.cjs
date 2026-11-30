@@ -30,7 +30,7 @@ function copyDependency(name, searchPaths = [root]) {
 const iconvVersion = copyDependency('iconv-lite');
 const updaterVersion = copyDependency('electron-updater');
 const metadata = {
-  name: 'qingyue-lite', version: '0.1.2', qingyueEdition: 'lite', private: true,
+  name: 'qingyue-lite', version: '0.2.0-beta.1', qingyueEdition: 'lite', private: true,
   repository: 'https://github.com/HeYun0576/qingyue',
   // electron-builder's offline collector traverses the copied production dependencies.
   packageManager: 'traversal',

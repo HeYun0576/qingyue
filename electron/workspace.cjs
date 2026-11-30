@@ -23,7 +23,7 @@ function encodeWorkspace(text, encoding) {
 
 async function atomicJson(filePath, value) {
   await fsp.mkdir(path.dirname(filePath), { recursive: true });
-  const temporary = `${filePath}.${process.pid}.tmp`;
+  const temporary = `${filePath}.${process.pid}.${crypto.randomUUID()}.tmp`;
   await fsp.writeFile(temporary, JSON.stringify(value), 'utf8');
   await fsp.rename(temporary, filePath);
 }
@@ -32,63 +32,169 @@ function sessionFile(userData) {
   return path.join(userData, 'recovery', 'session.json');
 }
 
+// Session and history metadata use a content-addressed image store, not repeated Base64 snapshots.
+const MAX_RECOVERY_ASSETS = 128 * 1024 * 1024;
+const MAX_HISTORY_ASSETS = 96 * 1024 * 1024;
+const resourceName = /^[a-f0-9]{64}\.uri$/;
+const historyWrites = new Map();
+let assetModule;
+const assetsApi = () => assetModule ||= import('./embedded-assets.mjs');
+const digest = value => crypto.createHash('sha256').update(value).digest('hex');
+async function compactContent(content, directory) {
+  if (typeof content !== 'string') return { content };
+  const { splitEmbeddedAssets } = await assetsApi();
+  const parsed = splitEmbeddedAssets(content);
+  if (!parsed.assets.size) return { content };
+  await fsp.mkdir(directory, { recursive: true });
+  const refs = [];
+  for (const [id, uri] of parsed.assets) {
+    const name = digest(uri) + '.uri';
+    const filePath = path.join(directory, name);
+    try {
+      // Content-addressed resources are immutable and may already be present.
+      await fsp.writeFile(filePath, uri, { encoding:'utf8', flag:'wx' });
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const stat = await fsp.stat(filePath);
+      if (stat.size !== Buffer.byteLength(uri)) throw new Error('图片缓存损坏');
+    }
+    refs.push({ id, name });
+  }
+  return { content: parsed.body, qyAssetRefs: refs };
+}
+async function hydrateContent(record, directory) {
+  if (!Array.isArray(record.qyAssetRefs) || !record.qyAssetRefs.length) return record;
+  const { serializeEmbeddedAssets, addEmbeddedAsset } = await assetsApi();
+  const assets = new Map();
+  if (record.qyAssetRefs.length > 256) throw new Error('恢复图片数量超过限制');
+  for (const ref of record.qyAssetRefs) {
+    if (!ref || typeof ref.name !== 'string' || !resourceName.test(ref.name)) throw new Error('图片缓存标识无效');
+    const filePath = path.join(directory, ref.name);
+    const stat = await fsp.stat(filePath);
+    if (!stat.isFile() || stat.size > 8 * 1024 * 1024 + 128) throw new Error('图片缓存大小异常');
+    const uri = await fsp.readFile(filePath,'utf8');
+    if (digest(uri) + '.uri' !== ref.name) throw new Error('图片缓存校验失败');
+    addEmbeddedAsset(assets, ref.id, uri);
+  }
+  const { qyAssetRefs, ...rest } = record;
+  return { ...rest, content: serializeEmbeddedAssets(record.content || '', assets) };
+}
+async function readJson(filePath) {
+  try { return JSON.parse(await fsp.readFile(filePath,'utf8')); }
+  catch { return null; }
+}
+function referencedNames(records) {
+  const names = new Set();
+  for (const record of records) {
+    if (Array.isArray(record?.qyAssetRefs)) for (const ref of record.qyAssetRefs) if (resourceName.test(ref?.name || '')) names.add(ref.name);
+  }
+  return names;
+}
+async function resourceSize(directory, names) {
+  let size = 0;
+  for (const name of names) {
+    try { size += (await fsp.stat(path.join(directory,name))).size; } catch { /* missing resource is checked on hydration */ }
+  }
+  return size;
+}
+async function pruneResources(directory, names) {
+  const files = await fsp.readdir(directory).catch(()=>[]);
+  await Promise.all(files.filter(name=>resourceName.test(name) && !names.has(name)).map(name=>fsp.unlink(path.join(directory,name)).catch(()=>undefined)));
+}
+function recoveryAssets(userData) { return path.join(userData,'recovery','assets'); }
 async function saveSession(userData, payload) {
-  const safe = JSON.stringify(payload);
-  if (Buffer.byteLength(safe) > 20 * 1024 * 1024) throw new Error('恢复数据超过 20 MB，请先保存大型文件。');
-  await atomicJson(sessionFile(userData), payload);
+  const directory = recoveryAssets(userData);
+  const compact = { ...payload };
+  if (Array.isArray(payload?.tabs)) {
+    compact.tabs = [];
+    for (const tab of payload.tabs) {
+      const { qyAssetRefs: _old, ...rest } = tab;
+      compact.tabs.push({ ...rest, ...await compactContent(tab.content,directory) });
+    }
+  }
+  const previous = await readJson(path.join(userData,'recovery','previous-session.json'));
+  const names = referencedNames([...(compact.tabs || []), ...(previous?.tabs || [])]);
+  if (Buffer.byteLength(JSON.stringify(compact)) > 20 * 1024 * 1024 || await resourceSize(directory,names) > MAX_RECOVERY_ASSETS) {
+    const current = await readJson(sessionFile(userData));
+    await pruneResources(directory,referencedNames([...(current?.tabs || []),...(previous?.tabs || [])]));
+    throw new Error('恢复数据容量超过限制，请先保存大型文件');
+  }
+  await atomicJson(sessionFile(userData), compact);
+  await pruneResources(directory,names);
   return true;
 }
-
-async function loadSession(userData) {
-  try { return JSON.parse(await fsp.readFile(sessionFile(userData), 'utf8')); } catch { return null; }
+async function hydrateSession(userData, data) {
+  if (!Array.isArray(data?.tabs)) return data;
+  const tabs = [];
+  for (const tab of data.tabs) {
+    try { tabs.push(await hydrateContent(tab,recoveryAssets(userData))); }
+    catch { tabs.push({...tab, qyAssetRefs:undefined, assetRecoveryWarning:true}); }
+  }
+  return {...data,tabs};
 }
-
+async function loadSession(userData) {
+  return hydrateSession(userData,await readJson(sessionFile(userData)));
+}
 async function archiveSession(userData) {
-  const previous = await loadSession(userData);
-  // A fresh/empty launch must not destroy the last useful recovery snapshot.
+  const previous = await readJson(sessionFile(userData));
   if (!previous?.tabs?.some((tab) => tab.path || tab.dirty || tab.content)) return false;
   await atomicJson(path.join(userData, 'recovery', 'previous-session.json'), previous);
   return true;
 }
-
 async function loadArchivedSession(userData) {
-  try { return JSON.parse(await fsp.readFile(path.join(userData, 'recovery', 'previous-session.json'), 'utf8')); }
-  catch { return null; }
+  return hydrateSession(userData,await readJson(path.join(userData,'recovery','previous-session.json')));
 }
-
 function historyDirectory(userData, identity) {
   const key = crypto.createHash('sha1').update(identity).digest('hex');
   return path.join(userData, 'history', key);
 }
-
-async function saveHistory(userData, snapshot) {
-  if (!snapshot?.identity || typeof snapshot.content !== 'string') return false;
-  if (Buffer.byteLength(snapshot.content) > 5 * 1024 * 1024) return false;
-  const directory = historyDirectory(userData, snapshot.identity);
+async function saveHistoryNow(directory,snapshot) {
+  const assetsDirectory = path.join(directory,'assets');
+  const compact = await compactContent(snapshot.content,assetsDirectory);
+  if (Buffer.byteLength(compact.content) > 5 * 1024 * 1024) return false;
   await fsp.mkdir(directory, { recursive: true });
-  const timestamp = Date.now();
-  await atomicJson(path.join(directory, `${timestamp}.json`), {
-    timestamp, identity: snapshot.identity, name: snapshot.name, content: snapshot.content,
-  });
-  const files = (await fsp.readdir(directory)).filter((name) => name.endsWith('.json')).sort().reverse();
-  await Promise.all(files.slice(30).map((name) => fsp.unlink(path.join(directory, name)).catch(() => undefined)));
+  let timestamp = Date.now();
+  while (true) {
+    try { await fsp.access(path.join(directory,timestamp+'.json'));timestamp++; }
+    catch { break; }
+  }
+  await atomicJson(path.join(directory,timestamp+'.json'),{timestamp,identity:snapshot.identity,name:snapshot.name,...compact});
+  let files = (await fsp.readdir(directory)).filter(name=>/^\d+\.json$/.test(name)).sort().reverse();
+  const old = files.slice(30); files=files.slice(0,30);
+  await Promise.all(old.map(name=>fsp.unlink(path.join(directory,name)).catch(()=>undefined)));
+  const records = await Promise.all(files.map(name=>readJson(path.join(directory,name))));
+  let names=referencedNames(records);
+  while (files.length>1 && await resourceSize(assetsDirectory,names)>MAX_HISTORY_ASSETS) {
+    await fsp.unlink(path.join(directory,files.pop())).catch(()=>undefined);
+    records.pop(); names=referencedNames(records);
+  }
+  await pruneResources(assetsDirectory,names);
   return true;
 }
-
+async function saveHistory(userData,snapshot) {
+  if (!snapshot?.identity || typeof snapshot.content !== 'string') return false;
+  const directory=historyDirectory(userData,snapshot.identity);
+  const previous=historyWrites.get(directory) || Promise.resolve();
+  const job=previous.catch(()=>undefined).then(()=>saveHistoryNow(directory,snapshot));
+  historyWrites.set(directory,job);
+  try { return await job; }
+  finally { if (historyWrites.get(directory)===job) historyWrites.delete(directory); }
+}
 async function listHistory(userData, identity) {
   const directory = historyDirectory(userData, identity);
   try {
-    const files = (await fsp.readdir(directory)).filter((name) => name.endsWith('.json')).sort().reverse();
-    return Promise.all(files.map(async (name) => {
-      const value = JSON.parse(await fsp.readFile(path.join(directory, name), 'utf8'));
-      return { timestamp: value.timestamp, name: value.name, file: name };
+    const files = (await fsp.readdir(directory)).filter((name) => /^\d+\.json$/.test(name)).sort().reverse();
+    const entries=await Promise.all(files.map(async (name) => {
+      const value = await readJson(path.join(directory,name));
+      return value ? { timestamp: value.timestamp, name: value.name, file: name } : null;
     }));
+    return entries.filter(Boolean);
   } catch { return []; }
 }
-
 async function readHistory(userData, identity, file) {
   if (!/^\d+\.json$/.test(file)) throw new Error('历史版本标识无效。');
-  return JSON.parse(await fsp.readFile(path.join(historyDirectory(userData, identity), file), 'utf8'));
+  const directory=historyDirectory(userData,identity);
+  return hydrateContent(JSON.parse(await fsp.readFile(path.join(directory,file),'utf8')),path.join(directory,'assets'));
 }
 
 async function walk(root, maxItems = MAX_TREE_ITEMS) {
