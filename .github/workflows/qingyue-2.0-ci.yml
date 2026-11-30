@@ -35,6 +35,12 @@ jobs:
         run: pnpm exec electron tests/electron-smoke.cjs
         env:
           QINGYUE_EDITION: lite
+      - name: Document search smoke (full)
+        run: pnpm exec electron tests/search-smoke.cjs
+      - name: Document search smoke (Lite)
+        run: pnpm exec electron tests/search-smoke.cjs
+        env:
+          QINGYUE_EDITION: lite
       - name: Package Full (Windows x64)
         run: pnpm exec electron-builder --win nsis portable --x64 --publish never
         env:
@@ -44,11 +50,11 @@ jobs:
       - name: Upload Full beta packages
         uses: actions/upload-artifact@v4
         with:
-          name: QingYue-2.0.0-beta.1-Windows-x64
+          name: QingYue-2.0.0-beta.2-Windows-x64
           path: |
-            release/QingYue-Markdown-2.0.0-beta.1-Setup-x64.exe
-            release/QingYue-Markdown-2.0.0-beta.1-Portable-x64.exe
-            release/QingYue-2.0.0-beta.1-Fast-Portable-x64.zip
+            release/QingYue-Markdown-2.0.0-beta.2-Setup-x64.exe
+            release/QingYue-Markdown-2.0.0-beta.2-Portable-x64.exe
+            release/QingYue-2.0.0-beta.2-Fast-Portable-x64.zip
           if-no-files-found: error
           retention-days: 30
       - name: Package Lite (Windows x64)
@@ -60,10 +66,10 @@ jobs:
       - name: Upload Lite beta packages
         uses: actions/upload-artifact@v4
         with:
-          name: QingYue-Lite-0.2.0-beta.1-Windows-x64
+          name: QingYue-Lite-0.2.0-beta.2-Windows-x64
           path: |
-            release/lite/QingYue-Lite-0.2.0-beta.1-Setup-x64.exe
-            release/lite/QingYue-Lite-0.2.0-beta.1-Portable-x64.exe
-            release/QingYue-Lite-0.2.0-beta.1-Fast-Portable-x64.zip
+            release/lite/QingYue-Lite-0.2.0-beta.2-Setup-x64.exe
+            release/lite/QingYue-Lite-0.2.0-beta.2-Portable-x64.exe
+            release/QingYue-Lite-0.2.0-beta.2-Fast-Portable-x64.zip
           if-no-files-found: error
           retention-days: 30

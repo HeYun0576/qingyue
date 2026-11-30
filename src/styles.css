@@ -569,3 +569,30 @@ pre:hover .copy-code { opacity: 1; }
 .qy-rich-error { color: #d97706; white-space: pre-wrap; }
 .qy-rich-block pre { max-height: 220px; overflow: auto; white-space: pre-wrap; }
 @media print { .qy-rich-export, .qy-calculator-input input { display: none !important; } .qy-rich-block { break-inside: avoid; } }
+
+/* Unified document find: paint-only preview highlights, source decorations, and Lite visible-line overlay. */
+.document-find { position:absolute; z-index:35; top:10px; right:18px; display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:7px; max-width:calc(100% - 36px); border:1px solid var(--border); border-radius:9px; color:var(--text); background:var(--surface); box-shadow:0 5px 18px var(--shadow-color); }
+.document-find[hidden],.document-find select[hidden] { display:none; }
+.document-find input { width:clamp(120px,24vw,270px); min-width:0; height:30px; border:1px solid var(--border); border-radius:5px; padding:0 8px; color:var(--text); background:var(--surface-input); outline:none; font-size:13px; }
+.document-find input:focus { border-color:var(--blue); }
+.document-find select,.document-find button { height:30px; min-width:30px; border:1px solid transparent; border-radius:5px; padding:0 6px; color:var(--text); background:var(--surface-input); cursor:pointer; }
+.document-find button:hover { background:var(--surface-hover); }
+.document-find button[aria-pressed="true"] { color:var(--blue); background:var(--soft-blue); border-color:var(--blue); }
+.document-find button:disabled { opacity:.35; cursor:default; }
+#document-find-count { min-width:68px; text-align:center; font-size:12px; font-variant-numeric:tabular-nums; color:var(--text-secondary); }
+#document-find-count.no-match { color:#b45309; }
+.fullscreen-reading .document-find { right:22px; top:60px; }
+.document-find-open .preview-scroll { scroll-behavior:auto; }
+::highlight(qy-search-match) { background-color:#fde68a; color:#211500; }
+::highlight(qy-search-current) { background-color:#fb923c; color:#251100; }
+.qy-editor-find-match { background-color:rgba(250,204,21,.48); border-radius:2px; }
+.qy-editor-find-current { background-color:rgba(251,146,60,.8); border-radius:2px; outline:1px solid #c2410c; }
+.app-shell[data-theme="dark"] .qy-editor-find-match { background-color:rgba(250,204,21,.34); }
+.app-shell[data-theme="dark"] .qy-editor-find-current { background-color:rgba(251,146,60,.68); }
+.qy-project-hit { background:#fde68a; color:#211500; padding:0; border-radius:2px; }
+.project-search-summary { padding:7px 11px; color:var(--text-secondary); font-size:11px; }
+.lite-search-layer { position:absolute; left:52px; top:0; overflow:hidden; pointer-events:none; z-index:2; color:transparent; font:14px/23px Consolas,'Microsoft YaHei UI',monospace; tab-size:2; white-space:pre; user-select:none; }
+.lite-search-row { position:absolute; height:23px; line-height:23px; white-space:pre; }
+.lite-search-match { background:rgba(250,204,21,.38); border-radius:2px; }
+.lite-search-current { background:rgba(251,146,60,.6); outline:1px solid #c2410c; border-radius:2px; }
+@media print { .document-find { display:none !important; } }

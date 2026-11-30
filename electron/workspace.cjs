@@ -229,35 +229,37 @@ function isOfficeFile(file) {
   return ['.docx', '.xlsx'].includes(path.extname(file.name).toLowerCase());
 }
 
-async function searchFolder(root, query, matchCase = false, searchOffice) {
-  if (!query) return [];
-  const needle = matchCase ? query : query.toLocaleLowerCase();
-  const results = [];
-  for (const file of await searchableFiles(root)) {
-    if (results.length >= 500) break;
-    try {
-      const nameSource = matchCase ? file.name : file.name.toLocaleLowerCase();
-      const nameColumn = nameSource.indexOf(needle);
-      if (nameColumn >= 0) results.push({ path: file.path, relative: file.relative, line: 1, column: nameColumn + 1, preview: '文件名匹配', matchKind: 'filename' });
-      if (results.length >= 500) break;
-      if (isOfficeFile(file)) {
-        if (searchOffice) {
-          const officeMatches = await searchOffice(file.path, query, matchCase, Math.min(100, 500 - results.length));
-          results.push(...officeMatches.map((match) => ({ ...match, path: file.path, relative: file.relative, matchKind: 'office' })));
-        }
+const isMarkdownSearchFile=file=>/\.(md|markdown|mdown|mkd|mdx)$/i.test(file.path);
+async function searchFolder(root,query,matchCase=false,searchOffice){
+  const {literalExpression,searchSnippet}=await import('./search-core.mjs');
+  const expression=literalExpression(query,matchCase);
+  if(!expression)return [];
+  const {splitEmbeddedAssets}=await assetsApi();
+  const results=[];
+  for(const file of await searchableFiles(root)){
+    if(results.length>=500)break;
+    try{
+      expression.lastIndex=0;
+      const nameMatch=expression.exec(file.name);
+      if(nameMatch)results.push({path:file.path,relative:file.relative,line:1,column:nameMatch.index+1,preview:'文件名匹配',matchKind:'filename'});
+      if(results.length>=500)break;
+      if(isOfficeFile(file)){
+        if(searchOffice){const officeMatches=await searchOffice(file.path,query,matchCase,Math.min(100,500-results.length));results.push(...officeMatches.map(match=>({...match,path:file.path,relative:file.relative,matchKind:'office'})));}
         continue;
       }
-      const stats = await fsp.stat(file.path);
-      if (stats.size > MAX_SEARCH_FILE) continue;
-      const { text } = decodeWorkspace(await fsp.readFile(file.path));
-      const lines = text.split(/\r?\n/);
-      lines.forEach((line, index) => {
-        if (results.length >= 500) return;
-        const haystack = matchCase ? line : line.toLocaleLowerCase();
-        const column = haystack.indexOf(needle);
-        if (column >= 0) results.push({ path: file.path, relative: file.relative, line: index + 1, column: column + 1, preview: line.trim().slice(0, 240), matchKind: 'text' });
-      });
-    } catch { /* unreadable files are skipped */ }
+      const stats=await fsp.stat(file.path),md=isMarkdownSearchFile(file);
+      if(stats.size>(md?32*1024*1024:MAX_SEARCH_FILE))continue;
+      const decoded=decodeWorkspace(await fsp.readFile(file.path));
+      const body=md?splitEmbeddedAssets(decoded.text).body:decoded.text;
+      if(Buffer.byteLength(body)>MAX_SEARCH_FILE)continue;
+      const lines=body.split(/\r?\n/);
+      for(let index=0;index<lines.length&&results.length<500;index++){
+        const line=lines[index];expression.lastIndex=0;let hit;
+        while(results.length<500&&(hit=expression.exec(line))!==null){
+          results.push({path:file.path,relative:file.relative,line:index+1,column:hit.index+1,preview:searchSnippet(line,hit.index,hit.index+hit[0].length),matchKind:'text'});
+        }
+      }
+    }catch{/* unreadable files are skipped */}
   }
   return results;
 }
@@ -270,12 +272,18 @@ async function replaceFolder(root, search, replacement, matchCase = false) {
   for (const file of (await searchableFiles(root)).filter((item) => !isOfficeFile(item))) {
     try {
       const stats = await fsp.stat(file.path);
-      if (stats.size > MAX_SEARCH_FILE) continue;
-      const decoded = decodeWorkspace(await fsp.readFile(file.path));
-      const source = decoded.text;
-      const expression = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), matchCase ? 'g' : 'gi');
-      const next = source.replace(expression, replacement);
-      if (next === source) continue;
+      const md=isMarkdownSearchFile(file);
+      if(stats.size>(md?32*1024*1024:MAX_SEARCH_FILE))continue;
+      const decoded=decodeWorkspace(await fsp.readFile(file.path));
+      const {splitEmbeddedAssets}=await assetsApi();
+      const source=md?splitEmbeddedAssets(decoded.text).body:decoded.text;
+      if(Buffer.byteLength(source)>MAX_SEARCH_FILE)continue;
+      const {literalExpression}=await import('./search-core.mjs');
+      const expression=literalExpression(search,matchCase);
+      if(!expression)throw new Error('查找词无效');
+      const replaced=source.replace(expression,()=>replacement);
+      if(replaced===source)continue;
+      const next=replaced+decoded.text.slice(source.length);
       const backup = path.join(backupRoot, file.relative);
       await fsp.mkdir(path.dirname(backup), { recursive: true });
       await fsp.copyFile(file.path, backup);

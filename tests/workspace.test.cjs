@@ -68,3 +68,20 @@ test('recovery and history preserve self-contained images and deduplicate repeat
     assert.equal((await fs.readdir(path.join(root,'history',historyDir,'assets'))).length,1);
   } finally { await fs.rm(root,{recursive:true,force:true}); }
 });
+
+test('folder search finds each occurrence, includes late-line snippets, ignores embedded image bytes and replacement preserves assets',async()=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'qy-search-assets-'));
+  try {
+    const {serializeEmbeddedAssets}=await import('../electron/embedded-assets.mjs');
+    const id='qy-image-'+'a'.repeat(64),uri='data:image/png;base64,'+'QUJD'.repeat(600000);
+    const body='# Search\n'+'x'.repeat(300)+' Target target\n![pic]['+id+']';
+    const content=serializeEmbeddedAssets(body,new Map([[id,uri]]));
+    const file=path.join(root,'example.md');await fs.writeFile(file,content,'utf8');
+    const hits=await searchFolder(root,'target');
+    assert.equal(hits.length,2);assert.equal(hits[0].column,302);assert.match(hits[0].preview,/Target/);
+    assert.equal((await searchFolder(root,'QUJD')).length,0);
+    await replaceFolder(root,'target','$&');
+    const updated=await fs.readFile(file,'utf8');
+    assert.ok(updated.includes('$& $&'));assert.ok(updated.endsWith(content.slice(body.length)));
+  }finally{await fs.rm(root,{recursive:true,force:true});}
+});

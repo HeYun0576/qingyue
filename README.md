@@ -15,7 +15,8 @@ Portable, offline Markdown & text reader/editor for Windows — split-pane editi
 ## 2.0 开发预览（独立分支）
 
 - [富 Markdown 语法规范](docs/rich-markdown-v1.md) · [图表展厅示例文件](docs/2.0-demo.md)
-- 完整版 2.0.0-beta.1 / Lite 0.2.0-beta.1：内嵌图片、离线图表、资源管理、交互计算器。
+- 完整版 2.0.0-beta.2 / Lite 0.2.0-beta.2：内嵌图片、离线图表、资源管理、交互计算器。
+- Issue #2：Ctrl+F 阅读/编辑/分栏/全屏全文搜索，高亮所有匹配与当前项，匹配计数、大小写、循环导航；文件夹搜索命中片段高亮并定位。
 - 本分支为测试代码，不代表正式发布；下方仍是稳定版下载地址。构建命令：`pnpm install --frozen-lockfile`、`pnpm run build`、`pnpm start`。
 
 ## 下载

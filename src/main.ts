@@ -16,6 +16,8 @@ import { splitEmbeddedAssets, serializeEmbeddedAssets, embeddedReferences, addEm
 import { imageExtensions, prepareImage, assetAlt } from './assets/images';
 import { renderRichBlocks, disposeRichBlocks, staticRichExport } from './renderer/rich-renderer';
 import { rasterizeVisual } from './renderer/export-images';
+import {findLiteral,wrapMatch,type SearchMatch} from '../electron/search-core.mjs';
+import {findRendered,clearRenderedHighlights,paintRenderedHighlights,revealRenderedHit,appendHighlightedText,type RangeHit} from './renderer/document-search';
 
 if (!__LITE__) await import('./editor-workers');
 
@@ -98,6 +100,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <button class="text-button" id="annotation-button" title="添加批注（Ctrl+Shift+M）"><i class="codicon codicon-comment-discussion"></i><span>批注</span><b class="nav-count" id="annotation-count" hidden>0</b></button>
         <button class="text-button" id="history-button" title="历史版本（Ctrl+Shift+H）">↶<span>历史</span></button>
         <button class="text-button" id="speech-button" title="朗读设置（Ctrl+Shift+L）"><i class="codicon codicon-unmute"></i><span>朗读</span></button>
+        <button class="text-button" id="document-search-button" title="文档搜索（Ctrl+F）"><i class="codicon codicon-search"></i><span>搜索</span></button>
         <button class="text-button" id="outline-button" title="文档目录（Ctrl+Shift+O）">${icons.outline}<span>目录</span></button>
         <button class="text-button primary-quiet" id="fullscreen-button">${icons.fullscreen}<span>全屏阅读</span><kbd>F11</kbd></button>
       </div>
@@ -130,6 +133,15 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
           <div class="excel-editor" id="excel-editor"></div>
         </div>
       </section>
+      <div class="document-find" id="document-find" role="search" aria-label="当前文档搜索" hidden>
+        <input id="document-find-input" type="search" maxlength="512" placeholder="搜索当前文档" aria-label="搜索关键词" autocomplete="off" spellcheck="false">
+        <select id="document-find-scope" aria-label="定位范围" hidden><option value="rendered">阅读</option><option value="source">源码</option></select>
+        <button id="document-find-case" type="button" aria-pressed="false" title="区分大小写">Aa</button>
+        <span id="document-find-count" role="status" aria-live="polite">0 / 0</span>
+        <button id="document-find-previous" type="button" title="上一处（Shift+Enter / Shift+F3）" aria-label="上一处">↑</button>
+        <button id="document-find-next" type="button" title="下一处（Enter / F3）" aria-label="下一处">↓</button>
+        <button id="document-find-close" type="button" title="关闭搜索（Esc）" aria-label="关闭搜索">×</button>
+      </div>
       <div class="reading-controls" id="reading-controls" aria-label="阅读缩放">
         <button id="zoom-out" title="缩小（Ctrl+-）">−</button><span id="zoom-label">100%</span><button id="zoom-in" title="放大（Ctrl++）">＋</button>
       </div>
@@ -413,6 +425,157 @@ monaco.editor.defineTheme('qingyue-paper', {
   colors: { 'editor.background': '#F7F0DF', 'editor.foreground': '#40372D', 'editor.lineHighlightBackground': '#EFE6D3', 'editor.selectionBackground': '#E4D8BE', 'editorCursor.foreground': '#9B6137', 'editorLineNumber.foreground': '#AA9D88' },
 });
 
+type FindScope='source'|'rendered';
+const findPanel=document.querySelector<HTMLElement>('#document-find')!;
+const findInput=document.querySelector<HTMLInputElement>('#document-find-input')!;
+const findScopeSelect=document.querySelector<HTMLSelectElement>('#document-find-scope')!;
+const findCount=document.querySelector<HTMLElement>('#document-find-count')!;
+const findCase=document.querySelector<HTMLButtonElement>('#document-find-case')!;
+const findPrev=document.querySelector<HTMLButtonElement>('#document-find-previous')!;
+const findNext=document.querySelector<HTMLButtonElement>('#document-find-next')!;
+const findButton=document.querySelector<HTMLButtonElement>('#document-search-button')!;
+let findScope:FindScope='rendered', findMatchCase=false, findIndex=-1, findTimer=0;
+let sourceFindMatches:SearchMatch[]=[], renderedFindMatches:RangeHit[]=[];
+let sourceTruncated=false,renderedTruncated=false;
+let searchDecorations:monaco.editor.IEditorDecorationsCollection|null=null;
+type LiteSearchAdapter={getSearchText():string;setSearchMatches(matches:SearchMatch[],active:number):void;revealSearchMatch(match:SearchMatch):void};
+const liteSearch=()=>editor as unknown as LiteSearchAdapter;
+function hasSourceFind(){return currentDocumentKind==='text'&&currentView!=='preview'&&Boolean(activeTab()?.model);}
+function hasRenderedFind(){return currentDocumentKind!=='text'||(markdownDocument&&currentView!=='edit');}
+function findLength(){return findScope==='source'?sourceFindMatches.length:renderedFindMatches.length;}
+function syncFindScope(){
+  const split=hasSourceFind()&&hasRenderedFind();
+  findScopeSelect.hidden=!split;
+  if(!hasSourceFind())findScope='rendered';
+  else if(!hasRenderedFind())findScope='source';
+  findScopeSelect.value=findScope;
+}
+function clearSourceFind(){
+  searchDecorations?.clear();searchDecorations=null;
+  if(__LITE__)liteSearch().setSearchMatches([],-1);
+}
+function paintSourceFind(){
+  const active=findScope==='source'?findIndex:-1;
+  if(__LITE__){liteSearch().setSearchMatches(sourceFindMatches,active);return;}
+  searchDecorations?.clear();searchDecorations=null;
+  const model=editor.getModel();
+  if(!model||!sourceFindMatches.length)return;
+  searchDecorations=editor.createDecorationsCollection(sourceFindMatches.map((hit,index)=>{
+    const a=model.getPositionAt(hit.start),b=model.getPositionAt(hit.end);
+    return {range:new monaco.Range(a.lineNumber,a.column,b.lineNumber,b.column),options:{inlineClassName:index===active?'qy-editor-find-current':'qy-editor-find-match'}};
+  }));
+}
+function paintFind(){
+  paintSourceFind();
+  paintRenderedHighlights(renderedFindMatches,findScope==='rendered'?findIndex:-1);
+  const total=findLength(),truncated=findScope==='source'?sourceTruncated:renderedTruncated;
+  findCount.textContent=findInput.value?(total?String(findIndex+1)+' / '+total+(truncated?'+':''):'无匹配'):'0 / 0';
+  findCount.classList.toggle('no-match',Boolean(findInput.value&&!total));
+  findPrev.disabled=findNext.disabled=!total;
+}
+function revealFind(){
+  if(findScope==='source'){
+    const hit=sourceFindMatches[findIndex],model=editor.getModel();if(!hit||!model)return;
+    if(__LITE__)liteSearch().revealSearchMatch(hit);
+    else{
+      const a=model.getPositionAt(hit.start),b=model.getPositionAt(hit.end);
+      editor.revealRangeInCenter(new monaco.Range(a.lineNumber,a.column,b.lineNumber,b.column),monaco.editor.ScrollType.Immediate);
+    }
+  }else{
+    const hit=renderedFindMatches[findIndex];
+    if(hit)revealRenderedHit(hit,currentDocumentKind==='text'?previewScroll:officeScroll);
+  }
+}
+function refreshDocumentFind(reset=false,jump=false,preferredLine?:number,preferredColumn=1){
+  window.clearTimeout(findTimer);findTimer=0;
+  if(findPanel.hidden)return;
+  syncFindScope();
+  const query=findInput.value;
+  const source=hasSourceFind()?findLiteral(__LITE__?liteSearch().getSearchText():editor.getValue(),query,findMatchCase):{matches:[],truncated:false};
+  const root=currentDocumentKind==='docx'?wordEditor:currentDocumentKind==='xlsx'?excelEditor:preview;
+  const rendered=hasRenderedFind()?findRendered(root,query,findMatchCase):{matches:[],truncated:false};
+  sourceFindMatches=source.matches;sourceTruncated=source.truncated;renderedFindMatches=rendered.matches;renderedTruncated=rendered.truncated;
+  const total=findLength();
+  if(!total)findIndex=-1;
+  else if(preferredLine!==undefined){
+    if(findScope==='source'){
+      const model=editor.getModel()!;
+      // The Lite adapter works with textarea offsets; line/column can be resolved without Monaco.
+      const body=__LITE__?liteSearch().getSearchText():editor.getValue();
+      const lines=body.split(/\r?\n/);
+      let offset=0;for(let i=0;i<Math.min(preferredLine-1,lines.length);i++)offset+=lines[i].length+1;
+      offset+=Math.max(0,preferredColumn-1);
+      if(!__LITE__)offset=model.getOffsetAt({lineNumber:Math.max(1,Math.min(preferredLine,model.getLineCount())),column:Math.max(1,preferredColumn)});
+      const at=sourceFindMatches.findIndex(hit=>hit.end>offset);findIndex=at<0?0:at;
+    }else{
+      let best=Infinity;findIndex=0;
+      renderedFindMatches.forEach((hit,index)=>{if(hit.line===null)return;const d=Math.abs(hit.line-preferredLine);if(d<best){best=d;findIndex=index;}});
+    }
+  }else if(reset||findIndex<0)findIndex=0;
+  else findIndex=Math.min(findIndex,total-1);
+  paintFind();
+  if(jump&&findIndex>=0)revealFind();
+}
+function scheduleDocumentFind(reset=false,jump=false){
+  if(findPanel.hidden)return;
+  window.clearTimeout(findTimer);
+  findTimer=window.setTimeout(()=>refreshDocumentFind(reset,jump),90);
+}
+function moveDocumentFind(direction:number){
+  if(findPanel.hidden)return;
+  if(findTimer){refreshDocumentFind(true,true);return;}
+  findIndex=wrapMatch(findIndex,direction,findLength());paintFind();revealFind();
+}
+function closeDocumentFind(restoreFocus=false){
+  window.clearTimeout(findTimer);findTimer=0;
+  findPanel.hidden=true;findButton.classList.remove('active');findButton.setAttribute('aria-expanded','false');
+  appShell.classList.remove('document-find-open');
+  clearSourceFind();clearRenderedHighlights();
+  sourceFindMatches=[];renderedFindMatches=[];findIndex=-1;
+  if(restoreFocus){
+    if(currentDocumentKind==='text'&&currentView==='edit')editor.focus();
+    else (currentDocumentKind==='text'?previewScroll:officeScroll).focus({preventScroll:true});
+  }
+}
+function openDocumentFind(query?:string,preferredLine?:number,preferredColumn=1,matchCase?:boolean){
+  if(!activeTab())return;
+  const wasHidden=findPanel.hidden;
+  if(wasHidden){
+    const fromEditor=document.activeElement?.closest('.editor-pane');
+    findScope=hasSourceFind()&&(!hasRenderedFind()||fromEditor)?'source':'rendered';
+  }
+  if(query!==undefined)findInput.value=query.slice(0,512);
+  if(matchCase!==undefined){findMatchCase=matchCase;findCase.setAttribute('aria-pressed',String(matchCase));}
+  findPanel.hidden=false;findButton.classList.add('active');findButton.setAttribute('aria-expanded','true');
+  appShell.classList.add('document-find-open');syncFindScope();
+  refreshDocumentFind(wasHidden||query!==undefined,wasHidden||query!==undefined,preferredLine,preferredColumn);
+  findInput.focus();findInput.select();
+}
+findButton.setAttribute('aria-expanded','false');
+findButton.setAttribute('aria-controls','document-find');
+previewScroll.tabIndex=-1;officeScroll.tabIndex=-1;
+findButton.addEventListener('click',()=>openDocumentFind());
+findInput.addEventListener('input',()=>scheduleDocumentFind(true,true));
+findScopeSelect.addEventListener('change',()=>{findScope=findScopeSelect.value as FindScope;refreshDocumentFind(true,true);findInput.focus();});
+findCase.addEventListener('click',()=>{findMatchCase=!findMatchCase;findCase.setAttribute('aria-pressed',String(findMatchCase));refreshDocumentFind(true,true);findInput.focus();});
+findPrev.addEventListener('click',()=>{moveDocumentFind(-1);findInput.focus();});
+findNext.addEventListener('click',()=>{moveDocumentFind(1);findInput.focus();});
+document.querySelector('#document-find-close')!.addEventListener('click',()=>closeDocumentFind(true));
+// Capture before Monaco or the native textarea's key handlers. Do not steal shortcuts from modals.
+window.addEventListener('keydown',event=>{
+  if(event.isComposing||!activeTab()||!utilityModal.hidden||!settingsModal.hidden||!confirmModal.hidden)return;
+  const target=event.target as HTMLElement|null;
+  if(target?.closest('.project-search,.project-replace,.shortcut-capture'))return;
+  if((event.ctrlKey||event.metaKey)&&!event.shiftKey&&!event.altKey&&event.key.toLowerCase()==='f'){
+    event.preventDefault();event.stopImmediatePropagation();openDocumentFind();return;
+  }
+  if(findPanel.hidden)return;
+  if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closeDocumentFind(true);return;}
+  if(event.key==='F3'||(event.key==='Enter'&&target===findInput)){
+    event.preventDefault();event.stopImmediatePropagation();moveDocumentFind(event.shiftKey?-1:1);
+  }
+},true);
+
 function activeTab() {
   return tabs.find((tab) => tab.id === activeTabId) || null;
 }
@@ -465,7 +628,7 @@ async function closeTabs(ids: string[]) {
   const dirtyTabs = candidates.filter((tab) => tab.dirty);
   if (dirtyTabs.length && !window.confirm(`${dirtyTabs.length} 个标签包含未保存内容。关闭后仍可从历史版本恢复，确定继续吗？`)) return;
   await Promise.all(dirtyTabs.filter((tab) => tab.kind === 'text' && tab.model).map((tab) => window.qingyue.saveHistory({
-    identity: tab.path || tab.id, name: tab.name, content: tab.model!.getValue(),
+    identity: tab.path || tab.id, name: tab.name, content: textWithAssets(tab),
   })));
   const activeIndex = tabs.findIndex((tab) => tab.id === activeTabId);
   const activeClosing = ids.includes(activeTabId);
@@ -559,6 +722,7 @@ function applyOfficeTab(tab: TabState) {
 
 function activateTab(id: string) {
   if (id === activeTabId && activeTab()) return;
+  closeDocumentFind();
   if (window.speechSynthesis.speaking || speechPaused) stopSpeech();
   captureActiveTab();
   const tab = tabs.find((item) => item.id === id);
@@ -657,6 +821,12 @@ const md = new MarkdownIt({
   .use(markdownItTaskLists, { enabled: true, label: true, labelAfter: true })
   .use(markdownItKatex)
   .use(markdownItFrontMatter, () => undefined);
+
+md.core.ruler.push('qy-search-source-lines', state => {
+  for (const token of state.tokens) {
+    if (token.map && (token.nesting===1 || token.type==='fence' || token.type==='code_block')) token.attrSet('data-qy-line',String(token.map[0]+1));
+  }
+});
 
 function isAudioReference(reference: string) {
   return /\.(mp3|wav|m4a|ogg|flac)(?:$|[?#])/i.test(reference);
@@ -774,10 +944,11 @@ function renderMarkdown() {
   if (currentDocumentKind !== 'text' || !markdownDocument) return;
   const source = normalizeEmbeddedAudio(editor.getValue());
   const html = md.render(source, { references: embeddedReferences(activeTab()?.embeddedAssets) });
+  clearRenderedHighlights();
   disposeRichBlocks(preview);
   preview.innerHTML = DOMPurify.sanitize(html, {
     ADD_TAGS: ['audio', 'source', 'figure', 'figcaption'],
-    ADD_ATTR: ['target', 'data-local-path', 'aria-hidden', 'checked', 'disabled', 'controls', 'preload', 'type', 'hidden'],
+    ADD_ATTR: ['target', 'data-local-path', 'aria-hidden', 'checked', 'disabled', 'controls', 'preload', 'type', 'hidden', 'data-qy-line'],
     ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|data|qingyue-file):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i,
   });
   if (currentPath) preview.querySelectorAll<HTMLMediaElement>('audio[src],video[src]').forEach((media) => {
@@ -789,6 +960,7 @@ function renderMarkdown() {
     if (message) message.hidden = false;
   }));
   decorateCodeBlocks();
+  scheduleDocumentFind();
   void renderMermaidDiagrams();
   buildOutline();
   renderDocumentMarkers();
@@ -799,6 +971,7 @@ function renderMermaidDiagrams(force = false): Promise<void> {
   const run = async () => {
     if (currentDocumentKind !== 'text' || !markdownDocument || (!force && currentView === 'edit')) return;
     await Promise.all([renderMermaidNow(force), renderRichBlocks(preview, appShell.dataset.theme || 'light')]);
+    scheduleDocumentFind();
   };
   mermaidTask = mermaidTask.then(run, run);
   return mermaidTask;
@@ -1042,7 +1215,7 @@ function applyView(mode: ViewMode) {
   appShell.dataset.view = mode;
   document.querySelectorAll<HTMLButtonElement>('.view-tab').forEach((button) => button.classList.toggle('active', button.dataset.mode === mode));
   if (activeTab()) activeTab()!.view = mode;
-  requestAnimationFrame(() => { editor.layout(); if (mode !== 'edit') void renderMermaidDiagrams(); });
+  requestAnimationFrame(() => { editor.layout(); if (mode !== 'edit') void renderMermaidDiagrams(); if(!findPanel.hidden){syncFindScope();refreshDocumentFind(true,false);} });
   scheduleSessionSave();
 }
 
@@ -1229,7 +1402,7 @@ function renderSheet(index: number) {
   table.append(tbody);
   excelEditor.append(table);
   if (sheet.truncated) showToast('表格较大，轻量模式只显示前 500 行、100 列');
-  updateStats();
+  updateStats();scheduleDocumentFind(true,false);
 }
 
 function populateSheetTabs() {
@@ -1613,6 +1786,7 @@ function showHelp() {
   content.innerHTML = `
     <div class="help-grid">
       <section><i class="codicon codicon-files"></i><div><h3>打开与管理</h3><p>拖入文件，或按 <kbd>Ctrl+O</kbd> 打开。文件夹面板可搜索文件名以及${__LITE__ ? '文本' : '文本、Word、Excel'}内容。</p></div></section>
+      <section><i class="codicon codicon-search"></i><div><h3>当前文档搜索</h3><p>阅读、分栏、编辑及全屏均可 Ctrl+F；所有命中高亮，Enter / F3 下一处，Shift+Enter / Shift+F3 上一处，Esc 清除。分栏可选择阅读或源码定位，Aa 区分大小写。</p></div></section>
       <section><i class="codicon codicon-preview"></i><div><h3>阅读与缩放</h3><p>Markdown 可切换分栏、阅读和全屏。按住 Ctrl 滚轮，或使用右下角按钮缩放。</p></div></section>
       <section><i class="codicon codicon-bookmark"></i><div><h3>书签与批注</h3><p>先把光标放到目标行，再打开书签或批注管理器。列表可跳转、编辑和删除。</p></div></section>
       <section><i class="codicon codicon-history"></i><div><h3>启动与恢复</h3><p>设置中可保存默认布局、选择空白/无文档/恢复历史启动，并选择记住文件夹。全新启动不删除恢复快照，可点“恢复上次标签”找回。</p></div></section>
@@ -2548,44 +2722,55 @@ async function chooseProject() {
   if (root) await loadProject(root);
 }
 
+let projectSearchGeneration=0;
 async function searchProject() {
   if (!projectRoot) return chooseProject();
-  const query = document.querySelector<HTMLInputElement>('#project-query')!.value;
-  if (!query) return;
-  projectResults.innerHTML = '<div class="utility-empty">正在搜索…</div>';
-  const results = await window.qingyue.searchFolder({ root: projectRoot, query, matchCase: document.querySelector<HTMLInputElement>('#project-case')!.checked });
-  projectResults.innerHTML = '';
-  if (!results.length) projectResults.innerHTML = '<div class="utility-empty">没有找到匹配内容</div>';
-  results.forEach((result) => {
-    const row = document.createElement('button'); row.className = 'search-result';
-    const location = result.officeKind === 'xlsx' ? `${result.sheetName || '工作表'} · ${result.row || 1} 行` : result.line ? `第 ${result.line} 行` : '文件名';
-    row.innerHTML = `<strong>${escapeHtml(result.relative)}</strong><small>${escapeHtml(location)}</small><span>${escapeHtml(result.preview)}</span>`;
-    row.addEventListener('click', async () => {
-      await openFile(result.path);
-      if (result.officeKind === 'xlsx') {
-        const sheetIndex = excelSheets.findIndex((sheet) => sheet.name === result.sheetName);
-        if (sheetIndex >= 0) { activeSheetIndex = sheetIndex; populateSheetTabs(); renderSheet(sheetIndex); }
-        requestAnimationFrame(() => {
-          const cell = excelEditor.querySelector<HTMLElement>(`td[data-row="${result.row}"][data-column="${result.cellColumn}"]`);
-          cell?.scrollIntoView({ block: 'center', inline: 'center' }); cell?.focus(); cell?.classList.add('search-hit-flash');
-          window.setTimeout(() => cell?.classList.remove('search-hit-flash'), 1600);
-        });
-      } else if (result.officeKind === 'docx') {
-        const walker = document.createTreeWalker(wordEditor, NodeFilter.SHOW_TEXT);
-        const needle = document.querySelector<HTMLInputElement>('#project-query')!.value;
-        let node: Node | null;
-        while ((node = walker.nextNode())) {
-          const source = node.textContent || '';
-          const offset = document.querySelector<HTMLInputElement>('#project-case')!.checked ? source.indexOf(needle) : source.toLocaleLowerCase().indexOf(needle.toLocaleLowerCase());
-          if (offset < 0) continue;
-          const range = document.createRange(); range.setStart(node, offset); range.setEnd(node, offset + needle.length);
-          const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
-          (node.parentElement as HTMLElement | null)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); break;
+  const query=document.querySelector<HTMLInputElement>('#project-query')!.value;
+  if(!query)return;
+  if(query.length>512)return showToast('搜索词最多 512 字符','error');
+  const root=projectRoot,matchCase=document.querySelector<HTMLInputElement>('#project-case')!.checked,generation=++projectSearchGeneration;
+  projectResults.innerHTML='<div class="utility-empty">正在搜索…</div>';
+  try{
+    const results=await window.qingyue.searchFolder({root,query,matchCase});
+    if(generation!==projectSearchGeneration||root!==projectRoot)return;
+    projectResults.replaceChildren();
+    const status=document.createElement('div');status.className='project-search-summary';
+    status.textContent=results.length?(results.length>=500?'显示前 500 条匹配':'找到 '+results.length+' 条匹配'):'没有找到匹配内容';
+    projectResults.append(status);
+    results.forEach(result=>{
+      const row=document.createElement('button');row.className='search-result';
+      const location=result.matchKind==='filename'?'文件名匹配':result.officeKind==='xlsx'?(result.sheetName||'工作表')+' · '+(result.row||1)+' 行':result.line?'第 '+result.line+' 行 · 第 '+result.column+' 列':'文件名';
+      const filename=document.createElement('strong');appendHighlightedText(filename,result.relative,query,matchCase);
+      const loc=document.createElement('small');loc.textContent=location;
+      const snippet=document.createElement('span');appendHighlightedText(snippet,result.preview,query,matchCase);
+      row.append(filename,loc,snippet);
+      row.addEventListener('click',async()=>{
+        await openFile(result.path);
+        if(currentPath?.toLowerCase()!==result.path.toLowerCase())return;
+        if(result.matchKind==='filename')return;
+        if(result.officeKind==='xlsx'){
+          const sheetIndex=excelSheets.findIndex(sheet=>sheet.name===result.sheetName);
+          if(sheetIndex>=0){activeSheetIndex=sheetIndex;populateSheetTabs();renderSheet(sheetIndex);}
+          openDocumentFind(query,undefined,1,matchCase);
+          const cell=excelEditor.querySelector<HTMLElement>('td[data-row="'+Number(result.row)+'"][data-column="'+Number(result.cellColumn)+'"]');
+          const at=renderedFindMatches.findIndex(hit=>cell?.contains(hit.range.startContainer));
+          if(at>=0){findIndex=at;paintFind();revealFind();}else cell?.scrollIntoView({block:'center',inline:'center'});
+        }else if(result.officeKind==='docx'){
+          openDocumentFind(query,undefined,1,matchCase);
+        }else if(result.line){
+          if(currentView==='split')editor.focus();
+          openDocumentFind(query,result.line,result.column,matchCase);
+          if(!findLength()&&currentView==='preview'){
+            applyView('split');findScope='source';refreshDocumentFind(true,true,result.line,result.column);
+            if(findLength())showToast('匹配位于 Markdown 源码，已在分栏中定位');
+          }
         }
-      } else if (result.line) jumpToSourceLine(result.line);
+      });
+      projectResults.append(row);
     });
-    projectResults.append(row);
-  });
+  }catch(error){
+    if(generation===projectSearchGeneration&&root===projectRoot){projectResults.textContent='搜索失败：'+String(error);showToast('文件夹搜索失败','error');}
+  }
 }
 
 async function replaceProject() {
@@ -2645,6 +2830,7 @@ function restoreWorkspaceState(session: SavedSession | null) {
 }
 
 function showEmptyWorkspace() {
+  closeDocumentFind();
   editor.setModel(null);
   activeTabId = ''; currentPath = null; currentName = ''; dirty = false;
   appShell.dataset.empty = 'true';
@@ -2785,6 +2971,7 @@ editor.onDidChangeModelContent(() => {
   if (!loadingContent) setDirty(true);
   scheduleRender();
   updateStats();
+  if(!loadingContent)scheduleDocumentFind();
 });
 
 editor.onDidChangeCursorPosition(({ position }) => {
@@ -2838,7 +3025,7 @@ previewScroll.addEventListener('wheel', (event) => {
   setPreviewZoom(previewZoom + (event.deltaY < 0 ? .1 : -.1));
 }, { passive: false });
 
-wordEditor.addEventListener('input', () => { if (currentDocumentKind === 'docx') { setDirty(true); updateStats(); } });
+wordEditor.addEventListener('input', () => { if (currentDocumentKind === 'docx') { setDirty(true); updateStats(); scheduleDocumentFind(); } });
 excelEditor.addEventListener('input', (event) => {
   const cell = (event.target as HTMLElement).closest<HTMLTableCellElement>('td[data-row][data-column]');
   const sheet = excelSheets[activeSheetIndex];
@@ -2850,7 +3037,7 @@ excelEditor.addEventListener('input', (event) => {
   if (value === cell.dataset.original) excelChanges.delete(key);
   else excelChanges.set(key, { sheetName: sheet.name, row, column, value, original: cell.dataset.original || '' });
   setDirty(excelChanges.size > 0);
-  updateStats();
+  updateStats();scheduleDocumentFind();
 });
 
 officeScroll.addEventListener('scroll', () => {
@@ -3053,7 +3240,7 @@ window.qingyue.onRequestClose(async () => {
   try {
     captureActiveTab();
     await window.qingyue.saveSession(serializeSession());
-    await Promise.all(tabs.filter((tab) => tab.dirty && tab.kind === 'text' && tab.model).map((tab) => window.qingyue.saveHistory({ identity: tab.path || tab.id, name: tab.name, content: tab.model!.getValue() })));
+    await Promise.all(tabs.filter((tab) => tab.dirty && tab.kind === 'text' && tab.model).map((tab) => window.qingyue.saveHistory({ identity: tab.path || tab.id, name: tab.name, content: textWithAssets(tab) })));
     window.qingyue.respondToClose(true);
   } catch {
     const choice = await confirmBeforeDestructive('自动恢复数据写入失败。仍然退出可能丢失未保存内容。');

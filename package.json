@@ -1,6 +1,6 @@
 {
   "name": "qingyue-markdown",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0-beta.2",
   "description": "轻阅",
   "repository": "https://github.com/HeYun0576/qingyue",
   "main": "electron/main.cjs",

@@ -1,5 +1,6 @@
 // Small, local-only text editor used by the Lite build. No Monaco or language workers.
 import './lite-icons.css';
+import {firstAtOrAfter,type SearchMatch} from '../electron/search-core.mjs';
 type Position = { lineNumber: number; column: number };
 export class Range {
   constructor(public startLineNumber: number, public startColumn: number, public endLineNumber: number, public endColumn: number) {}
@@ -55,43 +56,30 @@ class LiteEditor {
   private cursorListeners: Array<(event: { position: Position }) => void> = [];
   private scrollListeners: Array<(event: { scrollTopChanged: boolean; scrollTop: number }) => void> = [];
   private decorations: Array<any> = [];
+  private searchLayer:HTMLElement;
+  private searchMatches:SearchMatch[]=[];
+  private currentSearch=-1;
+  private searchLines:number[]=[];
+  private searchText='';
   constructor(host: HTMLElement, options: any) {
     this.model = options.model;
     host.classList.add('lite-editor');
-    host.innerHTML = '<div class="lite-find" hidden><input aria-label="查找文本" placeholder="查找文本，Enter 下一处"><button type="button">关闭</button></div><div class="lite-gutter"></div><textarea class="lite-input" aria-label="文本编辑器" spellcheck="false"></textarea>';
+    host.innerHTML = '<div class="lite-gutter"></div><textarea class="lite-input" aria-label="文本编辑器" spellcheck="false"></textarea><div class="lite-search-layer" aria-hidden="true"></div>';
     this.textarea = host.querySelector('textarea')!;
     this.gutter = host.querySelector('.lite-gutter')!;
     this.textarea.value = this.model?.getValue() || '';
-    const find = host.querySelector<HTMLElement>('.lite-find')!;
-    const query = find.querySelector('input')!;
-    find.querySelector('button')!.onclick = () => { find.hidden = true; this.focus(); };
-    query.onkeydown = (event) => {
-      if (event.key === 'Escape') { find.hidden = true; this.focus(); }
-      if (event.key !== 'Enter' || !query.value) return;
-      const text = this.textarea.value.toLowerCase();
-      const value = query.value.toLowerCase();
-      const start = event.shiftKey ? text.lastIndexOf(value, Math.max(0, this.textarea.selectionStart - 1)) : text.indexOf(value, this.textarea.selectionEnd);
-      const found = start < 0 ? text.indexOf(value) : start;
-      if (found >= 0) {
-        this.textarea.setSelectionRange(found, found + query.value.length);
-        this.revealLineInCenter(this.model?.position(found).lineNumber || 1);
-        this.emitCursor();
-      }
-    };
+    this.searchLayer=host.querySelector<HTMLElement>('.lite-search-layer')!;
     this.textarea.addEventListener('input', () => {
       this.model?.change(this.textarea.value);
       this.changed();
     });
     this.textarea.addEventListener('scroll', () => {
-      this.paintGutter();
+      this.paintGutter();this.paintSearch();
       this.scrollListeners.forEach((listener) => listener({ scrollTopChanged: true, scrollTop: this.textarea.scrollTop }));
     });
     for (const name of ['keyup', 'click', 'select']) this.textarea.addEventListener(name, () => this.emitCursor());
     this.textarea.addEventListener('keydown', (event) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
-        event.preventDefault(); find.hidden = false; query.focus(); query.select(); return;
-      }
-      if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase()) && this.model) {
+       if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase()) && this.model) {
         event.preventDefault();
         const redo = event.key.toLowerCase() === 'y' || event.shiftKey;
         const stack = redo ? this.model.redoStack : this.model.undoStack;
@@ -106,10 +94,10 @@ class LiteEditor {
         this.executeEdits('indent', [{ range: this.getSelection(), text: '  ' }]);
       }
     });
-    new ResizeObserver(() => this.paintGutter()).observe(host);
+    new ResizeObserver(() => {this.paintGutter();this.paintSearch();}).observe(host);
     this.paintGutter();
   }
-  private changed() { this.paintGutter(); this.contentListeners.forEach((listener) => listener()); this.emitCursor(); }
+  private changed() { this.searchMatches=[];this.currentSearch=-1;this.paintSearch();this.paintGutter(); this.contentListeners.forEach((listener) => listener()); this.emitCursor(); }
   private emitCursor() { this.cursorListeners.forEach((listener) => listener({ position: this.getPosition() })); }
   private paintGutter() {
     const lineHeight = 23;
@@ -127,9 +115,58 @@ class LiteEditor {
       this.gutter.append(row);
     }
   }
+  getSearchText(){return this.textarea.value;}
+  setSearchMatches(matches:SearchMatch[],active:number){
+    const text=this.textarea.value;
+    if(this.searchText!==text){
+      this.searchText=text;this.searchLines=[0];
+      for(let i=0;i<text.length;i++)if(text.charCodeAt(i)===10)this.searchLines.push(i+1);
+    }
+    this.searchMatches=matches;this.currentSearch=active;this.paintSearch();
+  }
+  private paintSearch(){
+    this.searchLayer.replaceChildren();
+    if(!this.searchMatches.length||this.searchText!==this.textarea.value)return;
+    const lineHeight=23,first=Math.max(0,Math.floor((this.textarea.scrollTop-22)/lineHeight));
+    const last=Math.min(this.searchLines.length,first+Math.ceil(this.textarea.clientHeight/lineHeight)+3);
+    this.searchLayer.style.width=this.textarea.clientWidth+'px';
+    this.searchLayer.style.height=this.textarea.clientHeight+'px';
+    let index=firstAtOrAfter(this.searchMatches,this.searchLines[first]||0);
+    for(let line=first;line<last;line++){
+      const start=this.searchLines[line],end=line+1<this.searchLines.length?this.searchLines[line+1]-1:this.searchText.length;
+      if(end<=start)continue;
+      while(index<this.searchMatches.length&&this.searchMatches[index].end<=start)index++;
+      let cursor=start,matchIndex=index;
+      const row=document.createElement('div');row.className='lite-search-row';
+      row.style.top=(22+line*lineHeight-this.textarea.scrollTop)+'px';
+      row.style.left=(8-this.textarea.scrollLeft)+'px';
+      // Only render matching visible lines; source remains an ordinary editable textarea.
+      if(!this.searchMatches[matchIndex]||this.searchMatches[matchIndex].start>=end)continue;
+      while(matchIndex<this.searchMatches.length&&this.searchMatches[matchIndex].start<end){
+        const hit=this.searchMatches[matchIndex],a=Math.max(start,hit.start),b=Math.min(end,hit.end);
+        if(a>cursor)row.append(document.createTextNode(this.searchText.slice(cursor,a)));
+        if(b>a){const mark=document.createElement('span');mark.className=matchIndex===this.currentSearch?'lite-search-current':'lite-search-match';mark.textContent=this.searchText.slice(a,b);row.append(mark);}
+        cursor=Math.max(cursor,b);matchIndex++;
+      }
+      this.searchLayer.append(row);
+    }
+  }
+  revealSearchMatch(hit:SearchMatch){
+    let lo=0,hi=this.searchLines.length;
+    while(lo<hi){const mid=(lo+hi)>>1;if(this.searchLines[mid]<=hit.start)lo=mid+1;else hi=mid;}
+    const line=Math.max(0,lo-1);
+    this.textarea.scrollTop=Math.max(0,22+line*23-this.textarea.clientHeight*.36);
+    this.paintGutter();this.paintSearch();
+    const mark=this.searchLayer.querySelector<HTMLElement>('.lite-search-current');
+    if(mark){
+      const rect=mark.getBoundingClientRect(),view=this.textarea.getBoundingClientRect();
+      if(rect.left<view.left+8||rect.right>view.left+this.textarea.clientWidth-18)this.textarea.scrollLeft+=rect.left-view.left-this.textarea.clientWidth*.25;
+    }
+    this.paintSearch();
+  }
   getModel() { return this.model; }
   setModel(model: TextModel | null) {
-    this.model = model; this.textarea.value = model?.getValue() || ''; this.textarea.scrollTop = 0; this.paintGutter();
+    this.model = model; this.textarea.value = model?.getValue() || ''; this.textarea.scrollTop = 0;this.textarea.scrollLeft=0;this.searchMatches=[];this.currentSearch=-1;this.searchLines=[];this.searchText='';this.paintSearch(); this.paintGutter();
   }
   getValue() { return this.model?.getValue() || ''; }
   getPosition() { return this.model?.position(this.textarea.selectionStart) || { lineNumber: 1, column: 1 }; }
@@ -152,7 +189,7 @@ class LiteEditor {
     this.textarea.setSelectionRange(caret, caret); this.changed();
   }
   updateOptions(_options: any) { /* Fixed no-wrap native editor avoids costly language services. */ }
-  layout() { this.paintGutter(); }
+  layout() { this.paintGutter();this.paintSearch(); }
   focus() { this.textarea.focus(); }
   getScrollHeight() { return this.textarea.scrollHeight; }
   getLayoutInfo() { return { height: this.textarea.clientHeight }; }
