@@ -1,0 +1,55 @@
+// Reference-style images in a marked, terminal Markdown resource block.
+export const ASSET_ID = /^qy-image-[a-f0-9]{64}$/;
+export const IMAGE_URI = /^data:image\/(?:png|jpeg|webp|gif|bmp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
+export const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+export const MAX_ASSET_CHARS = 16 * 1024 * 1024;
+const START = '\n\n<!-- qingyue:assets:v1 -->\n';
+const END = '\n<!-- /qingyue:assets -->\n';
+export function splitEmbeddedAssets(content) {
+  const empty = () => ({ body: content, assets: new Map() });
+  const match = /(?:\r?\n){2}<!-- qingyue:assets:v1 -->\r?\n([\s\S]*?)\r?\n<!-- \/qingyue:assets -->(?:\r?\n)?$/.exec(content);
+  if (!match || match[1].length > MAX_ASSET_CHARS + 65536) return empty();
+  const assets = new Map();
+  let total = 0;
+  for (const line of match[1].split(/\r?\n/)) {
+    const item = /^\[(qy-image-[a-f0-9]{64})\]: (data:image\/[^\s]+)$/.exec(line);
+    if (!item || !IMAGE_URI.test(item[2]) || assets.has(item[1]) || imageBytes(item[2]) > MAX_IMAGE_BYTES) return empty();
+    total += item[2].length;
+    if (total > MAX_ASSET_CHARS || assets.size >= 256) return empty();
+    assets.set(item[1], item[2]);
+  }
+  return { body: content.slice(0, match.index), assets };
+}
+export function serializeEmbeddedAssets(body, assets) {
+  if (!assets?.size) return body;
+  let total = 0;
+  const lines = [];
+  for (const [id, uri] of assets) {
+    if (!ASSET_ID.test(id) || !IMAGE_URI.test(uri) || imageBytes(uri) > MAX_IMAGE_BYTES) throw new Error('图片资源格式无效');
+    total += uri.length;
+    if (total > MAX_ASSET_CHARS || lines.length >= 256) throw new Error('文档图片资源超过容量限制');
+    lines.push('[' + id + ']: ' + uri);
+  }
+  return body + START + lines.join('\n') + END;
+}
+export function embeddedReferences(assets) {
+  const references = Object.create(null);
+  for (const [id, uri] of assets || []) references[id.toUpperCase()] = { href: uri, title: '' };
+  return references;
+}
+export function imageBytes(uri) {
+  const payload = uri.slice(uri.indexOf(',') + 1);
+  return Math.floor(payload.length * 3 / 4) - (payload.endsWith('==') ? 2 : payload.endsWith('=') ? 1 : 0);
+}
+export function addEmbeddedAsset(assets, id, uri) {
+  if (!ASSET_ID.test(id) || !IMAGE_URI.test(uri) || imageBytes(uri) > MAX_IMAGE_BYTES) throw new Error('图片格式无效或超过 6 MiB');
+  if (assets.has(id)) {
+    if (assets.get(id) !== uri) throw new Error('图片资源标识冲突');
+    return false;
+  }
+  let size = uri.length;
+  for (const value of assets.values()) size += value.length;
+  if (size > MAX_ASSET_CHARS || assets.size >= 256) throw new Error('文档图片编码总量超过 16 MiB，请分拆文档或压缩图片');
+  assets.set(id, uri);
+  return true;
+}

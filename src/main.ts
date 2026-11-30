@@ -12,6 +12,8 @@ import 'katex/dist/katex.min.css';
 import 'monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.css';
 import './styles.css';
 import { readStartupSettings, type StartupSettings } from './startup-policy';
+import { splitEmbeddedAssets, serializeEmbeddedAssets, embeddedReferences, addEmbeddedAsset, imageBytes, MAX_IMAGE_BYTES } from '../electron/embedded-assets.mjs';
+import { imageExtensions, prepareImage, assetAlt } from './assets/images';
 
 if (!__LITE__) await import('./editor-workers');
 
@@ -30,6 +32,7 @@ interface TabState {
   dirty: boolean;
   largeMode: boolean;
   model?: monaco.editor.ITextModel;
+  embeddedAssets?: Map<string, string>;
   docxHtml?: string;
   sheets?: ExcelSheetData[];
   excelChanges?: Map<string, ExcelChange>;
@@ -75,6 +78,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <button class="icon-button" id="diff-button" title="与其他文件对比">${icons.split}</button>`}
         <button class="icon-button" id="export-button" title="导出 Markdown"><i class="codicon codicon-export"></i></button>
         <button class="icon-button" id="insert-button" title="插入图片、音频或附件"><i class="codicon codicon-attach"></i></button>
+        <button class="icon-button" id="assets-button" title="文档图片资源"><i class="codicon codicon-file-media"></i></button>
         ${__LITE__ ? '' : '<button class="icon-button" id="creative-button" title="白板、思维导图与图片工具"><i class="codicon codicon-symbol-color"></i></button>'}
         <button class="icon-button" id="help-button" title="使用帮助"><i class="codicon codicon-question"></i></button>
         <button class="icon-button" id="settings-button" title="便携版与文件关联">${icons.settings}</button>
@@ -575,9 +579,10 @@ function createTextTab(name: string, filePath: string | null, content: string, e
   const language = languageFor(name);
   const tabId = forcedId || newTabId();
   const uri = monaco.Uri.parse(`qingyue:///documents/${encodeURIComponent(name)}?tab=${encodeURIComponent(tabId)}`);
-  const model = monaco.editor.createModel(content, language, uri);
+  const parsed = isMarkdownName(name) && !largeMode ? splitEmbeddedAssets(content) : { body: content, assets: new Map<string, string>() };
+  const model = monaco.editor.createModel(parsed.body, language, uri);
   const tab: TabState = {
-    id: tabId, kind: 'text', path: filePath, name, encoding, dirty: recovered, largeMode, model,
+    id: tabId, kind: 'text', path: filePath, name, encoding, dirty: recovered, largeMode, model, embeddedAssets: parsed.assets,
     activeSheetIndex: 0, officeCopyRequired: false, view: isMarkdownName(name) && !largeMode ? startupSettings.defaultView : 'edit', previewScrollTop: 0,
     cursorLine: 1, cursorColumn: 1, bookmarks: [], annotations: [],
   };
@@ -589,6 +594,10 @@ function createTextTab(name: string, filePath: string | null, content: string, e
 
 async function closeTab(id: string) {
   await closeTabs([id]);
+}
+
+function textWithAssets(tab = activeTab()) {
+  return serializeEmbeddedAssets(tab?.model?.getValue() || '', tab?.embeddedAssets);
 }
 
 function serializeSession() {
@@ -604,7 +613,7 @@ function serializeSession() {
     tabs: tabs.map((tab) => ({
       id: tab.id, kind: tab.kind, path: tab.path, name: tab.name, encoding: tab.encoding, dirty: tab.dirty,
       largeMode: tab.largeMode,
-      content: tab.kind === 'text' && tab.model && !tab.largeMode && (tab.dirty || !tab.path) ? tab.model.getValue() : undefined,
+      content: tab.kind === 'text' && tab.model && !tab.largeMode && (tab.dirty || !tab.path) ? textWithAssets(tab) : undefined,
       docxHtml: tab.kind === 'docx' && tab.dirty ? tab.docxHtml : undefined,
       excelChanges: tab.kind === 'xlsx' ? [...(tab.excelChanges || new Map()).values()] : undefined,
       officeCopyRequired: tab.officeCopyRequired, view: tab.view, previewScrollTop: tab.previewScrollTop,
@@ -623,7 +632,7 @@ function scheduleHistorySnapshot() {
   window.clearTimeout(historyTimer);
   historyTimer = window.setTimeout(() => {
     const tab = activeTab();
-    if (tab?.dirty && tab.kind === 'text' && tab.model) window.qingyue.saveHistory({ identity: tab.path || tab.id, name: tab.name, content: tab.model.getValue() }).catch(() => undefined);
+    if (tab?.dirty && tab.kind === 'text' && tab.model) window.qingyue.saveHistory({ identity: tab.path || tab.id, name: tab.name, content: textWithAssets(tab) }).catch(() => undefined);
   }, 5000);
 }
 
@@ -759,7 +768,7 @@ function toAssetUrl(filePath: string) {
 function renderMarkdown() {
   if (currentDocumentKind !== 'text' || !markdownDocument) return;
   const source = normalizeEmbeddedAudio(editor.getValue());
-  const html = md.render(source);
+  const html = md.render(source, { references: embeddedReferences(activeTab()?.embeddedAssets) });
   preview.innerHTML = DOMPurify.sanitize(html, {
     ADD_TAGS: ['audio', 'source', 'figure', 'figcaption'],
     ADD_ATTR: ['target', 'data-local-path', 'aria-hidden', 'checked', 'disabled', 'controls', 'preload', 'type', 'hidden'],
@@ -1270,7 +1279,7 @@ async function saveCurrent(saveAs = false): Promise<boolean> {
   if (!destination || saveAs) destination = await window.qingyue.saveAsDialog(currentName === '欢迎使用轻阅.md' ? '未命名.md' : currentName);
   if (!destination) return false;
   try {
-    const result = await window.qingyue.writeFile({ path: destination, content: editor.getValue(), encoding: currentEncoding });
+    const result = await window.qingyue.writeFile({ path: destination, content: textWithAssets(), encoding: currentEncoding });
     const newName = result.name || destination.split(/[\\/]/).pop() || currentName;
     if (destination !== currentPath || newName !== currentName) {
       currentPath = destination;
@@ -1475,7 +1484,7 @@ async function showHistory() {
     const restore = document.createElement('button'); restore.className = 'button ghost'; restore.textContent = '恢复到新标签';
     restore.addEventListener('click', async () => {
       const snapshot = await window.qingyue.readHistory({ identity: currentIdentity(), file: item.file });
-      createTextTab(`${snapshot.name}-恢复`, null, snapshot.content, 'utf8', false, true);
+      createTextTab(isMarkdownName(snapshot.name) ? snapshot.name.replace(/(\.[^.]+)$/, '-恢复$1') : `${snapshot.name}-恢复`, null, snapshot.content, 'utf8', false, true);
       utilityModal.hidden = true;
     });
     row.append(restore); content.append(row);
@@ -1564,7 +1573,7 @@ function showHelp() {
       <section><i class="codicon codicon-unmute"></i><div><h3>朗读</h3><p>点击“朗读”选择系统语音并拖动进度。未选文字时，从当前可见段落或编辑光标处开始。</p></div></section>
       <section><i class="codicon codicon-keyboard"></i><div><h3>阅读按键</h3><p><kbd>←</kbd>/<kbd>→</kbd>、<kbd>PageUp</kbd>/<kbd>PageDown</kbd> 整页翻阅；<kbd>↑</kbd>/<kbd>↓</kbd> 小幅滚动。</p></div></section>
       ${__LITE__ ? '<section><i class="codicon codicon-edit"></i><div><h3>轻量编辑</h3><p>使用精简文本编辑器，不加载 IDE 语言服务。Ctrl+F 查找，Enter 下一处，Shift+Enter 上一处；单文件上限 32 MB。</p></div></section>' : '<section><i class="codicon codicon-symbol-color"></i><div><h3>白板与导图</h3><p>点击顶部调色板图标，新建本地白板、思维导图，或打开图片和音频。所有内容都保存在本机。</p></div></section>'}
-      <section><i class="codicon codicon-attach"></i><div><h3>插入附件</h3><p>在 Markdown 中点击回形针，附件会复制到同名 .assets 文件夹并插入相对链接。</p></div></section>
+      <section><i class="codicon codicon-attach"></i><div><h3>插入附件</h3><p>在 Markdown 中点击回形针、拖入图片或粘贴截图，图片默认内嵌保存；音频和其他附件仍使用同名 .assets 文件夹。</p></div></section>
     </div>
     <div class="shortcut-grid">
       <span><kbd>${shortcutDisplay(shortcutFor('bookmark'))}</kbd> 添加/移除书签</span><span><kbd>${shortcutDisplay(shortcutFor('annotation'))}</kbd> 快速批注</span>
@@ -1849,23 +1858,122 @@ function isDroppedFileOpenable(filePath: string) {
   return droppedOpenExtensions.has(extensionOf(filePath)) || ['dockerfile', 'makefile', 'license', 'readme'].includes(base);
 }
 
+async function insertImageBytes(bytes: Uint8Array, name: string, expectedTab = activeTab()) {
+  const resource = await prepareImage(bytes, name);
+  if (!expectedTab?.model || activeTab() !== expectedTab || !markdownDocument) throw new Error('文档已切换，请重新插入图片');
+  const assets = expectedTab.embeddedAssets ||= new Map();
+  addEmbeddedAsset(assets, resource.id, resource.uri);
+  const position = editor.getPosition() || { lineNumber: 1, column: 1 };
+  editor.executeEdits('insert-embedded-image', [{ range: new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column), text: '\n![' + assetAlt(name) + '][' + resource.id + ']\n', forceMoveMarkers: true }]);
+  setDirty(true);
+  editor.focus(); showToast('已内嵌图片：' + name);
+}
+
 async function insertAttachment(sourcePath?: string) {
   if (currentDocumentKind !== 'text' || !markdownDocument) return showToast('请先打开 Markdown 文件');
-  if (!currentPath && !(await saveCurrent(true))) return;
-  if (!currentPath) return;
+  const tab = activeTab();
   const selected = sourcePath || await window.qingyue.openDialog(); if (!selected) return;
+  if (activeTab() !== tab) return;
   try {
+    if (imageExtensions.has(extensionOf(selected))) {
+      const stat = await window.qingyue.statFile(selected);
+      if (stat.size > MAX_IMAGE_BYTES) throw new Error('单张图片须小于等于 6 MiB，请先压缩');
+      await insertImageBytes(await window.qingyue.readBinary(selected), stat.name, tab);
+      return;
+    }
+    if (!currentPath && !(await saveCurrent(true))) return;
+    if (!currentPath || activeTab() !== tab) return;
     const attached = await window.qingyue.attachFile({ source: selected, documentPath: currentPath });
+    if (activeTab() !== tab) return;
     const extension = extensionOf(attached.name);
     const reference = encodeURI(attached.relative);
     const isAudio = isAudioReference(attached.name);
     const markup = droppedInsertExtensions.has(extension)
-      ? `![${isAudio ? '音频：' : ''}${attached.name}](${reference})`
-      : `[附件：${attached.name}](${reference})`;
+      ? '![' + (isAudio ? '音频：' : '') + assetAlt(attached.name) + '](' + reference + ')'
+      : '[附件：' + assetAlt(attached.name) + '](' + reference + ')';
     const position = editor.getPosition() || { lineNumber: 1, column: 1 };
-    editor.executeEdits('insert-attachment', [{ range: new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column), text: `\n${markup}\n`, forceMoveMarkers: true }]);
-    editor.focus(); showToast(`已复制并插入 ${attached.name}`);
+    editor.executeEdits('insert-attachment', [{ range: new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column), text: '\n' + markup + '\n', forceMoveMarkers: true }]);
+    editor.focus(); showToast('已复制并插入 ' + attached.name);
   } catch (error) { showToast(error instanceof Error ? error.message : String(error), 'error'); }
+}
+
+window.addEventListener('paste', async (event) => {
+  if (!markdownDocument || currentDocumentKind !== 'text' || !(event.target as Element | null)?.closest?.('.editor-pane')) return;
+  const images = [...(event.clipboardData?.files || [])].filter(file => file.type.startsWith('image/'));
+  if (!images.length) return;
+  event.preventDefault(); event.stopPropagation();
+  const tab = activeTab();
+  for (const image of images) {
+    try {
+      if (image.size > MAX_IMAGE_BYTES) throw new Error('单张图片须小于等于 6 MiB');
+      await insertImageBytes(new Uint8Array(await image.arrayBuffer()), image.name || '截图.png', tab);
+    } catch (error) { showToast(String(error), 'error'); break; }
+  }
+}, true);
+
+async function migrateLegacyImages() {
+  const tab = activeTab();
+  if (!tab?.model || !tab.path || !markdownDocument) return showToast('请先保存 Markdown 文档');
+  const original = tab.model.getValue();
+  const assets = new Map(tab.embeddedAssets || []);
+  const lines = original.split('\n');
+  let fence = '';
+  let count = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const marker = /^\s{0,3}(\x60{3,}|~{3,})/.exec(lines[i]);
+    if (marker) {
+      if (!fence) fence = marker[1];
+      else if (marker[1][0] === fence[0] && marker[1].length >= fence.length && /^\s{0,3}(?:\x60{3,}|~{3,})\s*$/.test(lines[i])) fence = '';
+      continue;
+    }
+    if (fence) continue;
+    const match = /^(\s*)!\[([^\]]*)\]\(([^()\s]+)\)\s*$/.exec(lines[i]);
+    if (!match || !isRelativeReference(match[3]) || !/\.assets[\\/]/i.test(match[3]) || !imageExtensions.has(extensionOf(match[3]))) continue;
+    const name = decodeURIComponent(match[3].split(/[\\/]/).pop() || 'image.png');
+    const bytes = await window.qingyue.readDocumentImage({ documentPath: tab.path, reference: match[3] });
+    const prepared = await prepareImage(bytes, name);
+    addEmbeddedAsset(assets, prepared.id, prepared.uri);
+    lines[i] = match[1] + '![' + match[2] + '][' + prepared.id + ']';
+    count++;
+  }
+  if (activeTab() !== tab || tab.model.getValue() !== original) throw new Error('迁移过程中内容已变化，请重试');
+  if (!count) return showToast('未找到可迁移的独立 .assets 图片引用');
+  tab.embeddedAssets = assets;
+  const lastLine = tab.model.getLineCount();
+  const lastColumn = (original.split('\n').pop() || '').length + 1;
+  editor.executeEdits('migrate-embedded-images', [{ range: new monaco.Range(1, 1, lastLine, lastColumn), text: lines.join('\n'), forceMoveMarkers: true }]);
+  setDirty(true);
+  showToast('已迁移 ' + count + ' 张图片，保存后生效；原图片文件保留');
+}
+
+function showEmbeddedAssets() {
+  if (!markdownDocument) return showToast('请先打开 Markdown 文件');
+  const tab = activeTab();
+  const assets = tab?.embeddedAssets || new Map<string, string>();
+  const root = showUtility('文档图片资源');
+  const info = document.createElement('p');
+  info.textContent = assets.size + ' 张内嵌图片 · ' + ([...assets.values()].reduce((n, uri) => n + imageBytes(uri), 0) / 1048576).toFixed(2) + ' MiB · 随 MD 文件保存';
+  root.append(info);
+  const migrate = document.createElement('button'); migrate.className = 'button ghost'; migrate.textContent = '迁移旧 .assets 图片';
+  migrate.addEventListener('click', async () => { try { await migrateLegacyImages(); showEmbeddedAssets(); } catch (error) { showToast(String(error), 'error'); } });
+  root.append(migrate);
+  for (const [id, uri] of assets) {
+    const row = document.createElement('div'); row.className = 'utility-row';
+    const image = document.createElement('img'); image.src = uri; image.alt = '内嵌图片'; image.loading = 'lazy'; image.style.cssText = 'width:64px;height:48px;object-fit:contain';
+    const label = document.createElement('span'); label.textContent = id.slice(0, 20) + '… · ' + (imageBytes(uri) / 1024).toFixed(0) + ' KiB';
+    const save = document.createElement('button'); save.className = 'button ghost'; save.textContent = '提取';
+    save.addEventListener('click', async () => {
+      try {
+        const mime = uri.slice(11, uri.indexOf(';'));
+        const extension = mime === 'svg+xml' ? 'svg' : mime === 'jpeg' ? 'jpg' : mime;
+        const destination = await window.qingyue.saveAsDialog(id.slice(0, 20) + '.' + extension);
+        if (!destination) return;
+        const bytes = Uint8Array.from(atob(uri.slice(uri.indexOf(',') + 1)), c => c.charCodeAt(0));
+        await window.qingyue.writeBinary({ path: destination, data: bytes }); showToast('已提取图片');
+      } catch (error) { showToast(String(error), 'error'); }
+    });
+    row.append(image, label, save); root.append(row);
+  }
 }
 
 let fileDragDepth = 0;
@@ -2211,7 +2319,7 @@ function rowsToMarkdownTable(rows: string[][]) {
 }
 
 function documentToMarkdown() {
-  if (currentDocumentKind === 'text') return editor.getValue();
+  if (currentDocumentKind === 'text') return textWithAssets();
   if (currentDocumentKind === 'xlsx') return `# ${excelSheets[activeSheetIndex]?.name || currentName}\n\n${rowsToMarkdownTable(activeExcelRowsForExport())}\n`;
   const blocks = [...wordEditor.children].map((element) => {
     const text = (element as HTMLElement).innerText.trim();
@@ -2688,6 +2796,7 @@ document.querySelector('#validate-button')?.addEventListener('click', () => vali
 document.querySelector('#diff-button')?.addEventListener('click', compareCurrent);
 document.querySelector('#export-button')!.addEventListener('click', showExportMenu);
 document.querySelector('#insert-button')!.addEventListener('click', () => void insertAttachment());
+document.querySelector('#assets-button')!.addEventListener('click', showEmbeddedAssets);
 document.querySelector('#creative-button')?.addEventListener('click', showCreativeMenu);
 document.querySelector('#help-button')!.addEventListener('click', showHelp);
 document.querySelector('#settings-button')!.addEventListener('click', showSettings);

@@ -321,6 +321,8 @@ ipcMain.handle('file:read', async (_event, input) => {
   if (stats.size > limit * 1024 * 1024) throw new Error(`文件超过 ${limit} MB，为避免卡顿暂不打开。`);
   const buffer = await fsp.readFile(resolved);
   const decoded = decodeText(buffer);
+  const { splitEmbeddedAssets } = await import('./embedded-assets.mjs');
+  const bodySize = /\.(md|markdown|mdown|mkd|mdx)$/i.test(resolved) ? Buffer.byteLength(splitEmbeddedAssets(decoded.content).body) : stats.size;
   return {
     path: resolved,
     name: path.basename(resolved),
@@ -328,7 +330,7 @@ ipcMain.handle('file:read', async (_event, input) => {
     encoding: decoded.encoding,
     size: stats.size,
     modifiedAt: stats.mtimeMs,
-    largeMode: stats.size > 8 * 1024 * 1024,
+    largeMode: bodySize > 8 * 1024 * 1024,
   };
 });
 
@@ -357,6 +359,19 @@ ipcMain.handle('file:write-binary', async (_event, payload) => {
   const resolved = path.resolve(payload.path);
   await fsp.writeFile(resolved, Buffer.from(payload.data));
   return { path: resolved, name: path.basename(resolved), size: (await fsp.stat(resolved)).size };
+});
+
+ipcMain.handle('file:read-document-image', async (_event, payload) => {
+  const doc = await fsp.realpath(path.resolve(payload.documentPath));
+  const root = path.dirname(doc);
+  const reference = decodeURIComponent(payload.reference);
+  if (!/^[^:?#]+\.assets[\\/]/i.test(reference) || path.isAbsolute(reference)) throw new Error('仅支持迁移文档相对 .assets 图片');
+  const source = await fsp.realpath(path.resolve(root, reference));
+  const relative = path.relative(root, source);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative) || !/\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(source)) throw new Error('图片资源路径不安全');
+  const stat = await fsp.stat(source);
+  if (!stat.isFile() || stat.size > 6 * 1024 * 1024) throw new Error('图片超过 6 MiB 或无效');
+  return new Uint8Array(await fsp.readFile(source));
 });
 
 ipcMain.handle('file:attach', async (_event, payload) => {

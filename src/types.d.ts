@@ -71,6 +71,7 @@ interface Window {
     statFile(filePath: string): Promise<{ path: string; name: string; size: number; modifiedAt: number; isFile: boolean }>;
     readBinary(filePath: string): Promise<Uint8Array>;
     writeBinary(payload: { path: string; data: Uint8Array }): Promise<{ path: string; name: string; size: number }>;
+    readDocumentImage(payload: { documentPath: string; reference: string }): Promise<Uint8Array>;
     attachFile(payload: { source: string; documentPath: string }): Promise<{ path: string; name: string; relative: string }>;
     readDocx(filePath: string): Promise<DocxFile>;
     writeDocx(payload: { path: string; blocks: unknown[] }): Promise<OfficeFileBase>;

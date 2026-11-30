@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('qingyue', {
   readBinary: (filePath) => ipcRenderer.invoke('file:read-binary', filePath),
   writeBinary: (payload) => ipcRenderer.invoke('file:write-binary', payload),
   attachFile: (payload) => ipcRenderer.invoke('file:attach', payload),
+  readDocumentImage: (payload) => ipcRenderer.invoke('file:read-document-image', payload),
   readDocx: (filePath) => ipcRenderer.invoke('office:read-docx', filePath),
   writeDocx: (payload) => ipcRenderer.invoke('office:write-docx', payload),
   readXlsx: (filePath) => ipcRenderer.invoke('office:read-xlsx', filePath),

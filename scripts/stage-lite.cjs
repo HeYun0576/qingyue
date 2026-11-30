@@ -10,7 +10,7 @@ if (path.dirname(generatedDist) !== stage) throw new Error('Invalid staging dire
 fs.cpSync(path.join(root, 'dist-lite'), path.join(stage, 'dist'), { recursive: true });
 fs.mkdirSync(path.join(stage, 'electron'), { recursive: true });
 for (const name of fs.readdirSync(path.join(root, 'electron'))) {
-  if (name.endsWith('.cjs') && name !== 'office.cjs') fs.copyFileSync(path.join(root, 'electron', name), path.join(stage, 'electron', name));
+  if ((name.endsWith('.cjs') || name.endsWith('.mjs')) && name !== 'office.cjs') fs.copyFileSync(path.join(root, 'electron', name), path.join(stage, 'electron', name));
 }
 fs.mkdirSync(path.join(stage, 'build'), { recursive: true });
 for (const name of ['icon.png', 'icon.ico']) fs.copyFileSync(path.join(root, 'build', name), path.join(stage, 'build', name));
