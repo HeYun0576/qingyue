@@ -19,23 +19,23 @@
 主要做了这些：
 
 - **左写右看**：Markdown 编辑与实时预览分栏显示；也能单独编辑或只看正文。
-- **长文阅读**：独立目录、全屏阅读、缩放、翻页、书签和批注，方便回到需要的位置。
+- **长文阅读**：独立目录、全文关键词高亮搜索、全屏阅读、缩放、翻页、书签和批注，方便回到需要的位置。
 - **本地文档整理**：多标签页、文件夹搜索、历史快照，以及可选的退出后恢复。也可以设置每次干净启动。
 - **按习惯阅读**：明亮、深色、护眼、纸张与跟随系统主题；支持字体大小和行宽设置。
-- **保存与分享**：支持 PDF、HTML、Markdown、TXT 等导出；Markdown 预览支持表格、代码高亮、公式和 Mermaid 图表。
+- **保存与分享**：支持 PDF、HTML、Markdown、TXT 等导出；Markdown 预览支持表格、代码高亮、公式、Mermaid 与 ECharts 等富图表，支持图片内嵌存储和交互计算器。
 
 有两个版本：
 
-- **完整版 1.3.4**：包含更多工具，如 Word/Excel 轻量编辑、白板、思维导图、文件对比等。
-- **Lite 0.1.2**：去掉 Office 和重型工具，专注 Markdown、文本和代码文件的阅读编辑。
+- **完整版 2.0.0**：包含更多工具，如 Word/Excel 轻量编辑、白板、思维导图、文件对比等。
+- **Lite 0.2.0**：去掉 Office 和重型工具，专注 Markdown、文本和代码文件的阅读编辑。
 
 也说明几个边界：Lite 仍基于 Electron，不是几 MB 的原生程序；Office 是轻量模式，不替代完整 Word/Excel；朗读使用系统已安装语音。文档在本机处理，但文档中的远程图片、音频和外部链接仍可能联网。
 
 项目已按 MIT 协议开源，界面目前为中文，仓库另有英文介绍。
 
 - 项目主页：[HeYun0576/qingyue](https://github.com/HeYun0576/qingyue)
-- [完整版 1.3.4 下载](https://github.com/HeYun0576/qingyue/releases/tag/v1.3.4)
-- [Lite 0.1.2 下载](https://github.com/HeYun0576/qingyue/releases/tag/lite-v0.1.2)
+- [完整版 2.0.0 下载](https://github.com/HeYun0576/qingyue/releases/tag/v2.0.0)
+- [Lite 0.2.0 下载](https://github.com/HeYun0576/qingyue/releases/tag/v2.0.0)
 
 欢迎试用后告诉我：你最在意的是阅读排版、启动速度，还是文件编辑体验？遇到问题可以直接提 [Issue](https://github.com/HeYun0576/qingyue/issues)。觉得有用的话，也欢迎点个 Star，方便以后找到它。
 

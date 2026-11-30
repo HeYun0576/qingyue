@@ -12,18 +12,27 @@ A portable, offline Markdown and text reader/editor for Windows. Write with a li
 
 *Actual released application UI with public demo files. Click any screenshot for the full-size image.*
 
+## What's new in 2.0
+
+- Self-contained Markdown images: insert, drag or paste, deduplicate by content hash, optionally compress, migrate older .assets images and extract embedded resources.
+- Offline rich Markdown: ECharts, Mermaid, sanitized SVG, topology graphs, dashboards and declarative calculators, loaded on demand. Export individual charts as PNG or SVG.
+- Unified document search ([Issue #2](https://github.com/HeYun0576/qingyue/issues/2)): Ctrl+F in reading, editing, split and fullscreen modes. All matches are highlighted, the active match is emphasized, Enter/F3 and Shift+Enter/Shift+F3 navigate matches; Esc clears highlighting. Folder search highlights snippets and jumps to matching lines and columns.
+- Both editions share the rich Markdown reader and image storage format.
+
+[Release notes (Chinese)](RELEASE-2.0.0.md) · [Rich Markdown specification](docs/rich-markdown-v1.md) · [Demo document](docs/2.0-demo.md)
+
 ## Download
 
-Windows x64 portable packages:
+Windows x64 packages:
 
-| Edition | Fast portable ZIP — recommended | Single-file portable EXE |
-| --- | --- | --- |
-| Full 1.3.4 | [Download ZIP](https://github.com/HeYun0576/qingyue/releases/download/v1.3.4/QingYue-1.3.4-Fast-Portable-x64.zip) | [Download EXE](https://github.com/HeYun0576/qingyue/releases/download/v1.3.4/QingYue-Markdown-1.3.4-Portable-x64.exe) |
-| Lite 0.1.2 | [Download ZIP](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.1.2/QingYue-Lite-0.1.2-Fast-Portable-x64.zip) | [Download EXE](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.1.2/QingYue-Lite-0.1.2-Portable-x64.exe) |
+| Edition | Fast portable ZIP — recommended | Single-file portable EXE | NSIS installer |
+| --- | --- | --- | --- |
+| Full 2.0.0 | [Download ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-2.0.0-Fast-Portable-x64.zip) | [Download EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Portable-x64.exe) | [Download Setup](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Setup-x64.exe) |
+| Lite 0.2.0 | [Download ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Fast-Portable-x64.zip) | [Download EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Portable-x64.exe) | [Download Setup](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Setup-x64.exe) |
 
-Extract the ZIP to a permanent folder and run `QingYue.exe` or `QingYueLite.exe`. ZIP packages avoid the single-file EXE's extraction step on each cold launch. The downloads listed above are the current portable releases; the source also supports NSIS installed builds for future releases.
+Extract the ZIP to a permanent folder and run the included EXE. The NSIS installer supports an installation directory and in-place upgrades.
 
-[All releases](https://github.com/HeYun0576/qingyue/releases) · [SHA-256 checksums](releases/SHA256SUMS.txt) · [Archive notes](releases/README.md)
+[2.0 release and SHA-256 checksums](https://github.com/HeYun0576/qingyue/releases/tag/v2.0.0) · [All releases](https://github.com/HeYun0576/qingyue/releases) · [SHA-256 checksums](releases/SHA256SUMS.txt) · [Archive notes](releases/README.md)
 
 ## See it in action
 
@@ -41,7 +50,7 @@ An independent left outline helps you navigate long documents without covering t
 
 ### Make reading comfortable
 
-Choose light, dark, eye-comfort, paper, or system-following themes. Adjust reading font size and line width. Markdown supports tables, task lists, syntax-highlighted code, math, and Mermaid diagrams.
+Choose light, dark, eye-comfort, paper, or system-following themes. Adjust reading font size and line width. Markdown supports tables, task lists, syntax-highlighted code, math, Mermaid and rich visualizations.
 
 ![Dark reading theme and a Mermaid flowchart](docs/media/dark-mode.png)
 
@@ -54,11 +63,13 @@ Choose light, dark, eye-comfort, paper, or system-following themes. Adjust readi
 
 ## Full or Lite?
 
-| Capability | Full 1.3.4 | Lite 0.1.2 |
+| Capability | Full 2.0.0 | Lite 0.2.0 |
 | --- | --- | --- |
 | Markdown, text, JSON/YAML and source-file editing | Yes | Yes |
 | Tabs, folder search, outline, themes, bookmarks and annotations | Yes | Yes |
-| Math and Mermaid preview | Yes | Yes |
+| Math, Mermaid, ECharts, SVG, graphs and dashboards | Yes | Yes |
+| Embedded images and interactive calculators | Yes | Yes |
+| Search with highlights in reading, editing, split and fullscreen modes | Yes | Yes |
 | PDF, HTML, Markdown, TXT and RTF export | Yes | Yes |
 | Lightweight DOCX/XLSX editing and DOCX export | Yes | No |
 | Whiteboard, mind-map editor, image tools, comparison and validation | Yes | No |
@@ -74,16 +85,17 @@ Try Lite if you mainly read and write. Choose Full if you need its additional do
 - Keep several documents in tabs. Choose an empty launch, a blank document, or restoration of previous tabs.
 - Use folder search, document history, bookmarks, annotations, and exports without a cloud account.
 
-Full edition data lives beside the application in `QingYue-Data`; Lite uses `QingYueLite-Data`. If you move the application after registering file associations, remove and register them again from settings. Registration does not force Windows default-app choices or take over executable scripts such as BAT/CMD.
+Portable Full edition data lives beside the application in `QingYue-Data`; Lite uses `QingYueLite-Data`. If you move the application after registering file associations, remove and register them again from settings. Registration does not force Windows default-app choices or take over executable scripts such as BAT/CMD.
 
 ## Scope and limitations
 
 - The published packages target **Windows x64**. No macOS or Linux binaries are provided.
 - DOCX editing focuses on readable content, not exact reproduction of complex Word layouts. XLSX lightweight editing covers the first 500 rows and 100 columns. Formulas are recalculated by full spreadsheet software, and macros are not executed. Keep originals; the first Office save creates a copy.
-- Lite text files are limited to 32 MB; preview is disabled above 8 MB. Full edition can open text up to 256 MB after confirmation in large-file mode. Large files do not retain every normal editing/preview feature.
+- Normal file opening is capped at 32 MB; preview is disabled for Markdown bodies above 8 MiB. Full edition can open text up to 256 MB after confirmation in large-file mode. Embedded images have a 6 MiB per-image and 16 MiB aggregate encoded resource limit, with at most 256 assets.
+- Search covers rendered body text and source text, not SVG chart labels. Document search displays up to 10,000 matches; folder search displays up to 500 results. Third-party Markdown readers may not support embedded Data URIs or rich code blocks. Maps, 3D and arbitrary JavaScript are not supported.
 - Speech voices come from Windows. Availability and voice quality depend on installed voices; no bundled neural TTS engine is claimed.
 - Documents are processed locally. Remote images/audio referenced in a document and external links can still access the network and may be unavailable offline.
-- Historical versions 1.0.0–1.3.2 are original **binary archives only**. Their `archive-v*` tags contain an archive catalog, not original source snapshots. `v1.3.4` and `lite-v0.1.2` point to the current shared source.
+- Historical versions 1.0.0–1.3.2 are original **binary archives only**. Their `archive-v*` tags contain an archive catalog, not original source snapshots. `v1.3.4` and `lite-v0.1.2` preserve earlier source; `v2.0.0` is the shared source for both new editions.
 
 ## Development
 

@@ -1,9 +1,9 @@
-name: QingYue 2.0 CI
+name: QingYue 2.0 CI and Release
 on:
   push:
-    branches: ['2.0']
+    branches: ['main']
   pull_request:
-    branches: ['2.0']
+    branches: ['main']
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +13,7 @@ concurrency:
 jobs:
   verify:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -47,14 +47,16 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Build Full fast portable ZIP
         run: pnpm run dist:fast
-      - name: Upload Full beta packages
+      - name: Upload Full packages
         uses: actions/upload-artifact@v4
         with:
-          name: QingYue-2.0.0-beta.2-Windows-x64
+          name: QingYue-2.0.0-Windows-x64
           path: |
-            release/QingYue-Markdown-2.0.0-beta.2-Setup-x64.exe
-            release/QingYue-Markdown-2.0.0-beta.2-Portable-x64.exe
-            release/QingYue-2.0.0-beta.2-Fast-Portable-x64.zip
+            release/QingYue-Markdown-2.0.0-Setup-x64.exe
+            release/QingYue-Markdown-2.0.0-Portable-x64.exe
+            release/QingYue-2.0.0-Fast-Portable-x64.zip
+            release/QingYue-Markdown-2.0.0-Setup-x64.exe.blockmap
+            release/latest.yml
           if-no-files-found: error
           retention-days: 30
       - name: Package Lite (Windows x64)
@@ -63,13 +65,72 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Build Lite fast portable ZIP
         run: pnpm run dist:lite:fast
-      - name: Upload Lite beta packages
+      - name: Upload Lite packages
         uses: actions/upload-artifact@v4
         with:
-          name: QingYue-Lite-0.2.0-beta.2-Windows-x64
+          name: QingYue-Lite-0.2.0-Windows-x64
           path: |
-            release/lite/QingYue-Lite-0.2.0-beta.2-Setup-x64.exe
-            release/lite/QingYue-Lite-0.2.0-beta.2-Portable-x64.exe
-            release/QingYue-Lite-0.2.0-beta.2-Fast-Portable-x64.zip
+            release/lite/QingYue-Lite-0.2.0-Setup-x64.exe
+            release/lite/QingYue-Lite-0.2.0-Portable-x64.exe
+            release/QingYue-Lite-0.2.0-Fast-Portable-x64.zip
+            release/lite/QingYue-Lite-0.2.0-Setup-x64.exe.blockmap
+            release/lite/lite.yml
           if-no-files-found: error
           retention-days: 30
+      - name: Verify both installer update manifests and portable artifacts
+        run: pnpm run verify:update
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: QingYue-2.0.0-Windows-x64
+          path: release-assets/full
+      - uses: actions/download-artifact@v4
+        with:
+          name: QingYue-Lite-0.2.0-Windows-x64
+          path: release-assets/lite
+      - name: Check release assets and write checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p publish
+          for filename in QingYue-Markdown-2.0.0-Setup-x64.exe QingYue-Markdown-2.0.0-Setup-x64.exe.blockmap QingYue-Markdown-2.0.0-Portable-x64.exe QingYue-2.0.0-Fast-Portable-x64.zip latest.yml; do
+            find release-assets/full -type f -name "$filename" -print0 | xargs -0 -r -I '{}' cp '{}' publish/
+            test -s "publish/$filename"
+          done
+          for filename in QingYue-Lite-0.2.0-Setup-x64.exe QingYue-Lite-0.2.0-Setup-x64.exe.blockmap QingYue-Lite-0.2.0-Portable-x64.exe QingYue-Lite-0.2.0-Fast-Portable-x64.zip lite.yml; do
+            find release-assets/lite -type f -name "$filename" -print0 | xargs -0 -r -I '{}' cp '{}' publish/
+            test -s "publish/$filename"
+          done
+          cd publish
+          sha256sum -- * > SHA256SUMS-v2.0.0.txt
+          sha256sum -c SHA256SUMS-v2.0.0.txt
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 11
+      - name: Publish verified stable release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v2.0.0
+          test "$(node -p "require('./package.json').version")" = "2.0.0"
+          if gh release view "$tag" --json isDraft,isPrerelease > existing-release.json 2>/dev/null; then
+            if jq -e '.isDraft == false and .isPrerelease == false' existing-release.json >/dev/null; then
+              echo "Stable release already exists; not overwriting it."
+              exit 0
+            fi
+            echo "An existing draft or prerelease needs review. Refusing to overwrite." >&2
+            exit 1
+          fi
+          gh release create "$tag" publish/* --target "$GITHUB_SHA" --title "轻阅 QingYue 2.0.0 / Lite 0.2.0" --notes-file RELEASE-2.0.0.md --draft
+          gh release view "$tag" --json assets,isDraft > release-check.json
+          jq -e '.isDraft == true and (.assets | length) == 11 and all(.assets[]; .size > 0)' release-check.json >/dev/null
+          gh release edit "$tag" --draft=false --latest
+          gh release view "$tag" --json url,tagName,isDraft,isPrerelease,assets

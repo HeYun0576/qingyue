@@ -12,23 +12,25 @@ Portable, offline Markdown & text reader/editor for Windows — split-pane editi
 
 *完整版 1.3.3 实际界面，使用仓库内的公开示例文档。点击图片可查看原图。*
 
-## 2.0 开发预览（独立分支）
+## 2.0 新功能
 
-- [富 Markdown 语法规范](docs/rich-markdown-v1.md) · [图表展厅示例文件](docs/2.0-demo.md)
-- 完整版 2.0.0-beta.2 / Lite 0.2.0-beta.2：内嵌图片、离线图表、资源管理、交互计算器。
-- Issue #2：Ctrl+F 阅读/编辑/分栏/全屏全文搜索，高亮所有匹配与当前项，匹配计数、大小写、循环导航；文件夹搜索命中片段高亮并定位。
-- 本分支为测试代码，不代表正式发布；下方仍是稳定版下载地址。构建命令：`pnpm install --frozen-lockfile`、`pnpm run build`、`pnpm start`。
+- **单文件图文文档**：选择、拖拽或粘贴图片后默认内嵌 Markdown；支持 SHA-256 去重、可选 WebP 压缩、图片资源管理、旧 .assets 迁移与提取。保存、另存为及恢复保留内嵌图片。
+- **丰富的离线图表**：Mermaid、ECharts、SVG、网络拓扑、仪表盘和声明式交互计算器，按需加载，不依赖 CDN，支持 PNG/SVG 单图导出。
+- **统一全文搜索**（[Issue #2](https://github.com/HeYun0576/qingyue/issues/2)）：阅读、编辑、分栏和全屏 Ctrl+F；全部匹配黄色高亮、当前项橙色高亮，支持计数、大小写、Enter/F3 和 Shift+Enter/Shift+F3 前后定位、Esc 清除。文件夹搜索命中片段高亮、行列定位。
+- 完整版与 Lite 共享富 Markdown 阅读能力，可打开同一份图文文档。
+
+[2.0 更新说明](RELEASE-2.0.0.md) · [富 Markdown 语法规范](docs/rich-markdown-v1.md) · [图表展厅测试文档](docs/2.0-demo.md)
 
 ## 下载
 
-| 版本 | 极速便携 ZIP（推荐） | 单文件便携 EXE |
-| --- | --- | --- |
-| 完整版 1.3.4 | [下载 ZIP](https://github.com/HeYun0576/qingyue/releases/download/v1.3.4/QingYue-1.3.4-Fast-Portable-x64.zip) | [下载 EXE](https://github.com/HeYun0576/qingyue/releases/download/v1.3.4/QingYue-Markdown-1.3.4-Portable-x64.exe) |
-| 轻量版 0.1.2 | [下载 ZIP](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.1.2/QingYue-Lite-0.1.2-Fast-Portable-x64.zip) | [下载 EXE](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.1.2/QingYue-Lite-0.1.2-Portable-x64.exe) |
+| 版本 | 极速便携 ZIP（推荐） | 单文件便携 EXE | 安装版 EXE |
+| --- | --- | --- | --- |
+| 完整版 2.0.0 | [下载 ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-2.0.0-Fast-Portable-x64.zip) | [下载 EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Portable-x64.exe) | [下载安装包](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Setup-x64.exe) |
+| Lite 0.2.0 | [下载 ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Fast-Portable-x64.zip) | [下载 EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Portable-x64.exe) | [下载安装包](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Setup-x64.exe) |
 
-两种形式均免安装，推荐将 ZIP 解压到固定目录后运行其中的 EXE。轻量版不含 Word/Excel 等重型功能，但仍携带 Electron 运行环境。
+ZIP 和单文件 EXE 均免安装，推荐将 ZIP 解压到固定目录运行；Setup 支持选择目录和原位升级。两版均携带 Electron。
 
-[全部发布版本](https://github.com/HeYun0576/qingyue/releases) · [历史归档说明与校验值](releases/README.md)。历史 1.0.0～1.3.2 只有原始发布包，没有原始源码快照；不会将新版源码作为旧版源码提供。
+[2.0 发布页及 SHA-256 校验文件](https://github.com/HeYun0576/qingyue/releases/tag/v2.0.0) · [全部发布版本](https://github.com/HeYun0576/qingyue/releases) · [历史归档说明与校验值](releases/README.md)。历史 1.0.0～1.3.2 只有原始发布包，没有原始源码快照；不会将新版源码作为旧版源码提供。
 
 ## 看它如何工作
 
@@ -40,13 +42,13 @@ Portable, offline Markdown & text reader/editor for Windows — split-pane editi
 
 ### 只看正文，也能方便地定位
 
-阅读模式隐藏编辑区，目录在左侧独立显示。支持阅读缩放、整页翻阅、书签和批注，长文档可以按自己的节奏阅读。
+阅读模式隐藏编辑区，目录在左侧独立显示。支持 Ctrl+F 全文搜索与高亮、阅读缩放、整页翻阅、书签和批注，长文档可以按自己的节奏阅读。
 
 ![轻阅阅读模式：左侧目录与正文分开显示，不遮挡内容](docs/media/reading-outline.png)
 
 ### 白天、夜晚，换一种阅读氛围
 
-提供明亮、深色、护眼、纸张与跟随系统主题，可调整阅读字号和行宽。Markdown 支持表格、代码高亮、公式与 Mermaid 图表。
+提供明亮、深色、护眼、纸张与跟随系统主题，可调整阅读字号和行宽。Markdown 支持表格、代码高亮、公式、Mermaid 与富图表。
 
 ![轻阅深色阅读主题与 Mermaid 流程图](docs/media/dark-mode.png)
 
@@ -59,12 +61,14 @@ Portable, offline Markdown & text reader/editor for Windows — split-pane editi
 
 ## 选哪个版本？
 
-| 你需要的功能 | 完整版 1.3.4 | Lite 0.1.2 |
+| 你需要的功能 | 完整版 2.0.0 | Lite 0.2.0 |
 | --- | --- | --- |
 | Markdown / TXT / JSON / 代码文件阅读编辑 | ✓ | ✓ |
 | 标签、目录、搜索、书签批注、主题、朗读 | ✓ | ✓ |
 | PDF / HTML / Markdown / TXT / RTF 导出 | ✓ | ✓ |
-| Markdown 公式与 Mermaid 图表 | ✓ | ✓ |
+| Markdown 公式、Mermaid、ECharts、SVG、拓扑、仪表盘 | ✓ | ✓ |
+| 内嵌图片、资源管理、交互计算器 | ✓ | ✓ |
+| 阅读 / 编辑 / 分栏 / 全屏搜索及高亮 | ✓ | ✓ |
 | Word / Excel 轻量编辑、DOCX 导出 | ✓ | — |
 | 白板、思维导图编辑、图片工具、对比与校验 | ✓ | — |
 | 编辑器 | Monaco，带 IDE 语言服务 | 精简文本编辑器 |
@@ -73,17 +77,13 @@ Portable, offline Markdown & text reader/editor for Windows — split-pane editi
 
 如果轻阅对你有帮助，欢迎给项目一个 Star，或通过 [Issue](https://github.com/HeYun0576/qingyue/issues) 告诉我们哪里还可以做得更好。
 
-## 1.3.4 与 Lite 0.1.2
+## 兼容性与使用边界
 
-完整版 1.3.4 与 Lite 0.1.2 新增可拖拽目录宽度和完整工作区恢复；修复 Lite 单文件便携版的 Windows 文件关联，并补齐默认应用能力注册。安装版支持识别原安装目录、覆盖升级和 blockmap 增量下载。
+完整版与 Lite 使用独立应用标识、数据目录（QingYue-Data / QingYueLite-Data）及更新通道（latest / lite），可同时安装。工作区恢复、目录宽度、文件关联和安装覆盖升级继续保留。
 
-默认恢复退出前的标签页、当前文档、阅读布局、文件夹、目录开关与宽度、滚动位置和窗口状态。设置中仍可改为空白启动或新建空白文档，并可关闭文件夹记忆。历史未保存文档不会被自动写回原文件。
+内嵌图片默认原图，单图保存上限 6 MiB、资源 Base64 总量 16 MiB、每文档最多 256 个资源；可选均衡压缩。原 .assets 不会被迁移操作自动删除。常规文件打开上限 32 MB；正文超过 8 MiB 时进入大文件模式，完整版可按提示打开 256 MB 文本。第三方 Markdown 阅读器对 Data URI 和扩展代码块的支持可能不同。
 
-Lite 0.1.2 保留 Markdown、TXT、JSON/YAML 和代码文件的文本阅读编辑、目录、标签、书签批注、朗读、搜索、主题和 PDF/HTML/MD/TXT/RTF 导出；不含 Word/Excel、白板、思维导图编辑器、图片编辑、对比、结构校验和格式化。使用精简原生文本编辑器，不带 Monaco 的 IDE 语法服务/代码补全。Markdown 预览仍有代码高亮、公式和 Mermaid 图表，图表模块遇到相应内容才加载。单个文本文件上限 32 MB，8 MB 以上关闭预览。
-
-完整版使用 `QingYue-Data`，轻量版使用 `QingYueLite-Data`，应用名、程序文件名和注册关联标识独立。两版可以共存，Windows 的默认打开程序由用户选择。
-
-更多说明见 [1.3.4 更新说明](RELEASE-1.3.4.md)。
+文档搜索最多 10000 个匹配，文件夹搜索最多 500 条；阅读搜索不包含 SVG 图表内部标签。地图、三维交互及任意 JavaScript 不在当前支持范围内。
 
 ## 完整版已实现
 
@@ -104,7 +104,7 @@ Lite 0.1.2 保留 Markdown、TXT、JSON/YAML 和代码文件的文本阅读编�
 - 可打开固定文件夹树且不遮挡编辑区；按文件名或文本、Word、Excel 内容全局搜索；批量替换前自动写入 `.qingyue-backup` 备份
 - Markdown 导出为带主题版式的 HTML、PDF、可继续编辑的 DOCX，以及 Markdown 原文和纯文本 TXT
 - 跟随系统、明亮、深色、护眼、纸张主题，以及阅读字号、行宽设置；面板、菜单和弹窗均完整适配
-- Mermaid 图表、带列表跳转的行书签、可编辑定位的文档批注和阅读进度条
+- Mermaid、ECharts、SVG、网络拓扑、仪表盘和交互计算器，带列表跳转的行书签、可编辑定位的文档批注和阅读进度条
 - Word 阅读支持独立上下滚动和 60%–250% 缩放
 - 系统语音朗读，支持选择 Windows 已安装语音、调节语速/音调/音量，以及拖动进度从当前可见段落或编辑光标处继续
 - 标签页菜单支持关闭当前、关闭右侧和关闭全部，并提供简明内置使用帮助
@@ -113,8 +113,8 @@ Lite 0.1.2 保留 Markdown、TXT、JSON/YAML 和代码文件的文本阅读编�
 - 本地离线白板（Excalidraw），支持自由绘制、形状、连线、便签、图片和 `.excalidraw` 保存
 - 本地思维导图创建与编辑，支持轻阅 `.mindmap`、XMind、FreeMind、OPML 导入，以及 XMind 导出
 - 常见图片打开、缩放、旋转、翻转、亮度/对比度编辑和副本保存；音频可直接播放
-- Markdown 可插入图片、音频和其他附件，文件自动复制到文档同名 `.assets` 目录并写入相对链接
-- 8 MB 以上自动切换轻量大文件模式，最高可按提示打开 256 MB 文本
+- Markdown 图片默认内嵌到单文件；音频及其他附件仍使用文档同名 `.assets` 目录
+- 正文超过 8 MiB 自动切换大文件模式，完整版最高可按提示打开 256 MB 文本
 - UTF-8、UTF-8 BOM、UTF-16 LE、GB18030 文本读取与原编码保存
 - DOCX 语义化显示和文字、标题、列表、表格的轻量编辑
 - XLSX 多工作表网格显示和单元格轻量编辑，保留原工作簿其余内容
@@ -147,12 +147,12 @@ pnpm dist:lite:fast
 
 发布页可同时提供以下产物：
 
-- `release/QingYue-1.3.4-Fast-Portable-x64.zip`：推荐。只需解压一次，之后直接运行 `QingYue.exe`，双击文件启动更快；
-- `release/QingYue-Markdown-1.3.4-Portable-x64.exe`：单文件版，复制方便，但每次冷启动都需要先释放程序文件，速度会慢一些。
-- `release/QingYue-Lite-0.1.2-Fast-Portable-x64.zip`：轻量版极速包，解压运行 `QingYueLite.exe`。
-- `release/lite/QingYue-Lite-0.1.2-Portable-x64.exe`：轻量版单文件包。
-- `release/QingYue-Markdown-1.3.4-Setup-x64.exe`：完整版安装包，支持应用内增量更新；
-- `release/lite/QingYue-Lite-0.1.2-Setup-x64.exe`：轻量版安装包，使用独立更新通道。
+- `release/QingYue-2.0.0-Fast-Portable-x64.zip`：推荐。只需解压一次，之后直接运行 `QingYue.exe`，双击文件启动更快；
+- `release/QingYue-Markdown-2.0.0-Portable-x64.exe`：单文件版，复制方便，但每次冷启动都需要先释放程序文件，速度会慢一些。
+- `release/QingYue-Lite-0.2.0-Fast-Portable-x64.zip`：轻量版极速包，解压运行 `QingYueLite.exe`。
+- `release/lite/QingYue-Lite-0.2.0-Portable-x64.exe`：轻量版单文件包。
+- `release/QingYue-Markdown-2.0.0-Setup-x64.exe`：完整版安装包，支持应用内增量更新；
+- `release/lite/QingYue-Lite-0.2.0-Setup-x64.exe`：轻量版安装包，使用独立更新通道。
 
 便携版数据保存在程序旁：完整版使用 `QingYue-Data`，轻量版使用 `QingYueLite-Data`。安装版数据保存在当前用户的 AppData 中，程序覆盖更新与卸载默认都不会删除这些数据。移动便携程序后如曾注册文件关联，请在设置中先移除、再重新注册，使 Windows 指向新位置。
 
@@ -179,7 +179,7 @@ Windows 10/11 为防止应用劫持默认程序，首次设为默认时仍需由
 - 文档在本机读取、编辑和保存，无需云端账号；
 - 仅当安装版用户主动点击“检查更新”时访问 GitHub Releases；便携版不会后台检查或覆盖自身；
 - 文档中的远程图片、音频或外部链接可能产生网络访问，离线时这些远程内容可能不可用；
-- Markdown 原生 HTML 默认禁用，并在显示前再次清理；
+- Markdown 原生 HTML 默认禁用，并在显示前再次清理；富图表配置经过校验，不执行任意 JavaScript；
 - 渲染进程启用上下文隔离、沙箱并关闭 Node.js 集成；
 - 外部链接交给系统浏览器打开。
 
