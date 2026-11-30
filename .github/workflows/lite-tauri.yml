@@ -29,6 +29,24 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
       - run: pnpm run test
+      - name: Shared UI regression (Electron Full)
+        run: |
+          pnpm run build:web
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm exec electron tests/electron-smoke.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm exec electron tests/search-smoke.cjs
+      - name: Shared UI regression (Electron Lite)
+        env:
+          QINGYUE_EDITION: lite
+        run: |
+          pnpm run build:lite
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm run stage:lite
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm exec electron tests/electron-smoke.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm exec electron tests/search-smoke.cjs
       - run: pnpm run build:tauri
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Check or install Microsoft WebView2 runtime

@@ -85,7 +85,7 @@ const icons = {
 };
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-  <div class="app-shell" data-view="split">
+  <div class="app-shell" data-view="split" data-edition="${__LITE__?'lite':'full'}">
     <header class="topbar">
       <div class="brand"><span class="brand-icon">${icons.logo}</span><span class="brand-name">${__LITE__ ? '轻阅 Lite' : '轻阅'}</span></div>
       <div class="document-title" id="document-title"><span id="filename">欢迎使用轻阅.md</span><span class="dirty-dot" id="dirty-dot"></span></div>
@@ -1815,7 +1815,7 @@ async function showSettings() {
     const statusLabel=document.querySelector<HTMLElement>('#association-status')!;
     statusLabel.dataset.registered=String(status.registered);
     statusLabel.textContent=status.registered?'已关联':'未关联';
-    description.textContent=status.registered?'可在资源管理器中通过“打开方式”打开支持的文件。':info.packaged?'注册后可从资源管理器打开支持的文件。':'开发模式不能注册，请使用正式构建。';
+    description.textContent=status.registered?'可在资源管理器中通过“打开方式”打开支持的文件。':info.packaged?'注册后可从资源管理器打开支持的文件。移动或更新程序后可重新注册。':'开发模式不能注册，请使用正式构建。';
     button.disabled = !info.packaged;
     document.querySelector<HTMLElement>('#app-version')!.textContent = `${__LITE__ ? '轻阅 Lite' : '轻阅'} ${info.version} · ${info.portable ? '便携运行' : info.packaged ? '安装版' : '开发模式'}`;
     renderUpdateState(update);
