@@ -1,0 +1,89 @@
+name: Publish verified Lite preview 0.3.0-alpha.3
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-lite-preview.yml'
+      - 'RELEASE-lite-0.3.0-alpha.3.md'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-lite-preview-alpha3
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TESTED_SHA: 7f89879a71036ff6b39dc6b9b49ba804902ad109
+      VERIFIED_RUN: '46378888983'
+      VERIFIED_ARTIFACT: '15358506119'
+      ARTIFACT_NAME: QingYue-Lite-0.3.0-alpha.3-Windows-x64
+      RELEASE_TAG: lite-v0.3.0-alpha.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify provenance of tested build
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN" > run.json
+          jq -e --arg sha "$TESTED_SHA" '.status == "completed" and .conclusion == "success" and .head_sha == $sha and .head_branch == "2.0"' run.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$VERIFIED_ARTIFACT" > artifact.json
+          jq -e --arg name "$ARTIFACT_NAME" --argjson run "$VERIFIED_RUN" '.name == $name and .expired == false and .workflow_run.id == $run' artifact.json >/dev/null
+      - name: Download verified binary artifacts
+        run: gh run download "$VERIFIED_RUN" --name "$ARTIFACT_NAME" --dir verified-artifacts
+      - name: Verify original SHA-256 checksums and exact files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib, pathlib, re, shutil, zipfile
+          root=pathlib.Path('verified-artifacts')
+          out=pathlib.Path('publish')
+          out.mkdir()
+          names={'QingYue-Lite-0.3.0-alpha.3-Setup-x64.exe':4120866,'QingYue-Lite-0.3.0-alpha.3-Portable-x64.zip':4569166}
+          def unique(name):
+              found=list(root.rglob(name))
+              assert len(found)==1, (name, found)
+              return found[0]
+          manifest=unique('SHA256SUMS.txt')
+          entries={}
+          for line in manifest.read_text(encoding='utf-8-sig').splitlines():
+              m=re.fullmatch(r'([0-9a-fA-F]{64})\s+\*?([^/\\]+)',line.strip())
+              assert m, line
+              assert m[2] not in entries, 'duplicate checksum'
+              entries[m[2]]=m[1].lower()
+          assert set(entries)==set(names), entries
+          for name,size in names.items():
+              f=unique(name)
+              assert f.stat().st_size==size, (name,f.stat().st_size)
+              assert hashlib.sha256(f.read_bytes()).hexdigest()==entries[name], name
+              shutil.copyfile(f,out/name)
+          assert (out/'QingYue-Lite-0.3.0-alpha.3-Setup-x64.exe').read_bytes()[:2]==b'MZ'
+          with zipfile.ZipFile(out/'QingYue-Lite-0.3.0-alpha.3-Portable-x64.zip') as z:
+              files={pathlib.PurePosixPath(n).name for n in z.namelist()}
+              assert {'QingYue-Lite.exe','QingYue-Portable.txt'}<=files,files
+              assert z.testzip() is None
+          shutil.copyfile(manifest,out/'SHA256SUMS.txt')
+          print('Verified original two binaries and SHA-256 manifest')
+          PY
+      - name: Publish separate prerelease without changing stable release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets,url > existing.json 2>/dev/null; then
+            jq -e '.isDraft == false and .isPrerelease == true and (.assets|length)==3 and all(.assets[]; .size>0)' existing.json >/dev/null
+            cat existing.json
+            echo "Preview already published; preserving existing assets."
+            exit 0
+          fi
+          gh release create "$RELEASE_TAG" publish/* --target "$TESTED_SHA" --title "轻阅 Lite 0.3.0-alpha.3" --notes-file RELEASE-lite-0.3.0-alpha.3.md --draft --prerelease --latest=false
+          gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets > draft.json
+          jq -e '.isDraft == true and .isPrerelease == true and (.assets|length)==3 and all(.assets[]; .size>0)' draft.json >/dev/null
+          gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false
+          gh release view "$RELEASE_TAG" --json url,tagName,isDraft,isPrerelease,assets
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "v2.0.0"

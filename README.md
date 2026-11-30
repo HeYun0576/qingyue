@@ -21,14 +21,29 @@ Portable, offline Markdown & text reader/editor for Windows — split-pane editi
 
 [2.0 更新说明](RELEASE-2.0.0.md) · [富 Markdown 语法规范](docs/rich-markdown-v1.md) · [图表展厅测试文档](docs/2.0-demo.md)
 
+## 最新 Lite 预览版：0.3.0-alpha.3
+
+轻阅 Lite 采用更轻量的原生 Windows 宿主与系统 WebView2，共享原有 Markdown 阅读、富图表、图片资源和全文搜索能力。不再随程序重复分发 Electron 浏览器内核。
+
+- **真正轻量**：安装包约 4.12 MB，便携 ZIP 约 4.57 MB（不含系统 WebView2 运行时）。相较原 Lite 0.2.0 安装包，体积减少约 95%。
+- **阅读优先**：优先打开指定文件，随后恢复其他标签；关闭状态的文件夹不提前扫描文件树。
+- **界面优化**：同一水平线的工具栏和标签按钮、可滚动标签列表、单页设置和三列快捷键、右上角更新图标。
+- **安装与关联**：已验证 alpha.1 / alpha.2 原目录升级、卸载与失效关联清理。保留用户数据；不强行修改 Windows 默认应用。
+
+[预览版发布说明](RELEASE-lite-0.3.0-alpha.3.md) · [完整测试记录](https://github.com/HeYun0576/qingyue/actions/runs/46378888983) · [技术与迁移说明](docs/LITE-TAURI.md)
+
 ## 下载
 
 | 版本 | 极速便携 ZIP（推荐） | 单文件便携 EXE | 安装版 EXE |
 | --- | --- | --- | --- |
-| 完整版 2.0.0 | [下载 ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-2.0.0-Fast-Portable-x64.zip) | [下载 EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Portable-x64.exe) | [下载安装包](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Setup-x64.exe) |
-| Lite 0.2.0 | [下载 ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Fast-Portable-x64.zip) | [下载 EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Portable-x64.exe) | [下载安装包](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Setup-x64.exe) |
+| 完整版 2.0.0（稳定版） | [下载 ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-2.0.0-Fast-Portable-x64.zip) | [下载 EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Portable-x64.exe) | [下载安装包](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Setup-x64.exe) |
+| Lite 0.2.0（原稳定版） | [下载 ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Fast-Portable-x64.zip) | [下载 EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Portable-x64.exe) | [下载安装包](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Setup-x64.exe) |
 
-ZIP 和单文件 EXE 均免安装，推荐将 ZIP 解压到固定目录运行；Setup 支持选择目录和原位升级。两版均携带 Electron。
+| **Lite 0.3.0-alpha.3（最新预览版）** | [下载 ZIP · 4.57 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-Portable-x64.zip) | — | [下载安装包 · 4.12 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-Setup-x64.exe) |
+
+ZIP 解压到固定目录即可运行；新 Lite 便携版运行 `QingYue-Lite.exe`，保留同目录的便携标记和数据目录。新 Lite 需已安装 WebView2 140 或更新版本；安装版缺少运行时可联网安装。原稳定版 Full/Lite 自带 Electron，可继续使用。
+
+[最新 Lite 预览版发布页及 SHA-256 校验](https://github.com/HeYun0576/qingyue/releases/tag/lite-v0.3.0-alpha.3)。预览版不进入稳定自动更新通道，需手动下载；暂不替换原 Lite 0.2.0。
 
 [2.0 发布页及 SHA-256 校验文件](https://github.com/HeYun0576/qingyue/releases/tag/v2.0.0) · [全部发布版本](https://github.com/HeYun0576/qingyue/releases) · [历史归档说明与校验值](releases/README.md)。历史 1.0.0～1.3.2 只有原始发布包，没有原始源码快照；不会将新版源码作为旧版源码提供。
 
@@ -61,7 +76,7 @@ ZIP 和单文件 EXE 均免安装，推荐将 ZIP 解压到固定目录运行；
 
 ## 选哪个版本？
 
-| 你需要的功能 | 完整版 2.0.0 | Lite 0.2.0 |
+| 你需要的功能 | 完整版 2.0.0 | Lite 0.2.0 / 0.3.0-alpha.3 |
 | --- | --- | --- |
 | Markdown / TXT / JSON / 代码文件阅读编辑 | ✓ | ✓ |
 | 标签、目录、搜索、书签批注、主题、朗读 | ✓ | ✓ |
@@ -72,14 +87,15 @@ ZIP 和单文件 EXE 均免安装，推荐将 ZIP 解压到固定目录运行；
 | Word / Excel 轻量编辑、DOCX 导出 | ✓ | — |
 | 白板、思维导图编辑、图片工具、对比与校验 | ✓ | — |
 | 编辑器 | Monaco，带 IDE 语言服务 | 精简文本编辑器 |
+| 底层运行环境 | Electron | 0.2.0：Electron；0.3.0-alpha.3：系统 WebView2 |
 
-只需要阅读与写作，先试 Lite；需要 Office 或更多工具，再选完整版。**Lite 减少的是功能与依赖，仍包含 Electron，并非几 MB 的原生程序。** Office 与大文件支持有边界，详见下方说明。
+只需要阅读与写作，可优先体验约 4 MB 的新 Lite；如希望使用已发布的稳定版，选 Lite 0.2.0。需要 Office 或高级工具，选完整版。Office 与大文件支持有边界，详见下方说明。
 
 如果轻阅对你有帮助，欢迎给项目一个 Star，或通过 [Issue](https://github.com/HeYun0576/qingyue/issues) 告诉我们哪里还可以做得更好。
 
 ## 兼容性与使用边界
 
-完整版与 Lite 使用独立应用标识、数据目录（QingYue-Data / QingYueLite-Data）及更新通道（latest / lite），可同时安装。工作区恢复、目录宽度、文件关联和安装覆盖升级继续保留。
+完整版和原 Lite 使用独立应用标识、数据目录（QingYue-Data / QingYueLite-Data）及稳定更新通道（latest / lite）。新 Lite 预览版使用独立标识及原有预览数据目录 `QingYueLite-Tauri-Data`，可以共存；在设置中可导入旧 Lite 恢复数据或清理失效关联。原生预览版历史安装目录可自动识别并原位升级，便携目录不自动卸载。新架构仍有 WebView2 版本、系统朗读及其他边界兼容性需要实际使用验证。
 
 内嵌图片默认原图，单图保存上限 6 MiB、资源 Base64 总量 16 MiB、每文档最多 256 个资源；可选均衡压缩。原 .assets 不会被迁移操作自动删除。常规文件打开上限 32 MB；正文超过 8 MiB 时进入大文件模式，完整版可按提示打开 256 MB 文本。第三方 Markdown 阅读器对 Data URI 和扩展代码块的支持可能不同。
 
@@ -141,6 +157,8 @@ pnpm dist:lite:portable
 pnpm dist:lite:installer
 pnpm dist:fast
 pnpm dist:lite:fast
+# 新 Lite：另需 Rust、Windows MSVC 工具链及 WebView2
+pnpm dist:tauri
 ```
 
 便携版继续免安装；安装版使用 NSIS，支持选择安装目录、识别已有安装并在原目录覆盖升级。应用设置、自动恢复和历史版本放在独立数据目录，升级不会清空。
@@ -156,7 +174,7 @@ pnpm dist:lite:fast
 
 便携版数据保存在程序旁：完整版使用 `QingYue-Data`，轻量版使用 `QingYueLite-Data`。安装版数据保存在当前用户的 AppData 中，程序覆盖更新与卸载默认都不会删除这些数据。移动便携程序后如曾注册文件关联，请在设置中先移除、再重新注册，使 Windows 指向新位置。
 
-安装版在设置中由用户主动检查更新：优先依据 blockmap 下载差异块，差分不可用时回退到完整安装包。完整版使用 `latest.yml`，Lite 使用 `lite.yml`，不会互相升级。具体发布约束见 [更新与安装包说明](docs/UPDATES.md)。本地文档功能仍无需服务器、网络连接或首次下载。
+Electron 稳定安装版在设置中由用户主动检查更新：优先依据 blockmap 下载差异块，差分不可用时回退到完整安装包。完整版使用 `latest.yml`，原 Lite 使用 `lite.yml`。新 Lite 预览版的更新图标直接打开 Releases，暂不提供签名自动更新。具体发布约束见 [更新与安装包说明](docs/UPDATES.md)。已具备运行环境后，本地文档功能无需联网。
 
 ## Office 轻量模式边界
 
@@ -189,14 +207,3 @@ Windows 10/11 为防止应用劫持默认程序，首次设为默认时仍需由
 
 [可直接使用的中文介绍文案](docs/PROMOTION.zh-CN.md) · [截图与动图来源、复现方式](docs/media/README.md)
 
-## Lite Tauri 架构实验（仅 2.0 开发分支）
-
-使用 Tauri 2 + WebView2 的独立 Lite 预览构建，共用现有 Markdown 图文前端，不替换已发布 Electron Lite。详见 [迁移说明](docs/LITE-TAURI.md)。
-
-### Lite 0.3.0-alpha.2 界面更新（2.0 开发分支）
-
-按确认的界面方案优化顶部工具栏、标签页和设置页。应用显示名统一为「轻阅 Lite」，软件更新集中到设置右上角图标，保留独立数据目录。便携包请解压到同一目录并保留数据；新版 EXE 名称为 `QingYue-Lite.exe`，如曾注册文件关联，请在设置中重新注册。测试包仍仅通过开发分支 CI 提供。
-
-### Lite 0.3.0-alpha.3
-
-原目录安装升级、卸载关联清理、指定文件优先打开、单页设置与快捷键。软件更新入口为 [Releases](https://github.com/HeYun0576/qingyue/releases)。

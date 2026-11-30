@@ -31,3 +31,7 @@ Explicitly registering or removing associations now cleans up the old native-pre
 ## 0.3.0-alpha.3
 
 The public update icon opens GitHub Releases. Native preview installers recognize the prior product keys (including the old display name), verify the registered uninstaller and known executable, uninstall the old program and reuse the installation directory. Installer hooks register/remove this variant's current-user Open With entries, while Settings can explicitly clean known stale registrations. No forced default-app change; no recursive deletion of installation directories or document/recovery data. Electron editions and portable folders remain independent. CI tests actual old installers, custom-path upgrades, unrelated entries and document preservation, plus a final uninstall. If multiple independent installations coexist or a former uninstaller is missing, review the installed entries before migrating. Startup paints the requested document before remaining tabs and delays a closed folder's file tree; rich code blocks skip syntax autodetection. Desktop settings and shortcuts use two/three-column grids; unusually small accessibility viewports may scroll to keep controls reachable.
+
+## 公共预发布
+
+0.3.0-alpha.3 已同步 main。发布包来自通过 [CI #46378888983](https://github.com/HeYun0576/qingyue/actions/runs/46378888983) 的原始 Windows 产物，见 [Release](https://github.com/HeYun0576/qingyue/releases/tag/lite-v0.3.0-alpha.3)。此前各小节保留为开发过程记录；当前更新入口是公开 Releases，已通过 alpha.1 / alpha.2 原目录安装升级、卸载、数据保留和 920×650 单页设置回归。首次可见文档与完整恢复分别计时，单次 CI 测量不等于真实用户机器性能保证。

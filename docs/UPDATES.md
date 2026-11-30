@@ -35,3 +35,7 @@ NSIS 使用稳定的 `appId` 派生升级标识，因此再次运行 Setup 或�
 ## 2.0 正式发布流程
 
 `v2.0.0` 同一 Release 同时提供 Full 2.0.0 与 Lite 0.2.0 的安装包、便携包、更新清单及 SHA-256 校验文件。Windows CI 完成两版构建、单元测试、Electron 图表/搜索冒烟测试和 `pnpm run verify:update` 校验后才允许发布。不会覆盖历史版本或已存在的正式发布，不修改应用标识或数据路径。
+
+## 新 Lite 0.3.0-alpha.3 预发布
+
+[独立预发布](https://github.com/HeYun0576/qingyue/releases/tag/lite-v0.3.0-alpha.3) 使用已经通过 Windows CI 的原始 EXE / ZIP 和 SHA-256 校验文件，标签指向经过测试的源码提交。不要上传 `latest.yml`、`lite.yml` 或 blockmap，不将其标记为 Latest 稳定版，也不修改既有 v2.0.0 资产。应用内更新图标直接打开 Releases。alpha.1 / alpha.2 原目录升级及卸载已通过真实安装器回归；Electron Lite 与便携目录不自动卸载。
