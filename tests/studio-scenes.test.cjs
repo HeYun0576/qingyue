@@ -52,3 +52,12 @@ test('unrelated bound scenes are protected by transaction verification',async()=
   assert.equal(sceneBindings(before,parse(before)).length,2);
   assert.throws(()=>verifySceneWrite(before,a.snippet,parse,id,sceneBindings(before,parse(before))[0]));
 });
+
+test('mind map refuses unknown active fields and CSS-like resource values',async()=>{
+  const {normalizeScene}=await load();
+  for(const bad of [{backgroundImage:'//example.invalid/a'},{fontFamily:'x; background: url(//example.invalid/a)'},{fillColor:'url(//example.invalid/a)'},{hyperlink:'//example.invalid'}]){
+    assert.throws(()=>normalizeScene('mindmap',{data:{text:'Node',...bad},children:[]}));
+  }
+  const data={data:{text:'Node',fontSize:20,fontFamily:'Microsoft YaHei',fillColor:'rgba(1, 2, 3, 0.5)',uid:'uid-1',expand:true,isActive:false},children:[]};
+  assert.deepEqual(normalizeScene('mindmap',data),data);
+});

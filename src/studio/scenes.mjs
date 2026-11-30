@@ -14,7 +14,7 @@ const valid=(condition,message)=>{if(!condition)throw Error(message);};
 const plainObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const forbidden=new Set(['__proto__','prototype','constructor']);
 const empty=v=>v==null||v===false||v===''||Array.isArray(v)&&v.length===0||plainObject(v)&&Object.keys(v).length===0;
-const remote=/\b(?:https?:|file:|javascript:|vbscript:|data:|blob:)|url\s*\(|<\s*\/?\s*(?:script|iframe|object|embed|img|svg|link|style)\b/i;
+const remote=/\b(?:https?:|file:|javascript:|vbscript:|data:|blob:)|url\s*\(|@import|<\s*\/?\s*(?:script|iframe|object|embed|img|svg|link|style)\b/i;
 function cloneJson(input){
   const json=JSON.stringify(input);
   valid(typeof json==='string'&&utf8.encode(json).length<=MAX_RECORD,'可编辑场景超过 192 KiB，请拆分，或仅插入展示快照');
@@ -55,6 +55,30 @@ function pngFile(id,file){
   const width=n(16),height=n(20);valid(width>0&&height>0&&width<=4096&&height<=4096&&width*height<=8000000,'白板 PNG 像素超限');
   return {id,mimeType:'image/png',dataURL:file.dataURL,created:Number.isFinite(file.created)?file.created:0,...(Number.isFinite(file.lastRetrieved)?{lastRetrieved:file.lastRetrieved}:{})};
 }
+
+const mapTextFields=new Set(['uid','text','fontFamily','fontWeight','fontStyle','textDecoration','textAlign','shape','lineStyle','lineDasharray','borderDasharray','color','fillColor','borderColor','lineColor','gradientStyle','startColor','endColor','gradientDir','nodeType']);
+const mapNumberFields=new Set(['fontSize','borderWidth','borderRadius','lineWidth','paddingX','paddingY','customTextWidth','customLeft','customTop','imgWidth','imgHeight','marginX','marginY']);
+const mapBoolFields=new Set(['expand','isActive','richText','resetRichText','isRoot','gradient','isGeneralization','needUpdate']);
+const mapUnsupported=new Set(['image','imageTitle','imageSize','icon','icons','hyperlink','hyperlinkTitle','note','tag','generalization','attachment','attachments','associativeLineTargets','associativeLineTargetControlOffsets','associativeLinePoint','associativeLineText','customData']);
+function validateMindMapData(data){
+  for(const [key,value] of Object.entries(data)){
+    if(mapUnsupported.has(key)){valid(empty(value),'导图含不支持的扩展属性：'+key);continue;}
+    if(mapBoolFields.has(key)){valid(value==null||typeof value==='boolean','导图布尔属性无效：'+key);if(key==='richText')valid(!value,'富文本导图暂不支持可编辑封装');continue;}
+    if(mapNumberFields.has(key)){valid(value==null||typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<=100000,'导图数值属性无效：'+key);continue;}
+    if(mapTextFields.has(key)){
+      if(key==='text')continue;
+      // CSS-bearing values must be plain safe property tokens, never a CSS
+      // declaration, URL, function with arbitrary text, or escaped sequence.
+      if(value==null)continue;
+      if(typeof value==='number'&&['fontWeight','lineDasharray','borderDasharray'].includes(key)){valid(Number.isFinite(value),'导图样式数值无效');continue;}
+      valid(typeof value==='string'&&value.length<=256&&!/[\\;:{}<>@]/.test(value)&&!remote.test(value)&&!value.includes('//'),'导图样式属性无效：'+key);
+      if(/[()]/.test(value))valid(/^rgba?\(\s*[\d.,%\s]+\)$/i.test(value),'导图样式函数无效：'+key);
+      continue;
+    }
+    valid(empty(value),'导图包含未知属性：'+key+'；请仅插入快照');
+  }
+}
+
 export function normalizeScene(kind,input){
   // Select explicitly supported source fields before JSON cloning. App state
   // may contain live collaborators, tool instances, and other runtime data.
@@ -84,6 +108,7 @@ export function normalizeScene(kind,input){
       valid(plainObject(node)&&plainObject(node.data)&&depth<=50&&++count<=500,'导图须为最多 500 节点、50 层的树');
       valid(Object.keys(node).every(k=>['data','children'].includes(k)),'导图存在不支持的节点扩展；请仅插入快照');
       valid(typeof node.data.text==='string'&&node.data.text.length<=4000,'导图节点文字无效');
+      validateMindMapData(node.data);
       valid(node.children===undefined||Array.isArray(node.children),'导图子节点无效');
       for(const child of node.children||[])visit(child,depth+1);
     }

@@ -2287,7 +2287,7 @@ async function persistStudioScene(tab:TabState,version:number,kind:'whiteboard'|
     // Existing markers store numeric source lines; refuse a structural edit
     // that would shift them or replace a line containing a marker.
     const oldLength=binding.endLine-binding.startLine+1,newLength=record.snippet.split('\n').length;
-    if([...tab.bookmarks,...tab.annotations].some(mark=>mark.line>=binding.startLine&&(mark.line<=binding.endLine||oldLength!==newLength)))throw Error('更新可能改变书签或批注定位，请在无标记副本更新');
+    if([...tab.bookmarks,...tab.annotations.map(mark=>mark.line)].some(line=>line>=binding.startLine&&(line<=binding.endLine||oldLength!==newLength)))throw Error('更新可能改变书签或批注定位，请在无标记副本更新');
     range=new monaco.Range(binding.startLine,1,binding.endLine,model.getLineMaxColumn(binding.endLine));
     insertion=record.snippet;
     candidate=[...lines.slice(0,binding.startLine-1),...insertion.split('\n'),...lines.slice(binding.endLine)].join('\n');
@@ -2311,6 +2311,7 @@ async function persistStudioScene(tab:TabState,version:number,kind:'whiteboard'|
   // Close the editor on a successful write so a second click cannot insert a
   // duplicate or overwrite a later change using an obsolete scene binding.
   activeUtilityCleanup?.();activeUtilityCleanup=null;utilityModal.hidden=true;
+  renderMarkdown();
 }
 
 function showCreativeMenu() {
@@ -2367,6 +2368,7 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     const ReactDomModule: any = await import('react-dom/client');
     const ExcalidrawModule: any = await import('@excalidraw/excalidraw');
     if(!host.isConnected||utilityModal.hidden)return;
+    if(binding&&(activeTab()!==studioTab||studioTab?.model?.getVersionId()!==boundVersion))throw Error('文档已变化，请重新打开源白板');
     const root = ReactDomModule.createRoot(host);
     let currentScene = scene;
     let api: any = null;

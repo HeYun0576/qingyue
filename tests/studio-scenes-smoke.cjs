@@ -69,9 +69,11 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
     fs.writeFileSync(path.join(evidence,'README.txt'),'Synthetic Studio-created whiteboard and mind map, with standard Markdown snapshots and bounded editable source definitions. No production data.\n');
     // Close and reopen from disk, proving the data does not depend on a
     // surviving in-memory creative editor.
-    await run("document.querySelector('#new-button').click()");
+    await run("document.querySelector('#document-tabs .document-tab.active .tab-close').click()");
+    await wait("!document.querySelector('#document-tabs .document-tab')");
     openSelection=fixture;await run("document.querySelector('#open-button').click()");
     await wait("document.querySelector('#filename')?.textContent==='creative.md'");
+    await run("document.querySelector('[data-mode=preview]').click()");
     await wait("document.querySelectorAll('#preview .studio-scene-edit').length===2");
   }
   clearTimeout(timer);finish();
