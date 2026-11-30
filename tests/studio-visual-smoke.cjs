@@ -1,0 +1,34 @@
+const {app}=require('electron'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'qy-studio-visual-'));app.setPath('userData',profile);process.env.QINGYUE_EDITION='studio';
+const fixture=path.join(profile,'visual.md'),source='# Visual title\n\nOriginal **bold** content.\n\n- Item one\n- Item two\n\n| Name | Value |\n| --- | --- |\n| Alpha | 42 |\n\n[Protected link](https://example.com)\n';
+fs.writeFileSync(fixture,source);process.argv.splice(1,process.argv.length-1,fixture);
+let finished=false;function finish(error){if(finished)return;finished=true;if(error)console.error(error);else console.log('Studio visual smoke passed: in-context rich text, table/list edits, cancel, undo, save and source preservation');app.exit(error?1:0);}
+const timer=setTimeout(()=>finish(Error('visual smoke timeout')),120000);
+app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load',async()=>{
+  try{
+    const run=async js=>{try{return await win.webContents.executeJavaScript(js);}catch(e){throw Error('Renderer script failed: '+js+'\n'+e);}};
+    async function wait(js){for(let i=0;i<200;i++){if(await run(js))return;await new Promise(r=>setTimeout(r,250));}throw Error('Timed out: '+js);}
+    await wait("document.querySelector('.app-shell')?.dataset.ready==='true'");
+    await run("document.querySelector('#studio-visual-button').click()");
+    await wait("document.querySelector('#preview')?.dataset.studioVisualReady==='true' && document.querySelectorAll('.studio-visual-trigger').length>=8");
+    async function edit(key,html,apply=true){
+      await run("document.querySelector('[data-visual-key=\""+key+"\"]').click()");
+      await wait("!!document.querySelector('.studio-visual-field')");
+      await run("document.querySelector('.studio-visual-field').innerHTML="+JSON.stringify(html)+";document.querySelector('.studio-visual-"+(apply?'apply':'cancel')+"').click()");
+      await wait("!document.querySelector('.studio-visual-field')");
+      await new Promise(r=>setTimeout(r,350));
+    }
+    await edit('heading:1','Changed title');
+    await edit('paragraph:3','Edited <strong>bold</strong> content.');
+    await edit('list:5','Changed item');
+    await edit('cell:8:1:1','99');
+    await edit('heading:1','Cancelled title',false);
+    await run("document.querySelector('#studio-visual-undo').click()");await wait("document.querySelector('#preview table')?.textContent.includes('42')");
+    await run("document.querySelector('#studio-visual-redo').click()");await wait("document.querySelector('#preview table')?.textContent.includes('99')");
+    await run("document.querySelector('#save-button').click()");
+    for(let i=0;i<100&&!fs.readFileSync(fixture,'utf8').includes('Changed title');i++)await new Promise(r=>setTimeout(r,100));
+    const saved=fs.readFileSync(fixture,'utf8');assert.ok(saved.includes('# Changed title'));assert.ok(saved.includes('Edited **bold** content.'));assert.ok(saved.includes('- Changed item'));assert.ok(saved.includes('| Alpha | 99 |'));assert.ok(saved.includes('[Protected link](https://example.com)'));assert.ok(!saved.includes('Cancelled title'));
+    clearTimeout(timer);finish();
+  }catch(error){clearTimeout(timer);finish(error);}
+}));
+require('../electron/main.cjs');

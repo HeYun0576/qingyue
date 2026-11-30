@@ -135,6 +135,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <button data-mode="split" class="view-tab active" title="分栏模式" aria-label="分栏模式">${icons.split}<span>分栏</span></button>
         <button data-mode="edit" class="view-tab" title="编辑模式" aria-label="编辑模式">${icons.edit}<span>编辑</span></button>
         <button data-mode="preview" class="view-tab" title="阅读模式" aria-label="阅读模式">${icons.preview}<span>阅读</span></button>
+        ${__STUDIO__ ? '<button class="view-tab studio-visual-mode" id="studio-visual-button" title="可视化编辑" aria-label="可视化编辑" aria-pressed="false"><i class="codicon codicon-edit"></i><span>可视化</span></button>' : ''}
       </div></div>
       <div class="viewbar-right">
         <button class="text-button" id="bookmark-button" title="书签管理（Ctrl+Shift+B 快速添加）">${icons.bookmark}<span>书签</span><b class="nav-count" id="bookmark-count" hidden>0</b></button>
@@ -164,6 +165,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       <section class="editor-pane" aria-label="文件编辑器"><div id="editor"></div></section>
       <div class="splitter" id="splitter" role="separator" aria-orientation="vertical"></div>
       <section class="preview-pane" aria-label="Markdown 预览">
+        ${__STUDIO__ ? '<div class="studio-visual-bar" id="studio-visual-bar" hidden><span>可视化编辑 · 点击内容旁的编辑按钮</span><button type="button" id="studio-visual-add-heading">＋ 标题</button><button type="button" id="studio-visual-add-paragraph">＋ 正文</button><button type="button" id="studio-visual-undo" title="撤销">撤销</button><button type="button" id="studio-visual-redo" title="重做">重做</button></div>' : ''}
         <div class="preview-scroll" id="preview-scroll"><article class="markdown-body" id="preview"></article></div>
       </section>
       <section class="office-pane" id="office-pane" aria-label="Office 轻量编辑器">
@@ -367,6 +369,8 @@ let restoringSession = true;
 let mermaidPromise: Promise<typeof import('mermaid')> | null = null;
 let mermaidTask: Promise<void> = Promise.resolve();
 let markdownGeneration=0;
+let studioVisualEnabled=false;
+let studioVisualController:import('./studio/visual-editor').VisualController|null=null;
 type SpeechQueueItem = { text: string; element?: HTMLElement; line?: number };
 let speechQueue: SpeechQueueItem[] = [];
 let speechIndex = 0;
@@ -656,7 +660,7 @@ findNext.addEventListener('click',()=>{moveDocumentFind(1);findInput.focus();});
 document.querySelector('#document-find-close')!.addEventListener('click',()=>closeDocumentFind(true));
 // Capture before Monaco or the native textarea's key handlers. Do not steal shortcuts from modals.
 window.addEventListener('keydown',event=>{
-  if(event.isComposing||!activeTab()||!utilityModal.hidden||!settingsModal.hidden||!confirmModal.hidden)return;
+  if(event.isComposing||!activeTab()||!utilityModal.hidden||!settingsModal.hidden||!confirmModal.hidden||(__STUDIO__&&studioVisualController?.contains(event.target as Node)))return;
   const target=event.target instanceof Element?event.target:null;
   if(target?.closest('.project-search,.project-replace,.shortcut-capture'))return;
   if((event.ctrlKey||event.metaKey)&&!event.shiftKey&&!event.altKey&&event.key.toLowerCase()==='f'){
@@ -747,6 +751,7 @@ function renderTabs() {
 }
 
 async function closeTabs(ids: string[]) {
+  if(__STUDIO__&&!flushStudioVisualDraft())return;
   captureActiveTab();
   const candidates = tabs.filter((tab) => ids.includes(tab.id));
   if (!candidates.length) return;
@@ -847,6 +852,7 @@ function applyOfficeTab(tab: TabState) {
 
 function activateTab(id: string) {
   if (id === activeTabId && activeTab()) return;
+  if(__STUDIO__){if(!flushStudioVisualDraft())return;setStudioVisualMode(false,false);}
   closeDocumentFind();
   if (window.speechSynthesis.speaking || speechPaused) stopSpeech();
   captureActiveTab();
@@ -1118,6 +1124,7 @@ async function hydrateNativeImages(root:HTMLElement){
 
 function renderMarkdown() {
   window.clearTimeout(renderTimer); renderTimer=0;
+  if(__STUDIO__){if(!flushStudioVisualDraft())return;disposeStudioVisual();}
   if (currentDocumentKind !== 'text' || !markdownDocument) return;
   markdownGeneration++;
   const source = normalizeEmbeddedAudio(editor.getValue());
@@ -1144,6 +1151,7 @@ function renderMarkdown() {
   buildOutline();
   renderDocumentMarkers();
   updateStats();
+  if(__STUDIO__&&studioVisualEnabled)void decorateStudioVisual(markdownGeneration);
 }
 
 function renderMermaidDiagrams(force = false): Promise<void> {
@@ -1389,6 +1397,7 @@ function updateStats() {
 }
 
 function applyView(mode: ViewMode) {
+  if(__STUDIO__&&studioVisualEnabled&&mode!=='preview'){if(!flushStudioVisualDraft())return;setStudioVisualMode(false,false);}
   if (currentDocumentKind !== 'text') return;
   if (!markdownDocument && mode !== 'edit') {
     showToast('只有 Markdown 文件提供编译预览');
@@ -1396,7 +1405,8 @@ function applyView(mode: ViewMode) {
   }
   currentView = mode;
   appShell.dataset.view = mode;
-  document.querySelectorAll<HTMLButtonElement>('.view-tab').forEach((button) => button.classList.toggle('active', button.dataset.mode === mode));
+  document.querySelectorAll<HTMLButtonElement>('.view-tab[data-mode]').forEach((button) => button.classList.toggle('active', button.dataset.mode === mode && (!__STUDIO__||!studioVisualEnabled)));
+  if(__STUDIO__)syncStudioVisualMode();
   if (activeTab()) activeTab()!.view = mode;
   requestAnimationFrame(() => { editor.layout(); if (mode !== 'edit') void renderMermaidDiagrams(); if(!findPanel.hidden){syncFindScope();refreshDocumentFind(true,true);} });
   scheduleSessionSave();
@@ -1440,6 +1450,7 @@ function setDocumentKind(kind: DocumentKind) {
   const office = kind !== 'text';
   if (formatButton) formatButton.disabled = office;
   document.querySelectorAll<HTMLButtonElement>('.view-tab, #fullscreen-button, #outline-button').forEach((button) => button.disabled = office);
+  if(__STUDIO__)syncStudioVisualMode();
   if (office) setOutlineOpen(false);
   zoomLabel.textContent = `${Math.round((kind === 'docx' ? officeZoom : previewZoom) * 100)}%`;
 }
@@ -1638,6 +1649,7 @@ async function handleDestructiveAction(message: string, action: () => Promise<vo
 }
 
 async function openFile(filePath?: string) {
+  if(__STUDIO__&&!flushStudioVisualDraft())return;
   const selected = filePath || await window.qingyue.openDialog();
   if (!selected) return;
   if (__LITE__ && ['.docx', '.xlsx', '.excalidraw', '.mindmap', '.smm', '.xmind', '.mm', '.opml', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.mp3', '.wav', '.m4a', '.ogg', '.flac'].includes(extensionOf(selected))) return showToast('轻量版只打开文本文件；Office、白板、导图及独立媒体请使用完整版');
@@ -1667,6 +1679,7 @@ async function openFile(filePath?: string) {
 }
 
 async function saveCurrent(saveAs = false): Promise<boolean> {
+  if(__STUDIO__&&!flushStudioVisualDraft())return false;
   if (!activeTab()) { showToast('请先打开或新建文档'); return false; }
   if (currentDocumentKind !== 'text') return saveOffice(saveAs);
   const savingTab = activeTab();
@@ -1740,6 +1753,7 @@ async function saveOffice(saveAs = false): Promise<boolean> {
 }
 
 function newFile() {
+  if(__STUDIO__&&!flushStudioVisualDraft())return;
   setDocument('未命名.md', null, '', 'utf8');
   applyView('edit');
 }
@@ -2064,8 +2078,69 @@ function showShortcutManager() {
   });
 }
 
+function flushStudioVisualDraft(){return studioVisualController?.flush()??true;}
+function disposeStudioVisual(){studioVisualController?.dispose();studioVisualController=null;}
+function syncStudioVisualMode(){
+  const button=document.querySelector<HTMLButtonElement>('#studio-visual-button'),bar=document.querySelector<HTMLElement>('#studio-visual-bar');
+  if(!button||!bar)return;
+  button.disabled=currentDocumentKind!=='text'||!markdownDocument||!!activeTab()?.largeMode;
+  button.classList.toggle('active',studioVisualEnabled);
+  button.setAttribute('aria-pressed',String(studioVisualEnabled));
+  bar.hidden=!studioVisualEnabled;appShell.dataset.studioVisual=String(studioVisualEnabled);
+  if(studioVisualEnabled)document.querySelectorAll('.view-tab[data-mode]').forEach(b=>b.classList.remove('active'));
+}
+function setStudioVisualMode(enabled:boolean,refresh=true){
+  if(!__STUDIO__||!flushStudioVisualDraft())return;
+  if(enabled&&(!activeTab()?.model||currentDocumentKind!=='text'||!markdownDocument||activeTab()?.largeMode))return showToast('请打开普通 Markdown 文档');
+  disposeStudioVisual();studioVisualEnabled=enabled;
+  if(refresh){applyView('preview');renderMarkdown();}
+  syncStudioVisualMode();
+}
+async function decorateStudioVisual(generation:number){
+  if(!__STUDIO__||!studioVisualEnabled||generation!==markdownGeneration||!markdownDocument)return;
+  const tab=activeTab(),model=tab?.model;if(!tab||!model||tab.largeMode)return;
+  const source=model.getValue(monaco.editor.EndOfLinePreference.LF),version=model.getVersionId();
+  if(normalizeEmbeddedAudio(source)!==source){showToast('音频 HTML 影响行定位，请使用源码模式编辑此文档');return;}
+  try{
+    const {mountStudioVisualEditor,applyVisualTextEdit}=await import('./studio/visual-editor');
+    if(!studioVisualEnabled||generation!==markdownGeneration||activeTab()!==tab||editor.getModel()!==model||model.getVersionId()!==version)return;
+    const parse=(value:string)=>md.parse(value,{references:embeddedReferences(tab.embeddedAssets)});
+    studioVisualController=mountStudioVisualEditor(preview,{
+      source,parse,
+      apply:(target,runs)=>{
+        if(activeTab()!==tab||editor.getModel()!==model||model.getVersionId()!==version)throw Error('文档已变化，未覆盖原文；请取消后重新编辑');
+        const edit=applyVisualTextEdit(source,parse,target,runs);if(edit.source===source)return;
+        // Source offsets are LF based, so convert through line/column positions
+        // rather than raw offsets in CRLF models.
+        const position=(offset:number)=>{const part=source.slice(0,offset).split('\n');return {line:part.length,column:part.at(-1)!.length+1};};
+        const a=position(edit.start),b=position(edit.end);editor.pushUndoStop();
+        if(!editor.executeEdits('studio-visual-inline',[{range:new monaco.Range(a.line,a.column,b.line,b.column),text:edit.text,forceMoveMarkers:true}]))throw Error('原位写入失败');
+        editor.pushUndoStop();setDirty(true);
+      },
+      save:()=>void saveCurrent(),
+      cancelled:()=>{if(activeTab()===tab&&model.getVersionId()!==version)scheduleRender();},
+      report:(message,error)=>showToast(message,error?'error':'normal'),
+    });
+  }catch(error){showToast(String(error),'error');}
+}
+async function appendStudioVisualText(snippet:string){
+  if(!__STUDIO__||!studioVisualEnabled||!flushStudioVisualDraft())return;
+  const tab=activeTab(),model=tab?.model;if(!tab||!model||!markdownDocument)return;
+  const version=model.getVersionId(),source=model.getValue(monaco.editor.EndOfLinePreference.LF);
+  try{
+    const {arrangeDocument}=await import('./studio/document-layout.mjs');
+    if(!studioVisualEnabled||activeTab()!==tab||model.getVersionId()!==version)return;
+    const next=arrangeDocument(source,s=>md.parse(s,{references:embeddedReferences(tab.embeddedAssets)}),{type:'insert',index:null,snippet});
+    if(!next.source.startsWith(source))throw Error('追加内容不能改变原文');
+    const last=model.getLineCount(),column=model.getLineMaxColumn(last);editor.pushUndoStop();
+    if(!editor.executeEdits('studio-visual-add',[{range:new monaco.Range(last,column,last,column),text:next.source.slice(source.length).replace(/\n/g,model.getEOL()),forceMoveMarkers:true}]))throw Error('追加失败');
+    editor.pushUndoStop();setDirty(true);
+    renderMarkdown();requestAnimationFrame(()=>{previewScroll.scrollTop=previewScroll.scrollHeight;});
+  }catch(error){showToast(String(error),'error');}
+}
+
 async function showStudioComposer(initialLine?:number) {
-  if (!__STUDIO__) return;
+  if (!__STUDIO__||!flushStudioVisualDraft()) return;
   const tab=activeTab();
   if (!tab?.model || currentDocumentKind!=='text' || !markdownDocument || tab.largeMode) return showToast('请先打开普通 Markdown 文档');
   try {
@@ -2104,8 +2179,8 @@ async function showStudioComposer(initialLine?:number) {
         if(!editor.executeEdits('studio-upsert-component',[{range,text:insertion,forceMoveMarkers:true}]))throw new Error('写入失败，请重试');
         editor.pushUndoStop();
         activeUtilityCleanup?.();activeUtilityCleanup=null;utilityModal.hidden=true;
-        setDirty(true);if(currentView==='preview')applyView('split');
-        editor.revealLineInCenter(Math.min(line,model.getLineCount()));editor.focus();showToast(target?'组件已在原位置更新':'富文档组件已插入');
+        setDirty(true);if(currentView==='preview'&&!studioVisualEnabled)applyView('split');
+        if(!studioVisualEnabled){editor.revealLineInCenter(Math.min(line,model.getLineCount()));editor.focus();}showToast(target?'组件已在原位置更新':'富文档组件已插入');
       }
     });
   } catch(error){showToast(String(error),'error');}
@@ -2130,7 +2205,7 @@ async function decorateStudioRichBlocks(generation:number){
 
 
 async function showStudioDocumentDesigner(){
-  if(!__STUDIO__)return;
+  if(!__STUDIO__||!flushStudioVisualDraft())return;
   const tab=activeTab(),model=tab?.model;
   if(!tab||!model||!markdownDocument||currentDocumentKind!=='text'||tab.largeMode)return showToast('请先打开普通 Markdown 文档');
   // Bookmarks and annotations currently store numeric line positions. Do not
@@ -2996,6 +3071,7 @@ const exportFormatOptions: Array<{ id: ExportFormat; label: string; detail: stri
 ];
 
 async function exportMarkdown(format: ExportFormat) {
+  if(__STUDIO__&&!flushStudioVisualDraft())return;
   if (!activeTab()) return showToast('请先打开或新建文档');
   const option = exportFormatOptions.find((item) => item.id === format);
   if (option?.available && !option.available()) return showToast('当前文件类型不支持该导出格式');
@@ -3028,11 +3104,11 @@ async function exportMarkdown(format: ExportFormat) {
 }
 
 async function showStudioPublisher(){
-  if(!__STUDIO__)return;
+  if(!__STUDIO__||!flushStudioVisualDraft())return;
   const tab=activeTab(),model=tab?.model;
   if(!tab||!model||!markdownDocument||currentDocumentKind!=='text'||tab.largeMode)return showToast('请先打开普通 Markdown 文档');
   try{
-    const {mountStudioPublisher,preparePublicationSnapshot}=await import('./studio/publisher');
+    const [{mountStudioPublisher,preparePublicationSnapshot},{checkPublication}]=await Promise.all([import('./studio/publisher'),import('./studio/publication-check.mjs')]);
     if(activeTab()!==tab||editor.getModel()!==model)return;
     const version=model.getVersionId(),source=model.getValue();
     let alive=true;
@@ -3041,6 +3117,8 @@ async function showStudioPublisher(){
     utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
     const cleanup=mountStudioPublisher(content,{
       title:currentName.replace(/\.[^.]+$/,''),
+      preflight:()=>checkPublication(source,md.parse(source,{references:embeddedReferences(tab.embeddedAssets)}),{assetIds:tab.embeddedAssets?.keys(),validateSvg:input=>{const clean=DOMPurify.sanitize(input,{USE_PROFILES:{svg:true,svgFilters:false}});const parsed=new DOMParser().parseFromString(clean,'image/svg+xml');if(parsed.documentElement.localName!=='svg'||parsed.querySelector('parsererror'))throw Error('SVG 格式无效');}}),
+      locate:line=>{if(!valid())return;activeUtilityCleanup?.();activeUtilityCleanup=null;utilityModal.hidden=true;jumpToSourceLine(line);},
       prepare:async()=>{
         if(!valid())throw Error('文档已变化，请重新打开出版中心');
         // Render fresh from source using the shared parser, then remove remote
@@ -3507,7 +3585,14 @@ document.querySelector('#export-button')!.addEventListener('click', showExportMe
 document.querySelector('#insert-button')!.addEventListener('click', () => void insertAttachment());
 document.querySelector('#assets-button')!.addEventListener('click', showEmbeddedAssets);
 document.querySelector('#creative-button')?.addEventListener('click', showCreativeMenu);
-if (__STUDIO__) {document.querySelector('#studio-button')?.addEventListener('click',()=>void showStudioComposer());document.querySelector('#studio-arrange-button')?.addEventListener('click',()=>void showStudioDocumentDesigner());}
+if (__STUDIO__) {document.querySelector('#studio-button')?.addEventListener('click',()=>void showStudioComposer());document.querySelector('#studio-arrange-button')?.addEventListener('click',()=>void showStudioDocumentDesigner());
+  document.querySelector('#studio-visual-button')?.addEventListener('click',()=>setStudioVisualMode(!studioVisualEnabled));
+  document.querySelector('#studio-visual-add-heading')?.addEventListener('click',()=>void appendStudioVisualText('## 新章节'));
+  document.querySelector('#studio-visual-add-paragraph')?.addEventListener('click',()=>void appendStudioVisualText('新段落'));
+  document.querySelector('#studio-visual-undo')?.addEventListener('click',()=>{if(flushStudioVisualDraft())editor.trigger('studio-visual','undo',null);});
+  document.querySelector('#studio-visual-redo')?.addEventListener('click',()=>{if(flushStudioVisualDraft())editor.trigger('studio-visual','redo',null);});
+  document.addEventListener('click',event=>{if(studioVisualController?.editing()&&!studioVisualController.contains(event.target as Node)&&!flushStudioVisualDraft()){event.preventDefault();event.stopImmediatePropagation();}},true);
+}
 document.querySelector('#help-button')!.addEventListener('click', showHelp);
 document.querySelector('#settings-button')!.addEventListener('click', showSettings);
 document.querySelector('#import-legacy-button')?.addEventListener('click',async()=>{try{if(!window.confirm('选择旧 QingYueLite-Data 文件夹。只复制恢复和历史数据到新目录，不修改旧版本；新版本恢复目录必须为空。继续？'))return;if(await window.qingyueNative?.importLegacy()){showToast('导入成功，正在恢复旧版标签。');await restorePreviousSession();}}catch(e){showToast(String(e),'error');}});
@@ -3520,7 +3605,7 @@ document.querySelector('#cleanup-associations-button')?.addEventListener('click'
  }catch(error){showToast('清理关联失败：'+String(error),'error');}finally{button.disabled=false;}
 });
 document.querySelector('#shortcut-settings-button')!.addEventListener('click', showShortcutManager);
-document.querySelectorAll<HTMLButtonElement>('.view-tab').forEach((button) => button.addEventListener('click', () => applyView(button.dataset.mode as ViewMode)));
+document.querySelectorAll<HTMLButtonElement>('.view-tab[data-mode]').forEach((button) => button.addEventListener('click', () => {if(__STUDIO__&&studioVisualEnabled){if(!flushStudioVisualDraft())return;setStudioVisualMode(false,false);}applyView(button.dataset.mode as ViewMode);}));
 document.querySelector('#outline-button')!.addEventListener('click', () => setOutlineOpen(!outlinePanel.classList.contains('open')));
 document.querySelector('#outline-close')!.addEventListener('click', () => setOutlineOpen(false));
 document.querySelector('#project-button')!.addEventListener('click',()=>{
@@ -3665,6 +3750,8 @@ splitter.addEventListener('pointerdown', (event) => {
 
 window.addEventListener('keydown', (event) => {
   if ((event.target as HTMLElement)?.classList?.contains('shortcut-capture')) return;
+  if(__STUDIO__&&studioVisualController?.contains(event.target as Node))return;
+  if(__STUDIO__&&studioVisualEnabled&&(event.ctrlKey||event.metaKey)&&!event.altKey&&['z','y'].includes(event.key.toLowerCase())&&utilityModal.hidden&&settingsModal.hidden){event.preventDefault();if(flushStudioVisualDraft())editor.trigger('studio-visual',event.key.toLowerCase()==='y'||event.shiftKey?'redo':'undo',null);return;}
   const signature = shortcutSignature(event);
   const command = shortcutCommands.find((item) => shortcutFor(item.id) === signature);
   if (command) { event.preventDefault(); runShortcutCommand(command.id); return; }
@@ -3710,6 +3797,7 @@ window.qingyue.onOpenFiles((paths) => {
 });
 window.qingyue.onRequestClose(async () => {
   try {
+    if(__STUDIO__&&!flushStudioVisualDraft()){window.qingyue.respondToClose(false);return;}
     await startupReady;
     captureActiveTab();
     await window.qingyue.saveSession(serializeSession());

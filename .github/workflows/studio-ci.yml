@@ -27,6 +27,8 @@ jobs:
       - run: pnpm run build:studio
       - name: Studio component creation smoke
         run: pnpm exec electron tests/studio-smoke.cjs
+      - name: Studio visual Markdown editing smoke
+        run: pnpm exec electron tests/studio-visual-smoke.cjs
       - name: Studio professional publication smoke (HTML, PDF, DOCX)
         run: pnpm exec electron tests/studio-publication-smoke.cjs
       - name: Package isolated Studio preview (Windows x64)
@@ -59,16 +61,16 @@ jobs:
       - name: Upload Studio preview artifacts (no Release publication)
         uses: actions/upload-artifact@v4
         with:
-          name: QingYue-Studio-0.4.0-alpha.1-Windows-x64
+          name: QingYue-Studio-0.5.0-alpha.1-Windows-x64
           path: |
-            release/studio/QingYue-Studio-0.4.0-alpha.1-Portable-x64.exe
-            release/studio/QingYue-Studio-0.4.0-alpha.1-Setup-x64.exe
+            release/studio/QingYue-Studio-0.5.0-alpha.1-Portable-x64.exe
+            release/studio/QingYue-Studio-0.5.0-alpha.1-Setup-x64.exe
           if-no-files-found: error
           retention-days: 30
       - name: Upload synthetic publication examples
         uses: actions/upload-artifact@v4
         with:
-          name: Studio-0.4-publication-demo
+          name: Studio-0.5-publication-demo
           path: release/studio-publication-demo/
           if-no-files-found: error
           retention-days: 30
