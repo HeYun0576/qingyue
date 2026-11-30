@@ -596,3 +596,5 @@ pre:hover .copy-code { opacity: 1; }
 .lite-search-match { background:rgba(250,204,21,.38); border-radius:2px; }
 .lite-search-current { background:rgba(251,146,60,.6); outline:1px solid #c2410c; border-radius:2px; }
 @media print { .document-find { display:none !important; } }
+
+.qy-local-image-error { min-width: 100px; min-height: 24px; outline: 1px dashed var(--border); color: var(--text-secondary); }

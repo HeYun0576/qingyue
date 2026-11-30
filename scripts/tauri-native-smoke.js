@@ -22,14 +22,16 @@ void (async()=>{
    for(const i of document.images)i.loading='eager';
    return {charts:document.querySelectorAll('.qy-chart-canvas svg').length,metrics:document.querySelectorAll('.qy-metric').length,
     embedded:[...document.images].some(i=>i.src.startsWith('data:image/png')&&i.complete&&i.naturalWidth>0),
-    relative:[...document.images].some(i=>i.alt==='Local image'&&i.complete&&i.naturalWidth>0),
-    errors:[...document.querySelectorAll('.qy-rich-error')].map(e=>e.textContent)};
+    relative:['Local image','Unicode local image'].every(alt=>[...document.images].some(i=>i.alt===alt&&i.complete&&i.naturalWidth>0)),
+    errors:[...document.querySelectorAll('.qy-rich-error')].map(e=>e.textContent),localImage:[...document.images].filter(i=>['Local image','Unicode local image'].includes(i.alt)).map(i=>({complete:i.complete,width:i.naturalWidth,hasSrc:i.hasAttribute('src'),nativePending:i.hasAttribute('data-qy-native-image'),error:i.dataset.qyNativeImageError||null}))};
   };
   await wait(()=>{details=renderState();return details.charts>=13&&details.metrics>=5&&details.embedded&&details.relative&&!details.errors.length;},'Rich document did not finish rendering');
   readyMs=Math.round(performance.now()-start);
   check(details.charts>=13,'13+ actual ECharts/topology SVGs');
   check(details.metrics>=5,'Dashboard and calculator cards');
   check(details.embedded&&details.relative,'Embedded and authorized relative images decoded');
+  const localUri=await window.qingyueNative.readLocalImage(context.root+'\\relative.png');
+  check(localUri.startsWith('data:image/png;base64,'),'Native authorized image IPC returns valid PNG data');
   check(!details.errors.length,'No rich-block errors');
   const control=one('.qy-calculator-input input'),metric=control.closest('.qy-rich-block').querySelector('.qy-metric-value'),before=metric.textContent;
   control.value='20';control.dispatchEvent(new Event('input',{bubbles:true}));check(metric.textContent!==before,'Interactive calculator updates');

@@ -892,7 +892,16 @@ md.renderer.rules.image = (tokens, idx, options, env, self) => {
     const label = tokens[idx].content || '音频';
     return `<figure class="audio-embed"><figcaption><i class="codicon codicon-unmute"></i>${escapeHtml(label)}</figcaption><audio controls preload="metadata"><source src="${escapeHtml(url)}" type="${audioMimeType(src)}">当前环境无法播放此音频。</audio><span class="audio-error" hidden>音频无法播放，请检查文件是否被移动。</span></figure>`;
   }
-  if (src && currentPath && isRelativeReference(src)) tokens[idx].attrSet('src', toAssetUrl(resolveLocalReference(currentPath, src)));
+  if (src && currentPath && isRelativeReference(src)) {
+    const path=resolveLocalReference(currentPath,src);
+    if(__TAURI_LITE__){
+      // Avoid depending on WebView2 custom-scheme URL normalization for images.
+      // The Rust host validates the authorized canonical path and image type.
+      tokens[idx].attrSet('data-qy-native-image',path);
+      const index=tokens[idx].attrIndex('src');
+      if(index>=0)tokens[idx].attrs?.splice(index,1);
+    }else tokens[idx].attrSet('src',toAssetUrl(path));
+  }
   tokens[idx].attrSet('loading', 'lazy');
   return defaultImageRule(tokens, idx, options, env, self);
 };
@@ -965,6 +974,48 @@ function toAssetUrl(filePath: string) {
   return __TAURI_LITE__ ? `https://qy-media.localhost/${encodeURIComponent(filePath)}` : `qingyue-file://asset/${encodeURIComponent(filePath)}`;
 }
 
+let nativeImageGeneration=0;
+let pendingNativeImages:Promise<void>=Promise.resolve();
+async function hydrateNativeImages(root:HTMLElement){
+  const generation=++nativeImageGeneration;
+  if(!__TAURI_LITE__||!window.qingyueNative)return;
+  const bridge=window.qingyueNative;
+  const queue=[...root.querySelectorAll<HTMLImageElement>('img[data-qy-native-image]')];
+  // Deduplicate within the active render; never carry media across document switches.
+  const requests=new Map<string,Promise<string>>();
+  let encodedBytes=0;
+  const worker=async()=>{
+    while(queue.length&&generation===nativeImageGeneration){
+      const image=queue.shift()!;
+      if(!root.contains(image))continue;
+      const path=image.dataset.qyNativeImage!;
+      try{
+        let request=requests.get(path);
+        if(!request){
+          request=bridge.readLocalImage(path).then(uri=>{
+            if(!/^data:image\/(?:png|jpeg|gif|webp|bmp|svg\+xml|x-icon|avif);base64,[A-Za-z0-9+/=]+$/.test(uri))throw Error('图片格式无效');
+            encodedBytes+=uri.length;
+            if(encodedBytes>64*1024*1024)throw Error('本地图片预览总量超过限制');
+            return uri;
+          });
+          requests.set(path,request);
+        }
+        const uri=await request;
+        if(generation===nativeImageGeneration&&root.contains(image)){
+          image.src=uri;image.removeAttribute('data-qy-native-image');
+        }
+      }catch(error){
+        if(generation===nativeImageGeneration&&root.contains(image)){
+          image.dataset.qyNativeImageError=String(error);
+          image.title='本地图片加载失败：'+String(error);
+          image.classList.add('qy-local-image-error');
+        }
+      }
+    }
+  };
+  await Promise.all(Array.from({length:Math.min(3,queue.length)},worker));
+}
+
 function renderMarkdown() {
   window.clearTimeout(renderTimer); renderTimer=0;
   if (currentDocumentKind !== 'text' || !markdownDocument) return;
@@ -974,9 +1025,10 @@ function renderMarkdown() {
   disposeRichBlocks(preview);
   preview.innerHTML = DOMPurify.sanitize(html, {
     ADD_TAGS: ['audio', 'source', 'figure', 'figcaption'],
-    ADD_ATTR: ['target', 'data-local-path', 'aria-hidden', 'checked', 'disabled', 'controls', 'preload', 'type', 'hidden', 'data-qy-line'],
+    ADD_ATTR: ['target', 'data-local-path', 'aria-hidden', 'checked', 'disabled', 'controls', 'preload', 'type', 'hidden', 'data-qy-line', 'data-qy-native-image'],
     ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|data|qingyue-file):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i,
   });
+  if(__TAURI_LITE__)pendingNativeImages=hydrateNativeImages(preview);
   if (currentPath) preview.querySelectorAll<HTMLMediaElement>('audio[src],video[src]').forEach((media) => {
     const reference = media.getAttribute('src');
     if (reference && isRelativeReference(reference)) media.src = toAssetUrl(resolveLocalReference(currentPath!, reference));
@@ -2625,6 +2677,7 @@ function createExportRoot() {
   }
   root.querySelectorAll('.header-anchor, .copy-code, .audio-error').forEach((item) => item.remove());
   staticRichExport(root);
+  root.querySelectorAll<HTMLImageElement>('img[data-qy-native-image]').forEach(image=>{const notice=document.createElement('span');notice.textContent='[本地图片无法读取：'+image.alt+']';image.replaceWith(notice);});
   return root;
 }
 
@@ -2685,7 +2738,7 @@ async function exportMarkdown(format: ExportFormat) {
   const option = exportFormatOptions.find((item) => item.id === format);
   if (option?.available && !option.available()) return showToast('当前文件类型不支持该导出格式');
   const exportTab = activeTab();
-  if (markdownDocument) { if (renderTimer || currentView === 'edit') renderMarkdown(); await renderMermaidDiagrams(true); }
+  if (markdownDocument) { if (renderTimer || currentView === 'edit') renderMarkdown(); await renderMermaidDiagrams(true); if(__TAURI_LITE__)await pendingNativeImages; }
   if (activeTab() !== exportTab) return showToast('文档已切换，请重新导出');
   const stem = currentName.replace(/\.[^.]+$/, '');
   const destination = await window.qingyue.saveAsDialog(`${stem}.${format}`);

@@ -11,7 +11,9 @@ const diagnostics=path.join(root,'tauri-diagnostics');fs.mkdirSync(diagnostics,{
 const original=fs.readFileSync(path.join(root,'docs','2.0-demo.md'),'utf8');
 const png=original.match(/data:image\/png;base64,([A-Za-z0-9+/=]+)/)?.[1];assert.ok(png);
 fs.writeFileSync(path.join(temp,'relative.png'),Buffer.from(png,'base64'));
-fs.writeFileSync(fixture,original.replace('\n\n','\n\nAlpha **BETA** alpha\n\n').replace('\n\n<!-- qingyue:assets:v1 -->','\n\nalpha final\n\n![Local image](relative.png)\n\n<!-- qingyue:assets:v1 -->'));
+fs.mkdirSync(path.join(temp,'图像 目录'),{recursive:true});
+fs.writeFileSync(path.join(temp,'图像 目录','图像.png'),Buffer.from(png,'base64'));
+fs.writeFileSync(fixture,original.replace('\n\n','\n\nAlpha **BETA** alpha\n\n').replace('\n\n<!-- qingyue:assets:v1 -->','\n\nalpha final\n\n![Local image](relative.png)\n\n![Unicode local image](<图像 目录/图像.png>)\n\n<!-- qingyue:assets:v1 -->'));
 fs.writeFileSync(path.join(temp,'qy-ci-fixture.marker'),'isolated synthetic fixture');
 const env={...process.env,APPDATA:temp,QY_CI_SMOKE:mode==='integration'?'1':'0'};
 delete env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS;delete env.WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER;
