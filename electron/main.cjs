@@ -417,7 +417,8 @@ ipcMain.handle('office:read-docx', async (_event, filePath) => {
 });
 
 ipcMain.handle('office:write-docx', async (_event, payload) => {
-  return office().writeDocx(payload.path, payload.blocks);
+  if(payload.publication!==undefined&&!isStudio)throw Error('专业出版仅在 Studio 可用');
+  return office().writeDocx(payload.path, payload.blocks, payload.publication);
 });
 
 ipcMain.handle('office:read-xlsx', async (_event, filePath) => {
@@ -467,13 +468,18 @@ ipcMain.handle('export:html', async (_event, payload) => {
 
 ipcMain.handle('export:pdf', async (_event, payload) => {
   const resolved = path.resolve(payload.path);
-  const temporary = path.join(app.getPath('temp'), `qingyue-export-${Date.now()}.html`);
+  if(payload.publication!==undefined&&!isStudio)throw Error('专业出版仅在 Studio 可用');
+  const publication=payload.publication===undefined?null:(await import('./studio-publication.mjs')).normalizePublication(payload.publication);
+  if(publication&&(typeof payload.html!=='string'||Buffer.byteLength(payload.html)>48*1024*1024))throw Error('出版 HTML 超限');
+  const temporary = path.join(app.getPath('temp'), `qingyue-export-${crypto.randomUUID()}.html`);
   await fsp.writeFile(temporary, payload.html, 'utf8');
-  const printWindow = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+  const printWindow = new BrowserWindow({ show: false, webPreferences: { sandbox: true,contextIsolation:true,nodeIntegration:false,...(publication?{partition:'studio-print-'+crypto.randomUUID()}:{}) } });
+  if(publication){printWindow.webContents.setWindowOpenHandler(()=>({action:'deny'}));printWindow.webContents.on('will-navigate',event=>event.preventDefault());printWindow.webContents.session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_details,callback)=>callback({cancel:true}));}
   try {
     await printWindow.loadFile(temporary);
     await printWindow.webContents.executeJavaScript("Promise.race([Promise.all(Array.from(document.images, image => { image.loading = 'eager'; return image.decode().catch(() => undefined); })), new Promise(resolve => setTimeout(resolve, 5000))])");
-    const buffer = await printWindow.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: .5, bottom: .5, left: .55, right: .55 } });
+    const printOptions=publication?(await import('./studio-publication.mjs')).pdfPublicationOptions(publication):{printBackground:true,pageSize:'A4',margins:{top:.5,bottom:.5,left:.55,right:.55}};
+    const buffer = await printWindow.webContents.printToPDF(printOptions);
     await fsp.writeFile(resolved, buffer);
   } finally {
     printWindow.destroy();

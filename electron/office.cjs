@@ -3,7 +3,7 @@ const path = require('node:path');
 const mammoth = require('mammoth');
 const ExcelJS = require('exceljs');
 const {
-  AlignmentType, Document, HeadingLevel, ImageRun, LevelFormat, Packer, Paragraph,
+  AlignmentType, Document, HeadingLevel, ImageRun, LevelFormat, Packer, Paragraph, Header, Footer, PageNumber, PageOrientation,
   ShadingType, Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType,
 } = require('docx');
 
@@ -22,8 +22,11 @@ function wordRuns(runs = []) {
   }));
 }
 
-function buildWordDocument(blocks = []) {
+function buildWordDocument(blocks = [], publication = null) {
+  const p=publication?.settings, geometry=publication?.geometry, accent=publication?.accent||'3370FF';
+  const width=geometry?.contentWidthTwips||A4_CONTENT_WIDTH;
   const children = [];
+  const headingSizes=p?[Math.round(p.fontPt*3.2),Math.round(p.fontPt*2.65),Math.round(p.fontPt*2.35)]:[32,26,24];
   let imageBytes = 0;
   for (const block of blocks) {
     if (block.type === 'image') {
@@ -33,14 +36,14 @@ function buildWordDocument(blocks = []) {
       if (imageBytes > 32 * 1024 * 1024 || bytes.length < 24 || !bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw new Error('Word 图片资源超限或不是 PNG');
       const w = bytes.readUInt32BE(16), h = bytes.readUInt32BE(20);
       if (!w || !h || w > 4096 || h > 4096) throw new Error('Word 图片尺寸无效');
-      const ratio = Math.min(1,600/w,780/h);
+      const ratio = Math.min(1,(geometry?geometry.contentWidthMm/25.4*96:600)/w,(geometry?geometry.contentHeightMm/25.4*96-30:780)/h);
       children.push(new Paragraph({alignment:AlignmentType.CENTER,children:[new ImageRun({type:'png',data:bytes,transformation:{width:Math.max(1,Math.round(w*ratio)),height:Math.max(1,Math.round(h*ratio))}})]}));
       continue;
     }
     if (block.type === 'table') {
       const columnCount = Math.max(1, ...(block.rows || []).map((row) => row.length));
-      const baseWidth = Math.floor(A4_CONTENT_WIDTH / columnCount);
-      const columnWidths = Array.from({ length: columnCount }, (_unused, index) => index === columnCount - 1 ? A4_CONTENT_WIDTH - baseWidth * (columnCount - 1) : baseWidth);
+      const baseWidth = Math.floor(width / columnCount);
+      const columnWidths = Array.from({ length: columnCount }, (_unused, index) => index === columnCount - 1 ? width - baseWidth * (columnCount - 1) : baseWidth);
       const rows = (block.rows || []).map((row, rowIndex) => new TableRow({
         children: Array.from({ length: columnCount }, (_unused, cellIndex) => {
           const cell = row[cellIndex] || { text: '' };
@@ -53,25 +56,47 @@ function buildWordDocument(blocks = []) {
           });
         }),
       }));
-      if (rows.length) children.push(new Table({ rows, width: { size: A4_CONTENT_WIDTH, type: WidthType.DXA }, columnWidths, layout: TableLayoutType.FIXED }));
+      if (rows.length) children.push(new Table({ rows, width: { size: width, type: WidthType.DXA }, columnWidths, layout: TableLayoutType.FIXED }));
       continue;
     }
     const options = { children: wordRuns(block.runs) };
+    if(p&&block.type==='caption'){options.alignment=AlignmentType.CENTER;options.spacing={after:80};}
     if (block.type === 'heading') options.heading = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3][Math.max(0, Math.min(2, (block.level || 1) - 1))];
     if (block.type === 'bullet') options.numbering = { reference: 'qingyue-bullets', level: Math.max(0, Math.min(3, block.level || 0)) };
     if (block.type === 'number') options.numbering = { reference: 'qingyue-numbering', level: Math.max(0, Math.min(3, block.level || 0)) };
     children.push(new Paragraph(options));
   }
   if (!children.length) children.push(new Paragraph(''));
+  if(p){
+    const front=[];
+    const centered=(text,size,bold=false,color='252A34',before=0,after=200)=>new Paragraph({alignment:AlignmentType.CENTER,spacing:{before,after},children:[new TextRun({text,size,bold,color,font:WORD_FONT})]});
+    if(p.cover){
+      if(p.organization)front.push(centered(p.organization,24,false,'64748B',1800));
+      front.push(centered(p.title,52,true,accent,p.organization?700:2100,300));
+      if(p.subtitle)front.push(centered(p.subtitle,30,false,'475569',0,700));
+      if(p.author)front.push(centered(p.author,24));if(p.date)front.push(centered(p.date,22));
+    }else front.push(centered(p.title,36,true,accent,0,320));
+    const headings=blocks.filter(b=>b.type==='heading');
+    if(p.toc&&headings.length){
+      front.push(new Paragraph({pageBreakBefore:p.cover,heading:HeadingLevel.HEADING_1,children:[new TextRun('目录')]}));
+      for(const heading of headings)front.push(new Paragraph({indent:{left:Math.max(0,Math.min(5,Number(heading.level||1)-1))*240},children:wordRuns(heading.runs)}));
+    }
+    if(p.cover||p.toc&&headings.length)front.push(new Paragraph({pageBreakBefore:true,spacing:{after:0},children:[new TextRun('')]}));
+    children.unshift(...front);
+  }
+  const page=geometry?{size:{width:Math.min(geometry.widthTwips,geometry.heightTwips),height:Math.max(geometry.widthTwips,geometry.heightTwips),orientation:p.orientation==='landscape'?PageOrientation.LANDSCAPE:PageOrientation.PORTRAIT},margin:{top:geometry.marginTwips,right:geometry.marginTwips,bottom:geometry.marginTwips,left:geometry.marginTwips,header:Math.round(geometry.marginTwips*.48),footer:Math.round(geometry.marginTwips*.48)}}:{size:{width:11906,height:16838},margin:{top:1440,right:1440,bottom:1440,left:1440,header:708,footer:708}};
+  const section={properties:{page},children};
+  if(p?.header)section.headers={default:new Header({children:[new Paragraph({children:[new TextRun({text:p.header,size:18,color:'64748B'})]})]})};
+  if(p&&(p.footer||p.pageNumbers))section.footers={default:new Footer({children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[...(p.footer?[new TextRun({text:p.footer+'   ',size:18,color:'64748B'})]:[]),...(p.pageNumbers?[new TextRun({children:[PageNumber.CURRENT],size:18,color:'64748B'}),new TextRun({text:' / ',size:18}),new TextRun({children:[PageNumber.TOTAL_PAGES],size:18,color:'64748B'})]:[])]})]})};
   return new Document({
     styles: {
       default: {
-        document: { run: { font: WORD_FONT, size: 22, color: '252A34' }, paragraph: { spacing: { after: 120, line: 276 } } },
+        document: { run: { font: WORD_FONT, size: p?p.fontPt*2:22, color: '252A34' }, paragraph: { spacing: { after: 120, line: p?Math.round(240*p.lineHeight):276 } } },
       },
       paragraphStyles: [
-        { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: WORD_FONT, size: 32, bold: true, color: '3370FF' }, paragraph: { spacing: { before: 320, after: 160 }, keepNext: true } },
-        { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: WORD_FONT, size: 26, bold: true, color: '3370FF' }, paragraph: { spacing: { before: 240, after: 120 }, keepNext: true } },
-        { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: WORD_FONT, size: 24, bold: true, color: '1F4D78' }, paragraph: { spacing: { before: 160, after: 80 }, keepNext: true } },
+        { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: WORD_FONT, size: headingSizes[0], bold: true, color: accent }, paragraph: { spacing: { before: 320, after: 160 }, keepNext: true } },
+        { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: WORD_FONT, size: headingSizes[1], bold: true, color: accent }, paragraph: { spacing: { before: 240, after: 120 }, keepNext: true } },
+        { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: WORD_FONT, size: headingSizes[2], bold: true, color: p?accent:'1F4D78' }, paragraph: { spacing: { before: 160, after: 80 }, keepNext: true } },
       ],
     },
     numbering: { config: [
@@ -84,7 +109,7 @@ function buildWordDocument(blocks = []) {
         style: { paragraph: { indent: { left: 720 + level * 360, hanging: 360 }, spacing: { after: 80, line: 276 } } },
       })) },
     ] },
-    sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1440, right: 1440, bottom: 1440, left: 1440, header: 708, footer: 708 } } }, children }],
+    sections: [section],
   });
 }
 
@@ -118,9 +143,11 @@ async function readDocx(filePath) {
   return { ...officeStats(resolved, stats), html: result.value, warnings: result.messages.map((message) => message.message) };
 }
 
-async function writeDocx(filePath, blocks) {
+async function writeDocx(filePath, blocks, settings) {
   const resolved = path.resolve(filePath);
-  const buffer = await Packer.toBuffer(buildWordDocument(blocks));
+  let publication=null;
+  if(settings!==undefined){const spec=await import('./studio-publication.mjs');const p=spec.normalizePublication(settings);publication={settings:p,geometry:spec.publicationGeometry(p),accent:spec.PUBLICATION_COLORS[p.accent].slice(1).toUpperCase()};}
+  const buffer = await Packer.toBuffer(buildWordDocument(blocks,publication));
   await fsp.writeFile(resolved, buffer);
   return officeStats(resolved, await fsp.stat(resolved));
 }

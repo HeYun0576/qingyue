@@ -14,7 +14,7 @@ Portable, offline Markdown & text reader/editor for Windows — split-pane editi
 
 ## Studio 开发分支
 
-本分支开始落实 Lite 阅读、Studio 创作的双产品方向。Studio 0.3.0-alpha.1 尚处开发验证阶段，详见 [双产品研发与验收规范](docs/STUDIO-ROADMAP.md)。运行 `pnpm dev:studio` 体验独立创作构建；稳定版发布不变。
+本分支开始落实 Lite 阅读、Studio 创作的双产品方向。Studio 0.4.0-alpha.1 尚处开发验证阶段，新增专业出版中心，详见 [双产品研发与验收规范](docs/STUDIO-ROADMAP.md)。运行 `pnpm dev:studio` 体验独立创作构建；稳定版发布不变。
 
 ## 2.0 新功能
 

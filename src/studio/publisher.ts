@@ -1,0 +1,206 @@
+import {normalizePublication,publicationStyle,publicationGeometry,headingNumbers,PUBLICATION_PRESETS,PUBLICATION_COLORS,escapePublicationText,type PublicationSettings,type PublicationStyle} from '../../electron/studio-publication.mjs';
+import {rasterizeVisual} from '../renderer/export-images';
+import {renderRichBlocks,disposeRichBlocks,staticRichExport} from '../renderer/rich-renderer';
+import DOMPurify from 'dompurify';
+import './studio.css';
+
+type Snapshot={root:HTMLElement;warnings:string[]};
+type Delivery='pdf'|'html'|'docx';
+const MAX_IMAGE_TEXT=24*1024*1024;
+const node=(tag:string,text?:string,className?:string)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;};
+const notice=(message:string)=>node('span',message,'studio-publication-notice');
+
+// Offline publication rendering is deliberately isolated from the live reading view.
+// Before attaching the source DOM, remove remote image/media URLs. Only authorized
+// local media and embedded image bytes can be read. Never fetch HTTP(S) resources.
+export async function preparePublicationSnapshot(fragment:DocumentFragment,renderMermaid:(root:HTMLElement)=>Promise<void>,alive:()=>boolean):Promise<Snapshot>{
+  const root=document.createElement('article');root.className='markdown-body studio-publication-stage';
+  root.append(fragment);
+  const warnings:string[]=[];
+  const warn=(message:string)=>{if(warnings.length<100)warnings.push(message.slice(0,300));};
+  root.querySelectorAll('audio,video,iframe,object,embed').forEach(el=>{el.replaceWith(notice('[音视频或外部对象不包含在静态出版物中]'));warn('静态出版物不包含音视频或外部对象');});
+  root.querySelectorAll('source,link,script,style').forEach(el=>el.remove());
+  for(const img of root.querySelectorAll<HTMLImageElement>('img')){
+    const src=img.getAttribute('src')||'';
+    img.removeAttribute('srcset');
+    // Keep allowed URLs inert until the explicit bounded conversion below.
+    img.removeAttribute('src');
+    if(/^qingyue-file:/i.test(src)||/^data:image\/(?:png|jpeg|webp|gif|bmp|svg\+xml)[;,]/i.test(src))img.dataset.studioAsset=src;
+    else{img.replaceWith(notice('[未内嵌图片：'+(img.alt||'外部资源')+']'));warn('未内嵌外部或不可读取图片：'+(img.alt||'图片'));}
+  }
+  for(const a of root.querySelectorAll<HTMLAnchorElement>('a')){
+    const href=a.getAttribute('href')||'';
+    if(a.hasAttribute('data-local-path')||!/^(?:#|https?:\/\/|mailto:)/i.test(href))a.removeAttribute('href');
+    a.removeAttribute('data-local-path');
+    if(/^(?:https?:|mailto:)/i.test(href)){a.target='_blank';a.rel='noopener noreferrer';}
+  }
+  // Avoid Mermaid image/icon/link directives during the disconnected export pipeline.
+  for(const code of root.querySelectorAll<HTMLElement>('pre code.language-mermaid')){
+    if(/https?:\/\/|file:|image:\/\/|(?:\b(?:img|image|icon|href|link)\s*:)|\bclick\b|!\[/i.test(code.textContent||'')){
+      code.classList.remove('language-mermaid');warn('含外部资源或链接指令的 Mermaid 保留为源码');
+    }
+  }
+  let imageSize=0;
+  try{
+    if(!alive())throw Error('文档或出版窗口已变化');
+    document.body.append(root);
+    for(const img of root.querySelectorAll<HTMLImageElement>('img[data-studio-asset]')){
+      const src=img.dataset.studioAsset||'';delete img.dataset.studioAsset;
+      // Fetch through the existing authorized local protocol, not an HTTP endpoint.
+      try{
+        if(!alive())throw Error('文档或出版窗口已变化');
+        if(src.length>MAX_IMAGE_TEXT)throw Error('图片过大');
+        const probe=document.createElement('img');probe.setAttribute('src',src);
+        const png=await rasterizeVisual(probe,false);
+        imageSize+=png.length;
+        if(imageSize>MAX_IMAGE_TEXT)throw Error('出版图片资源总量超过 24 MiB');
+        img.src='data:image/png;base64,'+png;img.loading='eager';
+      }catch(error){img.replaceWith(notice('[图片未能内嵌：'+(img.alt||'图片')+']'));warn('图片未能内嵌：'+(img.alt||'图片')+' · '+String(error));}
+    }
+    if(!alive())throw Error('文档或出版窗口已变化');
+    await Promise.all([renderRichBlocks(root,'light'),renderMermaid(root)]);
+    if(!alive())throw Error('文档或出版窗口已变化');
+    root.querySelectorAll<HTMLElement>('.qy-rich-error,.mermaid-error').forEach(e=>warn(e.textContent||'图表渲染失败'));
+    const clone=root.cloneNode(true) as HTMLElement;
+    clone.removeAttribute('class');
+    clone.querySelectorAll('.header-anchor,.copy-code,.audio-error').forEach(e=>e.remove());
+    staticRichExport(clone);
+    clone.querySelectorAll('.qy-calculator-input input,button,select,textarea').forEach(e=>e.remove());
+    if(clone.querySelector('.qy-calculator-input'))warn('交互计算器已按默认参数冻结为静态结果');
+    // Make formulas browser-native MathML instead of requiring external KaTeX fonts.
+    clone.querySelectorAll('.katex').forEach(k=>{
+      const math=k.querySelector('math');
+      if(math){const copy=math.cloneNode(true) as Element;if(k.closest('.katex-display'))copy.setAttribute('display','block');k.replaceWith(copy);}
+    });
+    // Inline SVG produced by the shared renderers is retained for vector PDF/HTML.
+    // CSP in the generated document independently forbids all remote loads.
+    const clean=DOMPurify.sanitize(clone.innerHTML,{
+      RETURN_DOM_FRAGMENT:true,USE_PROFILES:{html:true,svg:true,svgFilters:true,mathMl:true},
+      ADD_TAGS:['foreignObject'],HTML_INTEGRATION_POINTS:{foreignobject:true},
+      FORBID_TAGS:['script','iframe','object','embed','audio','video','source','link','form'],
+      FORBID_ATTR:['srcset','data-local-path','data-qy-native-image','data-studio-asset','contenteditable'],
+    });
+    clone.replaceChildren(clean);
+    for(const el of clone.querySelectorAll('*')){
+      for(const attr of [...el.attributes]){
+        if(/^on/i.test(attr.name)||attr.name==='data-source'||attr.name==='data-qy-line')el.removeAttribute(attr.name);
+        else if((attr.name==='src'||attr.name==='href'||attr.name==='xlink:href')&&!(el.tagName.toLowerCase()==='img'&&/^data:image\//i.test(attr.value))&&!attr.value.startsWith('#')&&!(el.tagName.toLowerCase()==='a'&&/^(https?:\/\/|mailto:)/i.test(attr.value)))el.removeAttribute(attr.name);
+        else if(/url\s*\(/i.test(attr.value)&&!/^url\(\s*#[\w.-]+\s*\)$/i.test(attr.value)&&attr.name!=='style')el.removeAttribute(attr.name);
+      }
+      const style=el.getAttribute('style');if(style&&/(?:@import|url\s*\(\s*['"]?(?!#))/i.test(style))el.removeAttribute('style');
+    }
+    clone.querySelectorAll('style').forEach(el=>{if(/@import|url\s*\(\s*['"]?(?!#)/i.test(el.textContent||''))el.remove();});
+    return {root:clone,warnings};
+  }finally{disposeRichBlocks(root);root.remove();}
+}
+function numberContent(root:HTMLElement,p:PublicationSettings){
+  const headings=[...root.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')];
+  const nums=headingNumbers(headings.map(h=>Number(h.tagName.slice(1))));
+  const anchors=new Set([...root.querySelectorAll('[id]')].map(el=>el.id));
+  const entries=headings.map((h,i)=>{
+    let id=h.id;if(!id){id='qy-publication-heading-'+(i+1);while(anchors.has(id))id+='-';anchors.add(id);h.id=id;}
+    if(p.headingNumbers)h.prepend(document.createTextNode(nums[i]+'  '));
+    return {id,level:Number(h.tagName.slice(1)),text:h.textContent?.trim()||''};
+  });
+  if(p.captions){
+    let figure=0,table=0;
+    for(const item of [...root.querySelectorAll<HTMLElement>('.qy-rich-block,.mermaid-diagram,table')]){
+      if(item.parentElement?.closest('.qy-rich-block,.mermaid-diagram,table'))continue;
+      const isTable=item.tagName==='TABLE';
+      const visual=!isTable&&!!item.querySelector('svg,img');
+      if(!isTable&&!visual)continue;
+      const caption=node('p',isTable?'表 '+(++table):'图 '+(++figure),'studio-publication-caption');item.before(caption);
+    }
+  }
+  return entries;
+}
+export function buildPublication(snapshot:Snapshot,settings:PublicationSettings){
+  const p=normalizePublication(settings),g=publicationGeometry(p),accent=PUBLICATION_COLORS[p.accent],esc=escapePublicationText;
+  const body=snapshot.root.cloneNode(true) as HTMLElement;body.className='studio-publication-body';
+  const headings=numberContent(body,p);
+  const outer=node('main',undefined,'studio-publication-page');
+  if(p.cover){
+    const cover=node('section',undefined,'studio-publication-cover');
+    if(p.organization)cover.append(node('p',p.organization,'studio-publication-organization'));
+    cover.append(node('div',undefined,'studio-publication-rule'),node('h1',p.title,'studio-publication-title'));
+    if(p.subtitle)cover.append(node('p',p.subtitle,'studio-publication-subtitle'));
+    if(p.author)cover.append(node('p',p.author,'studio-publication-meta'));
+    if(p.date)cover.append(node('p',p.date,'studio-publication-meta'));
+    outer.append(cover);
+  }else outer.append(node('header',p.title,'studio-publication-compact-title'));
+  if(p.toc&&headings.length){
+    const toc=node('nav',undefined,'studio-publication-toc');toc.append(node('h2','目录'));
+    for(const h of headings){
+      const entry=document.createElement('a');entry.href='#'+h.id;entry.textContent=h.text;entry.className='studio-toc-level-'+h.level;toc.append(entry);
+    }
+    outer.append(toc);
+  }
+  outer.append(body);
+  const css=':root{color-scheme:light}*{box-sizing:border-box}body{margin:0;background:#edf0f4;color:#252a34;font-family:"Microsoft YaHei","Segoe UI",Arial,sans-serif;font-size:'+p.fontPt+'pt;line-height:'+p.lineHeight+'}.studio-publication-page{width:'+g.widthMm+'mm;max-width:100%;padding:'+p.marginMm+'mm;margin:0 auto;background:#fff;overflow-wrap:anywhere}h1,h2,h3,h4,h5,h6{color:'+accent+';line-height:1.3;break-after:avoid;page-break-after:avoid}h1{font-size:1.9em}h2{font-size:1.48em;border-bottom:1px solid #d7dce5;padding-bottom:.3em}h3{font-size:1.22em}p{margin:.7em 0;orphans:2;widows:2}.studio-publication-cover{min-height:'+Math.max(100,g.contentHeightMm-10)+'mm;display:flex;flex-direction:column;justify-content:center;break-after:page;page-break-after:always}.studio-publication-rule{width:52px;height:5px;background:'+accent+';margin:16px 0}.studio-publication-title{font-size:2.8em;margin:.3em 0;color:'+accent+'}.studio-publication-subtitle{font-size:1.35em;color:#475569;margin:0 0 2em}.studio-publication-organization,.studio-publication-meta{color:#64748b}.studio-publication-compact-title{font-size:1.7em;color:'+accent+';font-weight:700;border-bottom:2px solid '+accent+';padding-bottom:.6em;margin-bottom:1em}.studio-publication-toc{margin:0 0 2em;break-after:page;page-break-after:always}.studio-publication-toc a{display:block;color:#334155;text-decoration:none;padding:3px 0}.studio-toc-level-2{margin-left:1em}.studio-toc-level-3{margin-left:2em}.studio-toc-level-4,.studio-toc-level-5,.studio-toc-level-6{margin-left:3em}table{border-collapse:collapse;width:100%;table-layout:fixed;margin:1em 0}thead{display:table-header-group}tr{break-inside:avoid}th,td{border:1px solid #d6dde7;padding:.45em .6em;vertical-align:top;overflow-wrap:anywhere}th{background:#edf1f6;text-align:left}blockquote{margin:1em 0;border-left:3px solid '+accent+';padding:.4em 1em;background:#f4f6fa}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6fa;border:1px solid #e1e6ed;padding:12px;border-radius:5px}code{font-family:Consolas,monospace}img,svg{max-width:100%;height:auto;display:block;margin:auto}.qy-chart-canvas{width:100%;height:auto;overflow:visible}.qy-rich-block,.mermaid-diagram{padding:12px;border:1px solid #dfe5ec;border-radius:8px;margin:1em 0;break-inside:avoid}.qy-metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}.qy-metric{border:1px solid #e1e6ed;padding:9px;border-radius:5px}.qy-metric-label{display:block;color:#64748b;font-size:.85em}.qy-metric-value{display:block;font-size:1.35em}.qy-calculator-input{display:flex;justify-content:space-between;gap:12px}.studio-publication-caption{text-align:center;color:#475569;font-size:.9em;break-after:avoid}.studio-publication-notice,.qy-rich-error,.mermaid-error{color:#9a3412}a{color:'+accent+'}math{max-width:100%;overflow-wrap:anywhere}@page{size:'+p.paper+' '+p.orientation+';margin:'+p.marginMm+'mm}@media print{body{background:#fff}.studio-publication-page{width:auto;max-width:none;padding:0;margin:0}a{text-decoration:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}';
+  const html='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src data:; style-src &#39;unsafe-inline&#39;; font-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;"><title>'+esc(p.title)+'</title><style>'+css+'</style></head><body>'+outer.outerHTML+'</body></html>';
+  if(new TextEncoder().encode(html).length>48*1024*1024)throw Error('出版 HTML 超过 48 MiB，请拆分文档');
+  return {html,body,headings,settings:p};
+}
+
+type SavedStyle={name:string;style:PublicationStyle};
+const STORE='qingyue-studio-publication-styles-v1';
+function loadStyles():SavedStyle[]{
+  try{const value:unknown=JSON.parse(localStorage.getItem(STORE)||'[]');if(!Array.isArray(value))return [];return value.slice(0,12).flatMap(v=>{try{if(typeof v?.name!=='string'||!v.name.trim()||v.name.length>50)return [];return [{name:v.name,style:publicationStyle(v.style)}];}catch{return [];}});}catch{return [];}
+}
+export function mountStudioPublisher(host:HTMLElement,options:{title:string;prepare:()=>Promise<Snapshot>;deliver:(format:Delivery,output:ReturnType<typeof buildPublication>)=>Promise<boolean>}):()=>void{
+  let disposed=false,revision=0,busy=false,loaded:Snapshot|null=null,pending:Promise<Snapshot>|null=null;
+  let output:ReturnType<typeof buildPublication>|null=null,styles=loadStyles();
+  host.innerHTML='<div class="studio-publisher"><p class="studio-hint">使用原文档生成独立出版物，不改动 Markdown。HTML/PDF 为静态单文件；Word 保留可编辑正文及静态图表，复杂排版可能降级。</p><div class="studio-publish-grid"><section class="studio-controls"><h3>出版设置</h3><div class="studio-field"><label for="studio-pub-preset">版式模板</label><select id="studio-pub-preset"></select></div><div class="studio-arrange-actions"><button class="button ghost" id="studio-pub-save-style">保存当前版式</button><button class="button ghost" id="studio-pub-delete-style" disabled>删除自定义版式</button></div><div class="studio-field"><label>报告标题</label><input id="studio-pub-title" maxlength="160"></div><div class="studio-field"><label>副标题</label><input id="studio-pub-subtitle" maxlength="240"></div><div class="studio-input-grid"><label>作者<input id="studio-pub-author" maxlength="160"></label><label>单位<input id="studio-pub-organization" maxlength="160"></label><label>日期<input id="studio-pub-date" maxlength="160" placeholder="可留空"></label><label>主题色<select id="studio-pub-accent"><option value="blue">商务蓝</option><option value="ink">墨灰</option><option value="teal">青绿</option></select></label><label>纸型<select id="studio-pub-paper"><option>A4</option><option>Letter</option></select></label><label>方向<select id="studio-pub-orientation"><option value="portrait">纵向</option><option value="landscape">横向</option></select></label><label>页边距（毫米）<select id="studio-pub-marginMm"><option>15</option><option>20</option><option>25</option><option>30</option></select></label><label>正文字号（pt）<select id="studio-pub-fontPt"><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option></select></label><label>行距<select id="studio-pub-lineHeight"><option>1.4</option><option>1.55</option><option>1.65</option><option>1.8</option><option>2</option></select></label></div><div class="studio-checks">'+[['cover','独立封面'],['toc','自动目录'],['headingNumbers','章节编号'],['captions','图表编号'],['pageNumbers','PDF / Word 页码']].map(([key,label])=>'<label><input type="checkbox" id="studio-pub-'+key+'">'+label+'</label>').join('')+'</div><div class="studio-field"><label>页眉</label><input id="studio-pub-header" maxlength="160"></div><div class="studio-field"><label>页脚</label><input id="studio-pub-footer" maxlength="160"></div></section><section class="studio-controls studio-publish-preview"><h3>版式预览</h3><p class="studio-hint">此处展示连续网页版式；实际分页及页眉页脚以 PDF / Word 为准。</p><iframe id="studio-pub-frame" sandbox="" title="静态出版物版式预览"></iframe><div id="studio-pub-warnings" class="studio-pub-warnings"></div></section></div><p id="studio-pub-status" class="studio-status" role="status"></p><div class="modal-actions"><button class="button ghost" id="studio-pub-preview">生成版式预览</button><button class="button primary" data-pub-format="pdf" disabled>导出 PDF</button><button class="button ghost" data-pub-format="docx" disabled>导出 Word</button><button class="button ghost" data-pub-format="html" disabled>导出 HTML</button></div></div>';
+  const el=<T extends HTMLElement=HTMLElement>(id:string)=>host.querySelector<T>('#studio-pub-'+id)!;
+  const field=(id:string)=>el<HTMLInputElement|HTMLSelectElement>(id);
+  const value=(id:string)=>field(id).value;
+  const set=(id:string,v:unknown)=>{field(id).value=String(v);};
+  const buttons=[...host.querySelectorAll<HTMLButtonElement>('[data-pub-format]')];
+  const report=(s:string,error=false)=>{el('status').textContent=s;el('status').classList.toggle('error',error);};
+  const controls=()=>{buttons.forEach(b=>b.disabled=busy||!output);el<HTMLButtonElement>('preview').disabled=busy;};
+  const invalidate=()=>{revision++;output=null;controls();report('设置已变化，请重新生成预览。');};
+  const textKeys=['title','subtitle','author','organization','date','header','footer'] as const;
+  const numericKeys=['marginMm','fontPt','lineHeight'] as const;
+  const boolKeys=['cover','toc','headingNumbers','captions','pageNumbers'] as const;
+  const enumKeys=['paper','orientation','accent'] as const;
+  function read(){
+    const raw:Record<string,unknown>={};
+    for(const key of textKeys)raw[key]=value(key);
+    for(const key of numericKeys)raw[key]=Number(value(key));
+    for(const key of boolKeys)raw[key]=el<HTMLInputElement>(key).checked;
+    for(const key of enumKeys)raw[key]=value(key);
+    return normalizePublication(raw);
+  }
+  function applyStyle(style:PublicationStyle){for(const key of [...numericKeys,...enumKeys])set(key,style[key]);for(const key of boolKeys)el<HTMLInputElement>(key).checked=style[key];invalidate();}
+  const preset=el<HTMLSelectElement>('preset');
+  function refreshStyles(selected='report'){
+    preset.replaceChildren(...Object.entries(PUBLICATION_PRESETS).map(([id,style])=>new Option(style.name,id)),...styles.map((s,i)=>new Option('自定义 · '+s.name,'user:'+i)));
+    preset.value=selected;el<HTMLButtonElement>('delete-style').disabled=!preset.value.startsWith('user:');
+  }
+  preset.addEventListener('change',()=>{const selected=preset.value;const style=selected.startsWith('user:')?styles[Number(selected.slice(5))]?.style:PUBLICATION_PRESETS[selected];if(style)applyStyle(style);el<HTMLButtonElement>('delete-style').disabled=!selected.startsWith('user:');});
+  for(const key of [...textKeys,...numericKeys,...boolKeys,...enumKeys])field(key).addEventListener('input',invalidate);
+  el('save-style').addEventListener('click',()=>{try{if(styles.length>=12)throw Error('最多保存 12 套自定义版式');const name=window.prompt('版式名称（最多 50 字符）','我的报告版式')?.trim();if(!name)return;if(name.length>50||styles.some(s=>s.name===name))throw Error('名称过长或重复');const next=[...styles,{name,style:publicationStyle(read())}];localStorage.setItem(STORE,JSON.stringify(next));styles=next;refreshStyles('user:'+(styles.length-1));report('版式已保存在 Studio 本机；不保存报告标题、作者、单位和页眉页脚内容。');}catch(error){report(String(error),true);}});
+  el('delete-style').addEventListener('click',()=>{if(!preset.value.startsWith('user:'))return;try{const index=Number(preset.value.slice(5));const next=styles.filter((_,i)=>i!==index);localStorage.setItem(STORE,JSON.stringify(next));styles=next;refreshStyles();applyStyle(PUBLICATION_PRESETS.report);report('已删除自定义版式');}catch(error){report(String(error),true);}});
+  el('preview').addEventListener('click',async()=>{
+    if(busy)return;const started=++revision;busy=true;output=null;controls();report('正在准备本地资源和排版…');
+    try{
+      const settings=read();
+      if(!loaded){pending||=options.prepare().catch(error=>{pending=null;throw error;});loaded=await pending;}
+      if(disposed||revision!==started)return;
+      output=buildPublication(loaded,settings);
+      el<HTMLIFrameElement>('frame').srcdoc=output.html;
+      const warnings=el('warnings');warnings.replaceChildren();
+      if(loaded.warnings.length){warnings.append(node('strong','出版提示（'+loaded.warnings.length+'）'));const ul=node('ul');loaded.warnings.forEach(w=>ul.append(node('li',w)));warnings.append(ul);}
+      report('已生成预览，可选择交付格式。');
+    }catch(error){if(!disposed&&revision===started)report(String(error),true);}
+    finally{busy=false;if(!disposed)controls();}
+  });
+  buttons.forEach(b=>b.addEventListener('click',async()=>{
+    if(!output||busy)return;const snapshot=output;busy=true;controls();report('正在生成 '+b.dataset.pubFormat?.toUpperCase()+'…');
+    try{const saved=await options.deliver(b.dataset.pubFormat as Delivery,snapshot);if(!disposed)report(saved?'出版物已保存。':'已取消导出。');}
+    catch(error){if(!disposed)report(String(error),true);}
+    finally{busy=false;if(!disposed)controls();}
+  }));
+  refreshStyles();set('title',options.title.slice(0,160)||'未命名报告');applyStyle(PUBLICATION_PRESETS.report);report('设置报告信息并生成预览。');
+  return ()=>{disposed=true;revision++;loaded=null;output=null;el<HTMLIFrameElement>('frame').srcdoc='';};
+}

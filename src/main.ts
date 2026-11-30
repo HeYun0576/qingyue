@@ -1160,14 +1160,14 @@ function renderMermaidDiagrams(force = false): Promise<void> {
   return mermaidTask;
 }
 
-async function renderMermaidNow(force = false) {
-  if ((!force && currentView === 'edit') || currentDocumentKind !== 'text' || !markdownDocument) return;
-  const blocks = [...preview.querySelectorAll<HTMLElement>('pre code.language-mermaid')];
+async function renderMermaidNow(force = false, root:HTMLElement = preview, darkOverride?:boolean) {
+  if (root===preview&&((!force && currentView === 'edit') || currentDocumentKind !== 'text' || !markdownDocument)) return;
+  const blocks = [...root.querySelectorAll<HTMLElement>('pre code.language-mermaid')];
   if (!blocks.length) return;
   try {
     mermaidPromise ||= import('mermaid');
     const { default: mermaid } = await mermaidPromise;
-    const dark = appShell.dataset.theme === 'dark';
+    const dark = darkOverride ?? (appShell.dataset.theme === 'dark');
     mermaid.initialize({
       startOnLoad: false, securityLevel: 'strict', theme: 'base', htmlLabels: true,
       fontFamily: 'Segoe UI, Microsoft YaHei UI, sans-serif',
@@ -3027,11 +3027,62 @@ async function exportMarkdown(format: ExportFormat) {
   } catch (error) { showToast(error instanceof Error ? error.message : String(error), 'error'); }
 }
 
+async function showStudioPublisher(){
+  if(!__STUDIO__)return;
+  const tab=activeTab(),model=tab?.model;
+  if(!tab||!model||!markdownDocument||currentDocumentKind!=='text'||tab.largeMode)return showToast('请先打开普通 Markdown 文档');
+  try{
+    const {mountStudioPublisher,preparePublicationSnapshot}=await import('./studio/publisher');
+    if(activeTab()!==tab||editor.getModel()!==model)return;
+    const version=model.getVersionId(),source=model.getValue();
+    let alive=true;
+    const valid=()=>alive&&!utilityModal.hidden&&activeTab()===tab&&editor.getModel()===model&&model.getVersionId()===version;
+    const content=showUtility('Studio · 专业出版中心');
+    utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
+    const cleanup=mountStudioPublisher(content,{
+      title:currentName.replace(/\.[^.]+$/,''),
+      prepare:async()=>{
+        if(!valid())throw Error('文档已变化，请重新打开出版中心');
+        // Render fresh from source using the shared parser, then remove remote
+        // resource URLs before connecting this offscreen publication DOM.
+        const fragment=DOMPurify.sanitize(md.render(normalizeEmbeddedAudio(source),{references:embeddedReferences(tab.embeddedAssets)}),{
+          RETURN_DOM_FRAGMENT:true,ADD_TAGS:['audio','source','figure','figcaption'],
+          ADD_ATTR:['data-local-path','data-qy-line','controls','preload','type','checked','disabled'],
+          ALLOWED_URI_REGEXP:/^(?:(?:https?|mailto|data|qingyue-file):|[^a-z]|[a-z+.-]+(?:[^a-z+.-:]|$))/i
+        });
+        return preparePublicationSnapshot(fragment,async root=>{
+          const run=()=>renderMermaidNow(true,root,false);mermaidTask=mermaidTask.then(run,run);await mermaidTask;
+        },valid);
+      },
+      deliver:async(format,output)=>{
+        if(!valid())throw Error('文档已变化，请重新打开出版中心');
+        const stem=output.settings.title.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'').slice(0,100)||'报告';
+        const destination=await window.qingyue.saveAsDialog(stem+'.'+format);
+        if(!destination)return false;
+        if(!valid())throw Error('文档已变化，取消导出');
+        if(!destination.toLowerCase().endsWith('.'+format))throw Error('请使用 .'+format+' 扩展名');
+        if(tab.path&&destination.toLowerCase()===tab.path.toLowerCase())throw Error('出版物不能覆盖源文档');
+        if(format==='docx'){
+          const body=output.body.cloneNode(true) as HTMLElement;
+          body.querySelectorAll('math').forEach(math=>{const annotation=math.querySelector('annotation');math.replaceWith(document.createTextNode('[公式：'+(annotation?.textContent||math.textContent||'')+']'));});
+          const blocks=await serializeWordExportBlocks(body);
+          if(!valid())throw Error('文档已变化，取消导出');
+          await window.qingyue.writeDocx({path:destination,blocks,publication:output.settings});
+        }else if(format==='pdf')await window.qingyue.exportPdf({path:destination,html:output.html,publication:output.settings});
+        else await window.qingyue.exportHtml({path:destination,html:output.html});
+        showToast('已导出 '+destination.split(/[\\/]/).pop());return true;
+      }
+    });
+    activeUtilityCleanup=()=>{alive=false;cleanup();};
+  }catch(error){showToast(String(error),'error');}
+}
+
 function showExportMenu() {
   const content = showUtility('导出文档');
   content.innerHTML = '<p>按当前内容选择格式。PDF / HTML / Word 保留排版，Markdown / TXT / RTF 便于继续编辑；Excel 还可导出当前工作表为 CSV。</p><div class="export-grid" id="export-grid"></div>';
   const grid = content.querySelector<HTMLElement>('#export-grid')!;
   if (__LITE__) content.querySelector('p')!.textContent = '轻量版支持 PDF、HTML、Markdown、TXT、RTF。文件在本地生成，无需联网。';
+  if(__STUDIO__){const button=document.createElement('button');button.className='export-choice';button.id='studio-publish-button';button.innerHTML='<i class="codicon codicon-book"></i><strong>专业出版中心</strong><span>封面、目录、章节编号、PDF / Word / HTML</span>';button.addEventListener('click',()=>void showStudioPublisher());grid.append(button);}
   exportFormatOptions.forEach((format) => {
     if (__LITE__ && ['docx', 'csv'].includes(format.id)) return;
     const button = document.createElement('button'); button.className = 'export-choice';

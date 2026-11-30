@@ -1,0 +1,10 @@
+export type PublicationStyle={paper:'A4'|'Letter';orientation:'portrait'|'landscape';marginMm:15|20|25|30;fontPt:10|11|12|13|14;lineHeight:1.4|1.55|1.65|1.8|2;accent:'blue'|'ink'|'teal';cover:boolean;toc:boolean;headingNumbers:boolean;captions:boolean;pageNumbers:boolean};
+export type PublicationSettings=PublicationStyle&{title:string;subtitle:string;author:string;organization:string;date:string;header:string;footer:string};
+export const PUBLICATION_PRESETS:Record<string,PublicationStyle&{name:string}>;
+export const PUBLICATION_COLORS:Record<PublicationStyle['accent'],string>;
+export function normalizePublication(input:unknown):PublicationSettings;
+export function publicationStyle(input:Partial<PublicationSettings>):PublicationStyle;
+export function publicationGeometry(input:PublicationSettings):{widthMm:number;heightMm:number;contentWidthMm:number;contentHeightMm:number;widthTwips:number;heightTwips:number;marginTwips:number;contentWidthTwips:number};
+export function escapePublicationText(value:unknown):string;
+export function pdfPublicationOptions(input:PublicationSettings):Record<string,unknown>;
+export function headingNumbers(levels:number[]):string[];

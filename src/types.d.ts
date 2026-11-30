@@ -74,7 +74,7 @@ interface Window {
     readDocumentImage(payload: { documentPath: string; reference: string }): Promise<Uint8Array>;
     attachFile(payload: { source: string; documentPath: string }): Promise<{ path: string; name: string; relative: string }>;
     readDocx(filePath: string): Promise<DocxFile>;
-    writeDocx(payload: { path: string; blocks: unknown[] }): Promise<OfficeFileBase>;
+    writeDocx(payload: { path: string; blocks: unknown[]; publication?: import('../electron/studio-publication.mjs').PublicationSettings }): Promise<OfficeFileBase>;
     readXlsx(filePath: string): Promise<XlsxFile>;
     writeXlsx(payload: { path: string; sourcePath: string; changes: Array<{ sheetName: string; row: number; column: number; value: string }> }): Promise<OfficeFileBase>;
     loadTree(root: string): Promise<{ root: string; items: Array<{ type: 'file' | 'directory'; name: string; path: string; relative: string; depth: number }>; truncated: boolean }>;
@@ -86,7 +86,7 @@ interface Window {
     listHistory(identity: string): Promise<Array<{ timestamp: number; name: string; file: string }>>;
     readHistory(payload: { identity: string; file: string }): Promise<{ timestamp: number; name: string; content: string }>;
     exportHtml(payload: { path: string; html: string }): Promise<{ path: string; name: string }>;
-    exportPdf(payload: { path: string; html: string }): Promise<{ path: string; name: string }>;
+    exportPdf(payload: { path: string; html: string; publication?: import('../electron/studio-publication.mjs').PublicationSettings }): Promise<{ path: string; name: string }>;
     revealFile(filePath: string): Promise<void>;
     openExternal(url: string): Promise<void>;
     setFullscreen(enabled: boolean): Promise<void>;
