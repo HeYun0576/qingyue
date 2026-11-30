@@ -3065,7 +3065,19 @@ async function showStudioPublisher(){
         if(format==='docx'){
           const body=output.body.cloneNode(true) as HTMLElement;
           body.querySelectorAll('math').forEach(math=>{const annotation=math.querySelector('annotation');math.replaceWith(document.createTextNode('[公式：'+(annotation?.textContent||math.textContent||'')+']'));});
-          const blocks=await serializeWordExportBlocks(body);
+          const blocks:unknown[]=[];
+          // Keep indicator labels and values structured; use snapshots for charts.
+          for(const element of [...body.children]){
+            if(element.classList.contains('studio-publication-caption')){blocks.push({type:'caption',runs:[{text:element.textContent||''}]});continue;}
+            if(element.classList.contains('qy-rich-block')&&!element.querySelector('svg,img')&&element.querySelector('.qy-metric')){
+              const title=element.querySelector('.qy-rich-title')?.textContent;
+              if(title)blocks.push({type:'paragraph',runs:[{text:title,bold:true}]});
+              for(const input of element.querySelectorAll('.qy-calculator-input'))blocks.push({type:'paragraph',runs:[{text:[...input.children].map(e=>e.textContent?.trim()).filter(Boolean).join('：')}]});
+              blocks.push({type:'table',rows:[[{runs:[{text:'指标'}]},{runs:[{text:'数值'}]}],...[...element.querySelectorAll('.qy-metric')].map(card=>[{runs:[{text:card.querySelector('.qy-metric-label')?.textContent||''}]},{runs:[{text:card.querySelector('.qy-metric-value')?.textContent||''}]}]) ]});continue;
+            }
+            const wrap=document.createElement('div');wrap.append(element.cloneNode(true));blocks.push(...await serializeWordExportBlocks(wrap));
+          }
+          let imageChars=0;for(const block of blocks as Array<{type?:string;data?:string}>){if(block.type==='image')imageChars+=block.data?.length||0;}if(imageChars>40*1024*1024)throw Error('Word 图片总量超限，请分拆文档');
           if(!valid())throw Error('文档已变化，取消导出');
           await window.qingyue.writeDocx({path:destination,blocks,publication:output.settings});
         }else if(format==='pdf')await window.qingyue.exportPdf({path:destination,html:output.html,publication:output.settings});

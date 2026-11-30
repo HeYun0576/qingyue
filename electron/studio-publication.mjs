@@ -14,6 +14,10 @@ export function normalizePublication(input){
   if(!input||typeof input!=='object'||Array.isArray(input))throw Error('出版参数无效');
   const result={};
   for(const key of ['title','subtitle','author','organization','date','header','footer'])result[key]=plain(input[key]??'',key,key==='subtitle'?240:160);
+  result.watermark=plain(input.watermark??'','水印',60);
+  const logo=input.logoPng??'';
+  if(typeof logo!=='string'||logo.length>2*1024*1024||logo&&(logo.length%4!==0||!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(logo)))throw Error('Logo 必须为不超过 2 MiB 编码的 PNG');
+  result.logoPng=logo;
   if(!result.title)throw Error('请输入报告标题');
   result.paper=enumValue(input.paper,['A4','Letter'],'纸型');
   result.orientation=enumValue(input.orientation,['portrait','landscape'],'方向');
@@ -48,10 +52,12 @@ export function pdfPublicationOptions(input){
   return {printBackground:true,pageSize:p.paper,landscape:p.orientation==='landscape',preferCSSPageSize:true,margins:{top:margin,bottom:margin,left:margin,right:margin},displayHeaderFooter:!!(p.header||p.footer||p.pageNumbers),headerTemplate:head,footerTemplate:foot};
 }
 export function headingNumbers(levels){
-  const counts=[0,0,0,0,0,0],result=[];
+  const stack=[],result=[];let roots=0;
   for(const level of levels){
-    const idx=Math.min(5,Math.max(0,level-1));counts[idx]++;for(let j=idx+1;j<counts.length;j++)counts[j]=0;
-    result.push(counts.slice(0,idx+1).filter(v=>v>0).join('.'));
+    if(!Number.isInteger(level)||level<1||level>6)throw Error('标题级别无效');
+    while(stack.length&&stack.at(-1).level>=level)stack.pop();
+    const parent=stack.at(-1),n=parent?++parent.children:++roots;
+    const path=parent?[...parent.path,n]:[n];stack.push({level,path,children:0});result.push(path.join('.'));
   }
   return result;
 }

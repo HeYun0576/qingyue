@@ -1,5 +1,5 @@
 export type PublicationStyle={paper:'A4'|'Letter';orientation:'portrait'|'landscape';marginMm:15|20|25|30;fontPt:10|11|12|13|14;lineHeight:1.4|1.55|1.65|1.8|2;accent:'blue'|'ink'|'teal';cover:boolean;toc:boolean;headingNumbers:boolean;captions:boolean;pageNumbers:boolean};
-export type PublicationSettings=PublicationStyle&{title:string;subtitle:string;author:string;organization:string;date:string;header:string;footer:string};
+export type PublicationSettings=PublicationStyle&{title:string;subtitle:string;author:string;organization:string;date:string;header:string;footer:string;watermark:string;logoPng:string};
 export const PUBLICATION_PRESETS:Record<string,PublicationStyle&{name:string}>;
 export const PUBLICATION_COLORS:Record<PublicationStyle['accent'],string>;
 export function normalizePublication(input:unknown):PublicationSettings;

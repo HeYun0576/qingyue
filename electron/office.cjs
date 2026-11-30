@@ -71,8 +71,9 @@ function buildWordDocument(blocks = [], publication = null) {
     const front=[];
     const centered=(text,size,bold=false,color='252A34',before=0,after=200)=>new Paragraph({alignment:AlignmentType.CENTER,spacing:{before,after},children:[new TextRun({text,size,bold,color,font:WORD_FONT})]});
     if(p.cover){
-      if(p.organization)front.push(centered(p.organization,24,false,'64748B',1800));
-      front.push(centered(p.title,52,true,accent,p.organization?700:2100,300));
+      if(p.logoPng){const bytes=Buffer.from(p.logoPng,'base64');if(bytes.length<24||!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('封面 Logo PNG 格式无效');const w=bytes.readUInt32BE(16),h=bytes.readUInt32BE(20);if(!w||!h||w>4096||h>4096)throw Error('封面 Logo 尺寸无效');const ratio=Math.min(1,180/w,90/h);front.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{before:1200,after:300},children:[new ImageRun({type:'png',data:bytes,transformation:{width:Math.max(1,Math.round(w*ratio)),height:Math.max(1,Math.round(h*ratio))}})]}));}
+      if(p.organization)front.push(centered(p.organization,24,false,'64748B',p.logoPng?0:1800));
+      front.push(centered(p.title,52,true,accent,p.organization||p.logoPng?700:2100,300));
       if(p.subtitle)front.push(centered(p.subtitle,30,false,'475569',0,700));
       if(p.author)front.push(centered(p.author,24));if(p.date)front.push(centered(p.date,22));
     }else front.push(centered(p.title,36,true,accent,0,320));
