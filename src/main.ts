@@ -2162,10 +2162,10 @@ function studioSnapshotTarget(){
   const tab=activeTab();
   return __STUDIO__&&tab?.model&&markdownDocument&&currentDocumentKind==='text'&&!tab.largeMode?tab:null;
 }
-async function appendStudioSnapshot(tab:TabState,version:number,snippet:string,assets?:Map<string,string>){
+async function appendStudioSnapshot(tab:TabState,version:number,snippet:string,alive:()=>boolean,assets?:Map<string,string>){
   const model=tab.model;
   const {arrangeDocument}=await import('./studio/document-layout.mjs');
-  if(!model||activeTab()!==tab||editor.getModel()!==model||model.getVersionId()!==version||!markdownDocument||tab.largeMode)throw Error('文档已变化，未插入快照');
+  if(!alive()||!model||activeTab()!==tab||editor.getModel()!==model||model.getVersionId()!==version||!markdownDocument||tab.largeMode)throw Error('文档或创作窗口已变化，未插入快照');
   const source=model.getValue(monaco.editor.EndOfLinePreference.LF);
   const next=arrangeDocument(source,s=>md.parse(s,{references:embeddedReferences(assets||tab.embeddedAssets)}),{type:'insert',index:null,snippet});
   const suffix=next.source.slice(source.length);
@@ -2205,7 +2205,7 @@ async function openCreativeFile(filePath: string) {
 
 async function showWhiteboard(filePath?: string) {
   if (__LITE__) return;
-  const studioTab=studioSnapshotTarget();
+  const studioTab=__STUDIO__?studioSnapshotTarget():null;
   try {
     const lockWhiteboardTool = (appState: any = {}) => ({
       ...appState,
@@ -2222,7 +2222,7 @@ async function showWhiteboard(filePath?: string) {
     }
     const content = showUtility(filePath ? `白板 · ${filePath.split(/[\\/]/).pop()}` : '新建白板');
     const card = utilityModal.querySelector('.utility-card')!; card.classList.add('wide', 'creative-card');
-    content.innerHTML = `<div class="creative-toolbar"><span>本地离线白板</span><label class="whiteboard-tool-lock"><input id="whiteboard-tool-lock" type="checkbox" checked> 连续使用当前工具</label><button class="button ghost" id="whiteboard-new">清空</button>${studioTab?'<button class="button ghost" id="studio-whiteboard-insert">插入文档图片快照</button>':''}<button class="button primary" id="whiteboard-save"><i class="codicon codicon-save"></i> 保存白板</button></div><div class="creative-host excalidraw-host" id="whiteboard-host"><div class="creative-loading">正在载入白板组件…</div></div>`;
+    content.innerHTML = `<div class="creative-toolbar"><span>本地离线白板</span><label class="whiteboard-tool-lock"><input id="whiteboard-tool-lock" type="checkbox" checked> 连续使用当前工具</label><button class="button ghost" id="whiteboard-new">清空</button>${__STUDIO__&&studioTab?'<button class="button ghost" id="studio-whiteboard-insert">插入文档图片快照</button>':''}<button class="button primary" id="whiteboard-save"><i class="codicon codicon-save"></i> 保存白板</button></div><div class="creative-host excalidraw-host" id="whiteboard-host"><div class="creative-loading">正在载入白板组件…</div></div>`;
     await import('@excalidraw/excalidraw/index.css');
     const ReactModule: any = await import('react');
     const ReactDomModule: any = await import('react-dom/client');
@@ -2258,7 +2258,7 @@ async function showWhiteboard(filePath?: string) {
       if (activeTool && activeTool.type !== 'selection') api?.setActiveTool(activeTool.type === 'custom' ? { type: 'custom', customType: activeTool.customType, locked: keepToolSelected } : { type: activeTool.type, locked: keepToolSelected });
     });
     content.querySelector('#whiteboard-new')!.addEventListener('click', () => { if (window.confirm('确定清空当前白板吗？')) api?.resetScene(); });
-    content.querySelector<HTMLButtonElement>('#studio-whiteboard-insert')?.addEventListener('click',async event=>{
+    if(__STUDIO__)content.querySelector<HTMLButtonElement>('#studio-whiteboard-insert')?.addEventListener('click',async event=>{
       const button=event.currentTarget as HTMLButtonElement;button.disabled=true;
       try{
         if(!studioTab?.model||activeTab()!==studioTab||!api)throw Error('请先打开目标 Markdown，等待白板加载');
@@ -2269,7 +2269,7 @@ async function showWhiteboard(filePath?: string) {
         const resource=await prepareImage(new Uint8Array(await blob.arrayBuffer()),'白板快照.png','balanced');
         if(!host.isConnected)throw Error('白板已关闭，取消插入');
         const assets=new Map(studioTab.embeddedAssets||[]);addEmbeddedAsset(assets,resource.id,resource.uri);
-        await appendStudioSnapshot(studioTab,version,'![白板快照]['+resource.id+']',assets);
+        await appendStudioSnapshot(studioTab,version,'![白板快照]['+resource.id+']',()=>host.isConnected&&!utilityModal.hidden,assets);
       }catch(error){showToast(String(error),'error');}finally{button.disabled=false;}
     });
     content.querySelector('#whiteboard-save')!.addEventListener('click', async () => {
@@ -2300,7 +2300,7 @@ function countMindMapNodes(node: any): number {
 
 async function showMindMap(filePath?: string) {
   if (__LITE__) return;
-  const studioTab=studioSnapshotTarget();
+  const studioTab=__STUDIO__?studioSnapshotTarget():null;
   try {
     const MindMapModule: any = await import('simple-mind-map/full.js');
     const MindMap = MindMapModule.default;
@@ -2326,7 +2326,7 @@ async function showMindMap(filePath?: string) {
     if (nodeCount > 8000) throw new Error(`导图包含 ${nodeCount} 个节点，超过 8000 节点安全上限。建议拆分后再编辑。`);
     const content = showUtility(filePath ? `思维导图 · ${filePath.split(/[\\/]/).pop()}` : '新建思维导图');
     utilityModal.querySelector('.utility-card')!.classList.add('wide', 'creative-card');
-    content.innerHTML = `<div class="creative-toolbar"><span>${nodeCount} 个节点 · 双击节点编辑</span><button class="button ghost" data-mm-command="INSERT_CHILD_NODE">＋ 子节点</button><button class="button ghost" data-mm-command="INSERT_NODE">＋ 同级</button><button class="button ghost" data-mm-command="REMOVE_NODE">删除</button><button class="button ghost" data-mm-command="BACK">撤销</button><button class="button ghost" data-mm-command="FORWARD">重做</button><button class="button ghost" id="mindmap-fit">适应窗口</button>${studioTab?'<button class="button ghost" id="studio-mindmap-insert">插入文档拓扑快照</button>':''}<button class="button primary" id="mindmap-save"><i class="codicon codicon-save"></i> 保存</button><button class="button ghost" id="mindmap-xmind">导出 XMind</button></div><div class="creative-host mindmap-host" id="mindmap-host"></div>`;
+    content.innerHTML = `<div class="creative-toolbar"><span>${nodeCount} 个节点 · 双击节点编辑</span><button class="button ghost" data-mm-command="INSERT_CHILD_NODE">＋ 子节点</button><button class="button ghost" data-mm-command="INSERT_NODE">＋ 同级</button><button class="button ghost" data-mm-command="REMOVE_NODE">删除</button><button class="button ghost" data-mm-command="BACK">撤销</button><button class="button ghost" data-mm-command="FORWARD">重做</button><button class="button ghost" id="mindmap-fit">适应窗口</button>${__STUDIO__&&studioTab?'<button class="button ghost" id="studio-mindmap-insert">插入文档拓扑快照</button>':''}<button class="button primary" id="mindmap-save"><i class="codicon codicon-save"></i> 保存</button><button class="button ghost" id="mindmap-xmind">导出 XMind</button></div><div class="creative-host mindmap-host" id="mindmap-host"></div>`;
     const host = content.querySelector<HTMLElement>('#mindmap-host')!;
     const mindMap: any = new MindMap({
       el: host, data, layout: 'mindMap', theme: 'default', enableFreeDrag: false,
@@ -2339,7 +2339,7 @@ async function showMindMap(filePath?: string) {
     });
     content.querySelectorAll<HTMLButtonElement>('[data-mm-command]').forEach((button) => button.addEventListener('click', () => mindMap.execCommand(button.dataset.mmCommand)));
     content.querySelector('#mindmap-fit')!.addEventListener('click', () => mindMap.view?.fit?.());
-    content.querySelector<HTMLButtonElement>('#studio-mindmap-insert')?.addEventListener('click',async event=>{
+    if(__STUDIO__)content.querySelector<HTMLButtonElement>('#studio-mindmap-insert')?.addEventListener('click',async event=>{
       const button=event.currentTarget as HTMLButtonElement;button.disabled=true;
       try{
         if(!studioTab?.model||activeTab()!==studioTab)throw Error('目标文档已切换');
@@ -2347,7 +2347,7 @@ async function showMindMap(filePath?: string) {
         const {mindMapSnapshot}=await import('./studio/studio-spec.mjs');
         if(!host.isConnected)throw Error('导图已关闭，取消插入');
         const snapshot=mindMapSnapshot(mindMap.getData());
-        await appendStudioSnapshot(studioTab,version,snapshot.markdown);
+        await appendStudioSnapshot(studioTab,version,snapshot.markdown,()=>host.isConnected&&!utilityModal.hidden);
       }catch(error){showToast(String(error),'error');}finally{button.disabled=false;}
     });
     content.querySelector('#mindmap-save')!.addEventListener('click', async () => {

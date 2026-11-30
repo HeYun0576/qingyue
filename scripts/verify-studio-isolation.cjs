@@ -5,6 +5,6 @@ function contains(dir,marker){
     return entry.isDirectory()?contains(p,marker):/\.(?:js|html)$/.test(entry.name)&&fs.readFileSync(p,'utf8').includes(marker);
   });
 }
-assert.ok(contains('dist-studio','studio-preview-button'),'Studio composer missing');
-for(const dir of ['dist','dist-lite','dist-tauri'])assert.ok(!contains(dir,'studio-preview-button'),dir+' unexpectedly bundles Studio UI');
+const studioMarkers=['studio-preview-button','studio-arrange-apply','studio-add-output','studio-whiteboard-insert','studio-mindmap-insert'];
+for(const marker of studioMarkers){assert.ok(contains('dist-studio',marker),'Studio missing '+marker);for(const dir of ['dist','dist-lite','dist-tauri'])assert.ok(!contains(dir,marker),dir+' unexpectedly bundles '+marker);}
 console.log('Studio composer is excluded from Full, Electron Lite and Tauri Lite builds.');

@@ -8,12 +8,14 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
   host.innerHTML='<div class="studio-arranger"><p class="studio-hint">先编排草稿，再一次性应用；关闭将丢弃未应用的修改。标准 Markdown 不转换为私有格式。</p>'+
     '<div class="studio-arrange-grid"><aside class="studio-library"><h3>内容组件</h3><div id="studio-arrange-library" class="studio-library-actions"></div><h3>报告模板</h3><div id="studio-arrange-templates" class="studio-library-actions"></div><p class="studio-hint">插入位置为选中块之后；没有可编辑选择时追加至文末。</p></aside>'+
     '<section class="studio-controls"><h3>文档编排</h3><div id="studio-arrange-list" class="studio-arrange-list" role="list" aria-label="文档内容块"></div><div class="studio-arrange-actions"><button class="button ghost" id="studio-arrange-up">上移</button><button class="button ghost" id="studio-arrange-down">下移</button><button class="button ghost" id="studio-arrange-remove">删除块</button><button class="button ghost" id="studio-arrange-undo">撤销草稿操作</button></div></section>'+
-    '<section class="studio-controls"><h3>选中块与预览</h3><label for="studio-arrange-text">块内容（Markdown 源码）</label><textarea id="studio-arrange-text" rows="7" spellcheck="false"></textarea><div class="studio-arrange-actions"><button class="button ghost" id="studio-arrange-replace">更新此块</button><button class="button ghost" id="studio-arrange-preview">预览选中块</button></div><p class="studio-hint">局部预览不加载外部资源或媒体；完整图文在主阅读区查看。</p><div id="studio-arrange-render" class="studio-preview"></div></section></div>'+
+    '<section class="studio-controls"><h3>选中块与预览</h3><label for="studio-arrange-text">块内容（Markdown 源码）</label><textarea id="studio-arrange-text" rows="7" spellcheck="false"></textarea><div class="studio-arrange-actions"><button class="button ghost" id="studio-arrange-replace">更新此块</button><button class="button ghost" id="studio-arrange-discard" disabled>放弃块内修改</button><button class="button ghost" id="studio-arrange-preview">预览选中块</button></div><p class="studio-hint">局部预览不加载外部资源或媒体；完整图文在主阅读区查看。</p><div id="studio-arrange-render" class="studio-preview"></div></section></div>'+
     '<p id="studio-arrange-status" class="studio-status" role="status"></p><div class="modal-actions"><button class="button primary" id="studio-arrange-apply" disabled>应用到文档</button></div></div>';
   const el=<T extends HTMLElement=HTMLElement>(name:string)=>host.querySelector<T>('#studio-arrange-'+name)!;
   const text=el<HTMLTextAreaElement>('text'),list=el('list'),status=el('status'),apply=el<HTMLButtonElement>('apply');
   const report=(message:string,error=false)=>{status.textContent=message;status.classList.toggle('error',error);};
   const clearPreview=()=>{revision++;if(root){disposeRichBlocks(root);root=null;}el('render').replaceChildren();};
+  const pending=()=>!!cards[selected]?.movable&&text.value!==cards[selected].raw;
+  function guard(){if(!pending())return true;report('请先更新此块，或放弃块内修改。',true);return false;}
   function refresh(){
     cards=scanDocument(draft,options.parse);selected=Math.min(selected,cards.length-1);list.replaceChildren();
     cards.forEach((card,i)=>{
@@ -21,8 +23,8 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
       button.setAttribute('aria-pressed',String(i===selected));button.setAttribute('role','listitem');
       const meta=document.createElement('span'),label=document.createElement('strong');meta.textContent=(card.movable?'☰  ':'🔒  ')+(card.info||card.kind)+' · 行 '+card.line;label.textContent=card.label;
       button.append(meta,label);
-      button.addEventListener('click',()=>{selected=i;select();});
-      button.addEventListener('dragstart',event=>{if(!card.movable){event.preventDefault();return;}drag=i;event.dataTransfer?.setData('text/plain','studio-block');if(event.dataTransfer)event.dataTransfer.effectAllowed='move';});
+      button.addEventListener('click',()=>{if(i===selected||!guard())return;selected=i;select();});
+      button.addEventListener('dragstart',event=>{if(!card.movable||!guard()){event.preventDefault();return;}drag=i;event.dataTransfer?.setData('text/plain','studio-block');if(event.dataTransfer)event.dataTransfer.effectAllowed='move';});
       button.addEventListener('dragend',()=>{drag=-1;});
       button.addEventListener('dragover',event=>{if(drag>=0&&card.movable)event.preventDefault();});
       button.addEventListener('drop',event=>{if(drag<0)return;event.preventDefault();const from=drag;drag=-1;change({type:'move',index:from,to:i});});
@@ -41,13 +43,16 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
     el<HTMLButtonElement>('down').disabled=!card?.movable||!cards[selected+1]?.movable;
     el<HTMLButtonElement>('remove').disabled=!card?.movable;
     el<HTMLButtonElement>('replace').disabled=!card?.movable;
+    el<HTMLButtonElement>('discard').disabled=true;
+    apply.disabled=draft===options.source.replace(/\r\n?/g,'\n');
     el<HTMLButtonElement>('preview').disabled=!card;
     report(cards.length+' 个内容块 · '+(draft===options.source.replace(/\r\n?/g,'\n')?'尚无草稿修改':'有未应用的草稿修改'));
   }
   function change(operation:LayoutOperation){
+    if(operation.type!=='replace'&&!guard())return;
     try{
       const next=arrangeDocument(draft,options.parse,operation);
-      if(next.source===draft)return;
+      if(next.source===draft){select();return;}
       history.push({source:draft,selected});if(history.length>20)history.shift();
       draft=next.source;selected=next.selected;refresh();
     }catch(error){report(String(error),true);}
@@ -59,8 +64,11 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
   el('down').addEventListener('click',()=>change({type:'move',index:selected,to:selected+1}));
   el('remove').addEventListener('click',()=>change({type:'delete',index:selected}));
   el('replace').addEventListener('click',()=>change({type:'replace',index:selected,snippet:text.value}));
-  el('undo').addEventListener('click',()=>{const previous=history.pop();if(previous){draft=previous.source;selected=previous.selected;refresh();}});
+  el('discard').addEventListener('click',()=>select());
+  text.addEventListener('input',()=>{const hasPending=pending();el<HTMLButtonElement>('discard').disabled=!hasPending;apply.disabled=hasPending||draft===options.source.replace(/\r\n?/g,'\n');clearPreview();if(hasPending)report('块内修改尚未应用；点击“更新此块”后再编排。');});
+  el('undo').addEventListener('click',()=>{if(!guard())return;const previous=history.pop();if(previous){draft=previous.source;selected=previous.selected;refresh();}});
   el('preview').addEventListener('click',async()=>{
+    if(!guard())return;
     clearPreview();const started=revision;
     try{
       const card=cards[selected];if(!card)return;
@@ -71,6 +79,6 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
       if(target.querySelector('.qy-rich-error'))report('该组件配置存在渲染错误，请修正后预览。',true);
     }catch(error){if(!disposed&&started===revision)report(String(error),true);}
   });
-  apply.addEventListener('click',()=>{if(disposed)return;try{options.apply(draft);}catch(error){report(String(error),true);}});
+  apply.addEventListener('click',()=>{if(disposed||!guard())return;try{options.apply(draft);}catch(error){report(String(error),true);}});
   refresh();return ()=>{disposed=true;clearPreview();};
 }

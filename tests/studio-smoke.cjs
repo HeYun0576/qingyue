@@ -7,7 +7,7 @@ const fixture=path.join(profile,'studio.md');fs.writeFileSync(fixture,'# Studio 
 process.argv.splice(1,process.argv.length-1,fixture);
 let finished=false;
 function finish(error){if(finished)return;finished=true;if(error)console.error(error);else console.log('Studio smoke passed: component creation, inline edit, multi-parameter calculator, document reorder, save and source preservation');app.exit(error?1:0);}
-const timer=setTimeout(()=>finish(new Error('Studio smoke timeout')),90000);
+const timer=setTimeout(()=>finish(new Error('Studio smoke timeout')),150000);
 app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-load',async()=>{
   try {
     const run=js=>win.webContents.executeJavaScript(js);
@@ -42,13 +42,23 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     await wait("document.querySelectorAll('#preview .qy-calculator-input input').length===3");
     await run("document.querySelector('#studio-arrange-button').click()");
     await wait("!!document.querySelector('#studio-arrange-apply')&&!document.querySelector('#utility-modal').hidden");
-    await run("document.querySelector('#studio-arrange-list [data-index=1]').click();document.querySelector('#studio-arrange-down').click()");
+    await run("document.querySelector('#studio-arrange-list [data-index=1]').click();const text=document.querySelector('#studio-arrange-text');text.value='Unapplied edit';text.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#studio-arrange-down').click()");
+    assert.equal(await run("document.querySelector('#studio-arrange-apply').disabled"),true);
+    await run("document.querySelector('#studio-arrange-discard').click();document.querySelector('#studio-arrange-down').click()");
     await wait("document.querySelector('#studio-arrange-apply')?.disabled===false");
     await run("document.querySelector('#studio-arrange-apply').click()");
     await wait("document.querySelector('#utility-modal').hidden");
     await run("document.querySelector('#save-button').click()");
     for(let i=0;i<100&&!fs.readFileSync(fixture,'utf8').includes('qingyue-ui');i++)await new Promise(r=>setTimeout(r,100));
     const arranged=fs.readFileSync(fixture,'utf8');assert.ok(arranged.indexOf('Updated chart')<arranged.indexOf('Read and create.'));assert.ok(arranged.includes('qingyue-ui'));
+    await run("document.querySelector('#creative-button').click();document.querySelector('#creative-mindmap').click()");
+    await wait("!!document.querySelector('#studio-mindmap-insert')&&!!document.querySelector('#mindmap-host svg')");
+    await run("document.querySelector('#studio-mindmap-insert').click()");
+    await wait("document.querySelectorAll('#preview .qy-chart-canvas svg').length>=2");
+    await run("document.querySelector('#utility-close').click();document.querySelector('#save-button').click()");
+    for(let i=0;i<100&&!fs.readFileSync(fixture,'utf8').includes('思维导图 · 结构快照');i++)await new Promise(r=>setTimeout(r,100));
+    const output=fs.readFileSync(fixture,'utf8');assert.ok(output.includes('思维导图 · 结构快照'));assert.ok(output.includes('Read and create.'));
+    const exported=path.join(__dirname,'..','release','studio-roundtrip.md');fs.mkdirSync(path.dirname(exported),{recursive:true});fs.writeFileSync(exported,output);
     clearTimeout(timer);finish();
   }catch(error){clearTimeout(timer);finish(error);}
 }));
