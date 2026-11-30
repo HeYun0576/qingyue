@@ -1,0 +1,11 @@
+{
+  "identifier": "main",
+  "description": "Only the local QingYue reader window may listen for native events",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

@@ -19,6 +19,7 @@ import { rasterizeVisual } from './renderer/export-images';
 import {findLiteral,wrapMatch,type SearchMatch} from '../electron/search-core.mjs';
 import {findRendered,clearRenderedHighlights,paintRenderedHighlights,revealRenderedHit,appendHighlightedText,type RangeHit} from './renderer/document-search';
 
+if (__TAURI_LITE__) await (await import('./platform/tauri')).installTauriBridge();
 if (!__LITE__) await import('./editor-workers');
 
 type ViewMode = 'split' | 'edit' | 'preview';
@@ -169,7 +170,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       <div class="settings-row"><div><h3>资源管理器“打开方式”</h3><p id="association-description">正在检查注册状态…</p></div><button class="button primary" id="association-button">注册文件关联</button></div>
       <div class="extension-list"><span>Markdown</span><span>JSON / YAML</span>${__LITE__ ? '' : '<span>Word / Excel</span>'}<span>代码文件</span><span>TXT / LOG</span><span>CSV / 配置</span></div>
       <div class="settings-note">${icons.info}<p>注册只写入当前 Windows 用户，不需要管理员权限。BAT、CMD、PowerShell 等可执行脚本受安全保护，不会被轻阅注册或改变双击执行行为；仍可从轻阅内部打开编辑。</p></div>
-      <div class="settings-footer"><button class="button ghost" id="default-apps-button">打开系统默认应用设置</button><span id="app-version"></span></div>
+      <div class="settings-footer">${__TAURI_LITE__ ? '<button class="button ghost" id="import-legacy-button">导入旧 Lite 恢复数据</button>' : ''}<button class="button ghost" id="default-apps-button">打开系统默认应用设置</button><span id="app-version"></span></div>
       <div class="settings-row update-settings-row"><div><h3>软件更新</h3><p id="update-description">正在读取更新方式…</p><div class="update-progress" id="update-progress" hidden><span></span></div></div><button class="button ghost" id="update-button">检查更新</button></div>
       <div class="appearance-settings">
         <label>阅读主题<select id="theme-select"><option value="system">跟随系统</option><option value="light">明亮</option><option value="dark">深色</option><option value="eye">护眼</option><option value="paper">纸张</option></select></label>
@@ -961,7 +962,7 @@ function resolveLocalReference(baseFile: string, reference: string) {
 }
 
 function toAssetUrl(filePath: string) {
-  return `qingyue-file://asset/${encodeURIComponent(filePath)}`;
+  return __TAURI_LITE__ ? `https://qy-media.localhost/${encodeURIComponent(filePath)}` : `qingyue-file://asset/${encodeURIComponent(filePath)}`;
 }
 
 function renderMarkdown() {
@@ -1664,7 +1665,7 @@ async function showSettings() {
     button.classList.toggle('primary', !status.registered);
     description.textContent = status.registered ? '已注册。资源管理器右键“打开方式”中只显示“轻阅”，可执行脚本除外。' : info.packaged ? '尚未注册。注册后可从资源管理器直接打开支持的安全文件类型。' : '开发模式不能注册，请先生成便携版或安装版。';
     button.disabled = !info.packaged;
-    document.querySelector<HTMLElement>('#app-version')!.textContent = `${__LITE__ ? '轻阅 Lite' : '轻阅'} ${info.version} · ${info.portable ? '便携运行' : info.updateCapable ? '安装版' : '开发模式'}`;
+    document.querySelector<HTMLElement>('#app-version')!.textContent = `${__TAURI_LITE__ ? '轻阅 Lite · Tauri' : __LITE__ ? '轻阅 Lite' : '轻阅'} ${info.version} · ${info.portable ? '便携运行' : info.packaged ? '安装版' : '开发模式'}`;
     renderUpdateState(update);
   } catch (error) {
     description.textContent = error instanceof Error ? error.message : String(error);
@@ -1682,6 +1683,10 @@ function renderUpdateState(state: UpdateState) {
   const button = document.querySelector<HTMLButtonElement>('#update-button')!;
   const progress = document.querySelector<HTMLElement>('#update-progress')!;
   const progressBar = progress.querySelector<HTMLElement>('span')!;
+  if (__TAURI_LITE__) {
+    description.textContent = 'Tauri Lite 预览版暂未接入签名自动更新；请从独立测试包手动升级。';
+    button.textContent = '查看新版本'; button.disabled = false; button.dataset.action = 'releases'; progress.hidden = true; return;
+  }
   if (!state.supported) {
     description.textContent = lastAppInfo?.portable
       ? '便携版保留免安装方式，不自动覆盖；可前往发布页下载新版。'
@@ -2260,19 +2265,26 @@ window.addEventListener('dragleave', (event) => {
   fileDragDepth = Math.max(0, fileDragDepth - 1);
   if (!fileDragDepth) setFileDragActive(false);
 });
-window.addEventListener('drop', async (event) => {
-  if (!event.dataTransfer?.files.length) return;
-  event.preventDefault(); fileDragDepth = 0; setFileDragActive(false);
-  const droppedOnEditor = Boolean((event.target as Element | null)?.closest?.('.editor-pane'));
-  const paths = [...event.dataTransfer.files].map((file) => {
-    try { return window.qingyue.getPathForFile(file); } catch { return ''; }
-  }).filter((filePath, index, all) => Boolean(filePath) && all.indexOf(filePath) === index);
-  for (const filePath of paths) {
+async function handleDroppedPaths(paths:string[],droppedOnEditor:boolean){
+  for (const filePath of [...new Set(paths.filter(Boolean))]) {
     const extension = extensionOf(filePath);
     if (droppedOnEditor && currentDocumentKind === 'text' && markdownDocument && (droppedInsertExtensions.has(extension) || !isDroppedFileOpenable(filePath))) await insertAttachment(filePath);
     else if (isDroppedFileOpenable(filePath)) await openFile(filePath);
-    else showToast(`暂不支持直接打开 ${filePath.split(/[\\/]/).pop()}，可拖到 Markdown 编辑区作为附件插入`, 'error');
+    else showToast('暂不支持直接打开 '+filePath.split(/[\\/]/).pop()+'，可拖到 Markdown 编辑区作为附件插入', 'error');
   }
+}
+window.addEventListener('drop', async (event) => {
+  if (!event.dataTransfer?.files.length) return;
+  event.preventDefault(); fileDragDepth = 0; setFileDragActive(false);
+  if(__TAURI_LITE__)return; // Native WebView2 drag/drop supplies real paths.
+  const droppedOnEditor=Boolean((event.target as Element|null)?.closest?.('.editor-pane'));
+  const paths=[...event.dataTransfer.files].map(file=>{try{return window.qingyue.getPathForFile(file);}catch{return '';}});
+  await handleDroppedPaths(paths,droppedOnEditor);
+});
+if(__TAURI_LITE__)window.qingyueNative?.drop((paths,x,y)=>{
+  setFileDragActive(false);
+  const target=document.elementFromPoint(x,y);
+  void handleDroppedPaths(paths,Boolean(target?.closest('.editor-pane'))).catch(e=>showToast(String(e),'error'));
 });
 
 function splitSpeechText(text: string, element?: HTMLElement, line?: number): SpeechQueueItem[] {
@@ -2644,7 +2656,7 @@ async function exportHtmlDocument() {
   const clone = createExportRoot();
   for (const media of clone.querySelectorAll<HTMLElement>('img[src],audio[src],source[src]')) {
     const source = media.getAttribute('src') || '';
-    if (!source.startsWith('qingyue-file:')) continue;
+    if (!source.startsWith('qingyue-file:') && !source.startsWith('https://qy-media.localhost/')) continue;
     try {
       const response = await fetch(source);
       if (!response.ok) throw new Error('资源读取失败');
@@ -3095,6 +3107,7 @@ document.querySelector('#assets-button')!.addEventListener('click', showEmbedded
 document.querySelector('#creative-button')?.addEventListener('click', showCreativeMenu);
 document.querySelector('#help-button')!.addEventListener('click', showHelp);
 document.querySelector('#settings-button')!.addEventListener('click', showSettings);
+document.querySelector('#import-legacy-button')?.addEventListener('click',async()=>{try{if(!window.confirm('选择旧 QingYueLite-Data 文件夹。只复制恢复和历史数据到新目录，不修改旧版本；新版本恢复目录必须为空。继续？'))return;if(await window.qingyueNative?.importLegacy()){showToast('导入成功，请在设置中恢复上次标签或重新启动。');}}catch(e){showToast(String(e),'error');}});
 document.querySelector('#shortcut-settings-button')!.addEventListener('click', showShortcutManager);
 document.querySelectorAll<HTMLButtonElement>('.view-tab').forEach((button) => button.addEventListener('click', () => applyView(button.dataset.mode as ViewMode)));
 document.querySelector('#outline-button')!.addEventListener('click', () => setOutlineOpen(!outlinePanel.classList.contains('open')));
@@ -3135,7 +3148,7 @@ document.querySelector('#default-apps-button')!.addEventListener('click', () => 
 document.querySelector('#update-button')!.addEventListener('click', async () => {
   const button = document.querySelector<HTMLButtonElement>('#update-button')!;
   const action = button.dataset.action || 'check';
-  if (action === 'releases') return void window.qingyue.openExternal('https://github.com/HeYun0576/qingyue/releases');
+  if (action === 'releases') return void window.qingyue.openExternal(__TAURI_LITE__ ? 'https://github.com/HeYun0576/qingyue/actions/workflows/lite-tauri.yml' : 'https://github.com/HeYun0576/qingyue/releases');
   if (action === 'disabled') return;
   button.disabled = true;
   try {

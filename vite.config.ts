@@ -1,11 +1,12 @@
 import { defineConfig } from 'vite';
 import path from 'node:path';
 
-const lite = process.env.QINGYUE_EDITION === 'lite';
+const tauriLite=process.env.QINGYUE_RUNTIME==='tauri';
+const lite = tauriLite || process.env.QINGYUE_EDITION === 'lite';
 
 export default defineConfig({
   base: './',
-  define: { __LITE__: JSON.stringify(lite) },
+  define: { __LITE__: JSON.stringify(lite), __TAURI_LITE__: JSON.stringify(tauriLite) },
   resolve: { alias: lite ? [{ find: /^monaco-editor$/, replacement: path.resolve(__dirname, 'src/lite-editor.ts') }] : [] },
   server: {
     host: '127.0.0.1',
@@ -14,7 +15,7 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
-    outDir: lite ? 'dist-lite' : 'dist',
+    outDir: tauriLite ? 'dist-tauri' : lite ? 'dist-lite' : 'dist',
     emptyOutDir: true,
   },
 });

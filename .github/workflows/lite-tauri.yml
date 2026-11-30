@@ -1,0 +1,57 @@
+name: QingYue Lite Tauri preview
+on:
+  push:
+    branches: ['2.0']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lite-tauri-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run test
+      - run: pnpm run build:tauri
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - run: pnpm dist:tauri
+      - name: Real WebView2 rendering and search smoke
+        run: node scripts/tauri-smoke.cjs src-tauri/target/release/qingyue-lite-tauri.exe
+      - name: Assemble portable EXE, ZIP and installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force release-tauri/portable | Out-Null
+          Copy-Item src-tauri/target/release/qingyue-lite-tauri.exe release-tauri/portable/QingYueLiteTauri.exe
+          Set-Content release-tauri/portable/QingYue-Portable.txt 'Keep this file beside the executable.'
+          Copy-Item docs/LITE-TAURI.md release-tauri/portable/README.md
+          Compress-Archive -Path release-tauri/portable/* -DestinationPath release-tauri/QingYue-Lite-Tauri-0.3.0-alpha.1-Portable-x64.zip
+          Copy-Item src-tauri/target/release/bundle/nsis/*.exe release-tauri/
+          Get-ChildItem release-tauri -File | Select-Object Name,Length | Format-Table
+          Get-ChildItem release-tauri -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content release-tauri/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QingYue-Lite-Tauri-0.3.0-alpha.1-Windows-x64
+          path: |
+            release-tauri/*.exe
+            release-tauri/*.zip
+            release-tauri/SHA256SUMS.txt
+            src-tauri/Cargo.lock
+          if-no-files-found: error
+          retention-days: 30

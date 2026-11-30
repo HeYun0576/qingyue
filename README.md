@@ -188,3 +188,7 @@ Windows 10/11 为防止应用劫持默认程序，首次设为默认时仍需由
 源码采用 [MIT License](LICENSE)。欢迎提交问题、改进建议和 Pull Request。
 
 [可直接使用的中文介绍文案](docs/PROMOTION.zh-CN.md) · [截图与动图来源、复现方式](docs/media/README.md)
+
+## Lite Tauri 架构实验（仅 2.0 开发分支）
+
+使用 Tauri 2 + WebView2 的独立 Lite 预览构建，共用现有 Markdown 图文前端，不替换已发布 Electron Lite。详见 [迁移说明](docs/LITE-TAURI.md)。

@@ -13,3 +13,7 @@ design-qa.md
 !.env.example
 *.pem
 *.key
+
+/dist-tauri/
+/src-tauri/target/
+/src-tauri/gen/

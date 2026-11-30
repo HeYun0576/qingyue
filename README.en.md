@@ -129,3 +129,7 @@ ZIP releases are archives of the corresponding packaged application directories.
 ## Contribute
 
 QingYue is released under the [MIT License](LICENSE). Issues, suggestions, and pull requests are welcome. If it is useful to you, a Star helps you find the project again and lets us know it is helping.
+
+## Lite Tauri architecture preview (2.0 development branch only)
+
+A separate Tauri + WebView2 build shares the existing Lite renderer. It does not replace the released Electron edition. See [migration notes](docs/LITE-TAURI.md).
