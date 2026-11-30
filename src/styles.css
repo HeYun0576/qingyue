@@ -552,3 +552,20 @@ pre:hover .copy-code { opacity: 1; }
 .app-shell[data-theme="dark"] ::-webkit-scrollbar-thumb { background:#46505e; border-color:var(--surface); }
 .app-shell[data-theme="dark"] ::-webkit-scrollbar-track { background:var(--surface); }
 .app-shell[data-theme="dark"] kbd { background:var(--surface-input); color:var(--text-secondary); border-color:var(--border); }
+
+/* Rich Markdown blocks: both editions, all reading themes. */
+.qy-rich-block { margin: 1.2em 0; padding: 14px; border: 1px solid rgba(127,127,127,.25); border-radius: 12px; overflow: hidden; color: inherit; }
+.qy-rich-block .qy-rich-title { margin: 0 0 12px; font-size: 1.05em; }
+.qy-chart-canvas { width: 100%; min-height: 360px; height: 360px; overflow: hidden; }
+.qy-rich-block .qy-rich-export { margin: 8px 8px 0 0; font-size: 12px; }
+.qy-rich-block img { max-width: 100%; height: auto; display: block; margin: auto; }
+.qy-metric-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: 10px; }
+.qy-metric { min-width: 0; border: 1px solid rgba(127,127,127,.25); border-radius: 9px; padding: 12px; display: flex; flex-direction: column; gap: 5px; }
+.qy-metric-label { font-size: 12px; opacity: .75; overflow-wrap: anywhere; }
+.qy-metric-value { font-size: 1.5em; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.qy-metric progress { width: 100%; height: 8px; }
+.qy-calculator-input { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; margin: 10px 0 18px; }
+.qy-calculator-input input { grid-column: 1 / -1; width: 100%; }
+.qy-rich-error { color: #d97706; white-space: pre-wrap; }
+.qy-rich-block pre { max-height: 220px; overflow: auto; white-space: pre-wrap; }
+@media print { .qy-rich-export, .qy-calculator-input input { display: none !important; } .qy-rich-block { break-inside: avoid; } }

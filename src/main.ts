@@ -14,6 +14,7 @@ import './styles.css';
 import { readStartupSettings, type StartupSettings } from './startup-policy';
 import { splitEmbeddedAssets, serializeEmbeddedAssets, embeddedReferences, addEmbeddedAsset, imageBytes, MAX_IMAGE_BYTES } from '../electron/embedded-assets.mjs';
 import { imageExtensions, prepareImage, assetAlt } from './assets/images';
+import { renderRichBlocks, disposeRichBlocks, staticRichExport } from './renderer/rich-renderer';
 
 if (!__LITE__) await import('./editor-workers');
 
@@ -525,6 +526,8 @@ function applyTextTab(tab: TabState) {
 }
 
 function applyOfficeTab(tab: TabState) {
+  disposeRichBlocks(preview);
+  preview.replaceChildren();
   currentName = tab.name;
   currentPath = tab.path;
   currentEncoding = 'office';
@@ -769,6 +772,7 @@ function renderMarkdown() {
   if (currentDocumentKind !== 'text' || !markdownDocument) return;
   const source = normalizeEmbeddedAudio(editor.getValue());
   const html = md.render(source, { references: embeddedReferences(activeTab()?.embeddedAssets) });
+  disposeRichBlocks(preview);
   preview.innerHTML = DOMPurify.sanitize(html, {
     ADD_TAGS: ['audio', 'source', 'figure', 'figcaption'],
     ADD_ATTR: ['target', 'data-local-path', 'aria-hidden', 'checked', 'disabled', 'controls', 'preload', 'type', 'hidden'],
@@ -789,13 +793,17 @@ function renderMarkdown() {
   updateStats();
 }
 
-function renderMermaidDiagrams(): Promise<void> {
-  mermaidTask = mermaidTask.then(renderMermaidNow, renderMermaidNow);
+function renderMermaidDiagrams(force = false): Promise<void> {
+  const run = async () => {
+    if (currentDocumentKind !== 'text' || !markdownDocument || (!force && currentView === 'edit')) return;
+    await Promise.all([renderMermaidNow(force), renderRichBlocks(preview, appShell.dataset.theme || 'light')]);
+  };
+  mermaidTask = mermaidTask.then(run, run);
   return mermaidTask;
 }
 
-async function renderMermaidNow() {
-  if (currentView === 'edit' || currentDocumentKind !== 'text' || !markdownDocument) return;
+async function renderMermaidNow(force = false) {
+  if ((!force && currentView === 'edit') || currentDocumentKind !== 'text' || !markdownDocument) return;
   const blocks = [...preview.querySelectorAll<HTMLElement>('pre code.language-mermaid')];
   if (!blocks.length) return;
   try {
@@ -2349,6 +2357,7 @@ function createExportRoot() {
     const pre = document.createElement('pre'); pre.textContent = editor.getValue(); root.append(pre);
   }
   root.querySelectorAll('.header-anchor, .copy-code, .audio-error').forEach((item) => item.remove());
+  staticRichExport(root);
   return root;
 }
 
@@ -2386,7 +2395,7 @@ async function exportHtmlDocument() {
       media.setAttribute('src', await new Promise<string>((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsDataURL(blob); }));
     } catch { media.remove(); }
   }
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(currentName)}</title><style>body{margin:0;background:${background};color:${color};font:15px/1.82 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}.document{max-width:${getComputedStyle(appShell).getPropertyValue('--reading-width') || '820px'};margin:auto;padding:54px 44px 100px}h1{font-size:30px;border-bottom:1px solid #ddd;padding-bottom:14px}h2{margin-top:40px;font-size:23px}h3{margin-top:30px;font-size:19px}pre{padding:18px;overflow:auto;white-space:pre-wrap;background:rgba(127,127,127,.1);border-radius:8px}code{font-family:Consolas,monospace}blockquote{padding:12px 18px;border-left:4px solid #6594ff;background:rgba(101,148,255,.1)}table{width:100%;border-collapse:collapse}th,td{padding:9px 12px;border:1px solid #dfe1e5}img,svg{max-width:100%;height:auto}audio{width:min(520px,100%)}@media print{.document{padding:0}}</style></head><body><article class="document">${clone.innerHTML}</article></body></html>`;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(currentName)}</title><style>body{margin:0;background:${background};color:${color};font:15px/1.82 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}.document{max-width:${getComputedStyle(appShell).getPropertyValue('--reading-width') || '820px'};margin:auto;padding:54px 44px 100px}h1{font-size:30px;border-bottom:1px solid #ddd;padding-bottom:14px}h2{margin-top:40px;font-size:23px}h3{margin-top:30px;font-size:19px}pre{padding:18px;overflow:auto;white-space:pre-wrap;background:rgba(127,127,127,.1);border-radius:8px}code{font-family:Consolas,monospace}blockquote{padding:12px 18px;border-left:4px solid #6594ff;background:rgba(101,148,255,.1)}table{width:100%;border-collapse:collapse}th,td{padding:9px 12px;border:1px solid #dfe1e5}img,svg{max-width:100%;height:auto}.qy-rich-block{margin:20px 0;padding:14px;border:1px solid #94a3b84d;border-radius:10px;break-inside:avoid}.qy-metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.qy-metric{padding:12px;border:1px solid #94a3b84d;border-radius:8px}.qy-metric-label{display:block;font-size:12px;opacity:.75}.qy-metric-value{display:block;font-size:22px}.qy-calculator-input{display:flex;justify-content:space-between;gap:12px;margin:10px 0}.qy-chart-canvas{width:100%;height:360px;overflow:hidden}.qy-rich-title{margin:0 0 12px}audio{width:min(520px,100%)}@media print{.document{padding:0}}</style></head><body><article class="document">${clone.innerHTML}</article></body></html>`;
 }
 
 type ExportFormat = 'pdf' | 'html' | 'docx' | 'md' | 'txt' | 'rtf' | 'csv';
@@ -2404,7 +2413,7 @@ async function exportMarkdown(format: ExportFormat) {
   if (!activeTab()) return showToast('请先打开或新建文档');
   const option = exportFormatOptions.find((item) => item.id === format);
   if (option?.available && !option.available()) return showToast('当前文件类型不支持该导出格式');
-  if (markdownDocument) await renderMermaidDiagrams();
+  if (markdownDocument) { renderMarkdown(); await renderMermaidDiagrams(true); }
   const stem = currentName.replace(/\.[^.]+$/, '');
   const destination = await window.qingyue.saveAsDialog(`${stem}.${format}`);
   if (!destination) return;
@@ -2578,6 +2587,7 @@ function showEmptyWorkspace() {
   activeTabId = ''; currentPath = null; currentName = ''; dirty = false;
   appShell.dataset.empty = 'true';
   filenameEl.textContent = '未打开文档';
+  disposeRichBlocks(preview);
   preview.innerHTML = ''; outlineList.innerHTML = '';
   documentStats.textContent = ''; cursorStatus.textContent = '';
   revealButton.hidden = true; dirtyDot.classList.remove('visible');

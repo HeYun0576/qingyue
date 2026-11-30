@@ -54,6 +54,9 @@ importers:
       dompurify:
         specifier: ^3.4.13
         version: 3.4.13
+      echarts:
+        specifier: 6.0.0
+        version: 6.0.0
       electron:
         specifier: ^36.4.0
         version: 36.9.5(supports-color@8.1.1)
@@ -113,6 +116,15 @@ importers:
         version: 2.9.0
 
 packages:
+
+  echarts@6.0.0:
+    resolution: {integrity: sha512-Tte/grDQRiETQP4xz3iZWSvoHrkCQtwqd6hs+mifXcjrCuo2iKWbajFObuLJVBlDIJlOzgQPd1hsaKt/3+OMkQ==}
+
+  zrender@6.0.0:
+    resolution: {integrity: sha512-41dFXEEXuJpNecuUQq6JlbybmnHaqqpGlbH1yxnA5V9MMP4SbohSVZsJIwz+zdjQXSSlR1Vc34EgH1zxyTDvhg==}
+
+  tslib@2.3.0:
+    resolution: {integrity: sha512-N82ooyxVNm6h1riLCoyS9e3fuJ3AMG2zIZs2Gd1ATcSFjSA23Q0fzjjZeh0jbJvWVDZ0cJT8yaNNaaXHzueNjg==}
 
   '@antfu/install-pkg@1.1.0':
     resolution: {integrity: sha512-MGQsmw10ZyI+EJo45CdSER4zEb+p31LpDAFp2Z3gkSd1yqVZGi0Ebx++YTEMonJy4oChEMLsxZ64j8FH6sSqtQ==}
@@ -3226,6 +3238,17 @@ packages:
         optional: true
 
 snapshots:
+
+  echarts@6.0.0:
+    dependencies:
+      tslib: 2.3.0
+      zrender: 6.0.0
+
+  zrender@6.0.0:
+    dependencies:
+      tslib: 2.3.0
+
+  tslib@2.3.0: {}
 
   '@antfu/install-pkg@1.1.0':
     dependencies:
