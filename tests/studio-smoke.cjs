@@ -10,7 +10,7 @@ function finish(error){if(finished)return;finished=true;if(error)console.error(e
 const timer=setTimeout(()=>finish(new Error('Studio smoke timeout')),150000);
 app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-load',async()=>{
   try {
-    const run=js=>win.webContents.executeJavaScript(js);
+    const run=async js=>{try{return await win.webContents.executeJavaScript(js);}catch(error){throw new Error('Renderer script failed: '+js+'\n'+String(error));}};
     async function wait(js){for(let i=0;i<240;i++){if(await run(js))return;await new Promise(r=>setTimeout(r,250));}throw new Error('Timed out: '+js);}
     await wait("document.querySelector('.app-shell')?.dataset.ready==='true'");
     await run("document.querySelector('[data-mode=split]').click();document.querySelector('#studio-button').click()");
@@ -42,7 +42,7 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     await wait("document.querySelectorAll('#preview .qy-calculator-input input').length===3");
     await run("document.querySelector('#studio-arrange-button').click()");
     await wait("!!document.querySelector('#studio-arrange-apply')&&!document.querySelector('#utility-modal').hidden");
-    await run("document.querySelector('#studio-arrange-list [data-index=1]').click();const text=document.querySelector('#studio-arrange-text');text.value='Unapplied edit';text.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#studio-arrange-down').click()");
+    await run("document.querySelector('#studio-arrange-list [data-index=\"1\"]').click();const text=document.querySelector('#studio-arrange-text');text.value='Unapplied edit';text.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#studio-arrange-down').click()");
     assert.equal(await run("document.querySelector('#studio-arrange-apply').disabled"),true);
     await run("document.querySelector('#studio-arrange-discard').click();document.querySelector('#studio-arrange-down').click()");
     await wait("document.querySelector('#studio-arrange-apply')?.disabled===false");

@@ -8,7 +8,7 @@ let finished=false;function finish(error){if(finished)return;finished=true;if(er
 const timer=setTimeout(()=>finish(Error('Lite roundtrip timeout')),90000);
 app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-load',async()=>{
   try{
-    const run=js=>win.webContents.executeJavaScript(js);
+    const run=async js=>{try{return await win.webContents.executeJavaScript(js);}catch(error){throw new Error('Renderer script failed: '+js+'\n'+String(error));}};
     let ready=false;for(let i=0;i<200;i++){ready=await run("document.querySelector('.app-shell')?.dataset.ready==='true'&&document.querySelectorAll('#preview .qy-chart-canvas svg').length>=2&&document.querySelectorAll('#preview .qy-calculator-input input').length===3");if(ready)break;await new Promise(r=>setTimeout(r,250));}
     assert.ok(ready,'Studio document did not render in Lite');
     assert.equal(await run("document.querySelectorAll('#preview .qy-rich-error').length"),0);
