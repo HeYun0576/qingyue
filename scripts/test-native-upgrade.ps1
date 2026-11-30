@@ -9,9 +9,9 @@ $profile = Join-Path $env:APPDATA 'QingYueLite-Tauri-Data'
 New-Item -ItemType Directory -Force $profile | Out-Null
 $sentinel = Join-Path $profile 'upgrade-test-preserve.txt'
 Set-Content $sentinel 'preserve user data'
-function Invoke-Setup([string]$file,[string]$args) {
-  $proc = Start-Process -FilePath $file -ArgumentList $args -PassThru -Wait
-  if ($proc.ExitCode -ne 0) { throw "Installer operation failed ($($proc.ExitCode)): $file $args" }
+function Invoke-Setup([string]$file,[string]$arguments) {
+  $proc = Start-Process -FilePath $file -ArgumentList $arguments -PassThru -Wait
+  if ($proc.ExitCode -ne 0) { throw "Installer operation failed ($($proc.ExitCode)): $file $arguments" }
 }
 function Assert-Exists([string]$file) {
   if (-not (Test-Path -LiteralPath $file)) { throw "Missing: $file" }
@@ -60,8 +60,9 @@ foreach ($case in $cases) {
   Assert-Exists $otherKey
   $command = (Get-Item -LiteralPath "$classes\QingYueLiteTauri.TextFile\shell\open\command").GetValue('')
   if ($command -ne ('"' + (Join-Path $dir 'QingYue-Lite.exe') + '" "%1"')) { throw 'File association not registered to upgraded executable' }
-  Invoke-Setup (Join-Path $dir 'uninstall.exe') "/S _?=$dir"
+  Invoke-Setup (Join-Path $dir 'uninstall.exe') '/S'
   Assert-Absent (Join-Path $dir 'QingYue-Lite.exe')
+  Assert-Absent (Join-Path $dir 'uninstall.exe')
   Assert-Absent "$uninst\QingYue Lite"
   Assert-Absent "$classes\QingYueLiteTauri.TextFile"
   Assert-Absent "$classes\Applications\QingYue-Lite.exe"

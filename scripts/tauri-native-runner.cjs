@@ -4,7 +4,7 @@ const fs=require('node:fs');const os=require('node:os');const path=require('node
 const {spawn,execFileSync}=require('node:child_process');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const root=path.resolve(__dirname,'..'),exe=path.resolve(process.argv[2]),mode=process.argv[3],report=path.resolve(process.argv[4]||'tauri-metrics.json');
-assert.ok(['production','integration'].includes(mode));assert.ok(fs.existsSync(exe));
+assert.ok(['production','integration','restore'].includes(mode));assert.ok(fs.existsSync(exe));
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'qy-native-'+mode+'-'));
 const data=path.join(temp,'QingYueLite-Tauri-Data'),log=path.join(data,'startup.log'),resultPath=path.join(data,'ci-smoke-report.json');
 const diagnostics=path.join(root,'tauri-diagnostics');fs.mkdirSync(diagnostics,{recursive:true});
@@ -13,6 +13,19 @@ const fixtureDir=path.join(temp,'fixtures');
 const fixture=writeFixture(fixtureDir,fs.readFileSync(path.join(root,'docs','2.0-demo.md'),'utf8'));
 fs.copyFileSync(path.join(fixtureDir,'relative.png'),path.join(temp,'blocked.png'));
 fs.writeFileSync(path.join(temp,'qy-ci-fixture.marker'),'isolated synthetic fixture');
+if(mode==='restore'){
+ const saved=[];
+ for(let i=0;i<12;i++){
+  const prior=path.join(fixtureDir,'previous-'+i+'.md');fs.writeFileSync(prior,'# Previous '+i+'\n\n'+('content '.repeat(1000)));
+  saved.push({id:'old-'+i,kind:'text',name:path.basename(prior),path:prior,encoding:'utf8',dirty:false,view:'preview'});
+ }
+ // A dirty recovery of the explicitly requested document must win over disk.
+ saved.push({id:'target',kind:'text',name:'demo.md',path:fixture,encoding:'utf8',dirty:true,view:'split',content:fs.readFileSync(fixture,'utf8')});
+ fs.mkdirSync(path.join(data,'recovery'),{recursive:true});
+ // Use a separate unsaved marker rather than modifying the embedded-image trailer.
+ saved[saved.length-1].content=saved[saved.length-1].content.replace('# 轻阅','# 已恢复 轻阅');
+ fs.writeFileSync(path.join(data,'recovery','session.json'),JSON.stringify({version:2,activeTabId:'old-0',projectRoot:fixtureDir,projectOpen:false,tabs:saved}));
+}
 const env={...process.env,APPDATA:temp,QY_CI_SMOKE:mode==='integration'?'1':'0'};
 delete env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS;delete env.WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER;
 const start=Date.now(),child=spawn(exe,[fixture],{env,stdio:['ignore','pipe','pipe'],windowsHide:false});
@@ -35,12 +48,13 @@ function memory(){
   if(logText.includes('frontend-startup-failed')||logText.includes('native-startup-failed:')||logText.includes('native-panic:'))throw Error('Native/frontend startup failure; see startup log');
   if(firstDocumentMs===null&&logText.includes('first-document-visible'))firstDocumentMs=Date.now()-start;
   if(readyMs===null&&logText.includes('frontend-ready opened=true'))readyMs=Date.now()-start;
-  if(mode==='production'&&readyMs!==null){outcome={ok:true,steps:['Production executable loaded a real Markdown file and initialized frontend IPC']};break;}
+  if(mode!=='integration'&&readyMs!==null){outcome={ok:true,steps:['Production executable loaded a real Markdown file and initialized frontend IPC']};break;}
   if(mode==='integration'&&fs.existsSync(resultPath)){outcome=JSON.parse(read(resultPath));break;}
   await sleep(100);
  }
  assert.ok(outcome,'Native startup/integration timed out; see startup log');
  assert.ok(outcome.ok,JSON.stringify(outcome));assert.ok(readyMs!==null,'Frontend did not report opened document');
+ assert.ok(firstDocumentMs!==null&&firstDocumentMs<=readyMs,'First-document paint must precede full session readiness');
  if(mode==='integration'){
   assert.ok(outcome.steps.length>=58,'Integration and UI layout assertion set incomplete');
   const pdf=fs.readFileSync(path.join(fixtureDir,'native-smoke.pdf'));assert.equal(pdf.subarray(0,4).toString(),'%PDF');assert.ok(pdf.length>1000);

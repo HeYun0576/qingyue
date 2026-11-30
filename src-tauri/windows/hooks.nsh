@@ -1,6 +1,8 @@
 !define QY_UNINSTALL_ROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall"
 !macro QY_FIND_NATIVE PRODUCT
   StrCpy $R0 ""
+  StrCpy $R2 ""
+  StrCpy $R3 ""
   ReadRegStr $R0 HKCU "${QY_UNINSTALL_ROOT}\${PRODUCT}" "InstallLocation"
   ${If} $R0 != ""
     StrCpy $R1 $R0 1
@@ -45,6 +47,7 @@
     SetErrorLevel 1
     Abort "Previous executable still exists. Installation stopped."
   ${EndIf}
+  StrCpy $R7 ""
   ReadRegStr $R7 HKCU "${QY_UNINSTALL_ROOT}\${PRODUCT}" "DisplayName"
   ${If} $R7 != ""
     SetErrorLevel 1

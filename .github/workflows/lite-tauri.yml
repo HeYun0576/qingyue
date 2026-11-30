@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: lite-tauri-${{ github.ref }}
   cancel-in-progress: true
@@ -65,6 +66,8 @@ jobs:
           Copy-Item src-tauri/target/release/QingYue-Lite.exe production-tauri/QingYue-Lite.exe
       - name: Launch exact production executable without CDP
         run: node scripts/tauri-native-runner.cjs production-tauri/QingYue-Lite.exe production tauri-production-metrics.json
+      - name: Startup with twelve restored documents and closed folder
+        run: node scripts/tauri-native-runner.cjs production-tauri/QingYue-Lite.exe restore tauri-restore-metrics.json
       - name: Build separate CI-only native integration executable
         run: pnpm dlx @tauri-apps/cli@2.13.0 build --no-bundle --features ci-smoke --ci
       - name: Real WebView2 integration — rendering, search, persistence and PDF
@@ -106,6 +109,7 @@ jobs:
             release-tauri/SHA256SUMS.txt
             src-tauri/Cargo.lock
             tauri-production-metrics.json
+            tauri-restore-metrics.json
             tauri-metrics.json
             electron-metrics.json
           if-no-files-found: error
@@ -118,6 +122,7 @@ jobs:
           path: |
             tauri-diagnostics/
             tauri-production-metrics.json
+            tauri-restore-metrics.json
             tauri-metrics.json
             electron-metrics.json
           if-no-files-found: ignore

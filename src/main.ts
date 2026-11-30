@@ -3501,6 +3501,7 @@ window.qingyue.onOpenFiles((paths) => {
 });
 window.qingyue.onRequestClose(async () => {
   try {
+    await startupReady;
     captureActiveTab();
     await window.qingyue.saveSession(serializeSession());
     await Promise.all(tabs.filter((tab) => tab.dirty && tab.kind === 'text' && tab.model).map((tab) => window.qingyue.saveHistory({ identity: tab.path || tab.id, name: tab.name, content: textWithAssets(tab) })));
