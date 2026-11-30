@@ -24,13 +24,13 @@ fn smoke_enabled(host:&Host)->bool{
 #[cfg(feature="ci-smoke")]
 fn smoke_context(host:&Host)->Result<Value>{
  if !smoke_enabled(host){return Err("CI fixture missing".into())}
- let root=host.data.parent().ok_or("CI fixture directory missing")?;
+ let parent=host.data.parent().ok_or("CI fixture directory missing")?;
+ let root=storage::canonical(&parent.join("fixtures"))?;
  let fixture=allow_file(host,&root.join("demo.md"))?;
- let _=allow_folder(host,root)?;
  let pdf=allow_write(host,&root.join("native-smoke.pdf"))?;
  let html=allow_write(host,&root.join("native-smoke.html"))?;
  let copy=allow_write(host,&root.join("native-smoke-copy.md"))?;
- Ok(json!({"fixture":fixture,"root":root,"pdf":pdf,"html":html,"copy":copy}))
+ Ok(json!({"fixture":fixture,"root":root,"pdf":pdf,"html":html,"copy":copy,"blockedImage":parent.join("blocked.png")}))
 }
 
 fn input(v:&Value)->Result<&str>{v.as_str().ok_or("参数必须是字符串".into())}
@@ -128,6 +128,12 @@ async fn qingyue_command(window:WebviewWindow,app:tauri::AppHandle,host:tauri::S
  "frontend_failed"=>{startup_log(&host.data,"frontend-startup-failed");Ok(Value::Null)}
  #[cfg(feature="ci-smoke")]
  "ci_smoke_context"=>smoke_context(&host),
+ #[cfg(feature="ci-smoke")]
+ "ci_smoke_allow_folder"=>{
+  if !smoke_enabled(&host){return Err("CI fixture missing".into())}
+  let root=host.data.parent().ok_or("CI fixture directory missing")?.join("fixtures");
+  allow_folder(&host,&root)?;Ok(Value::Null)
+ },
  #[cfg(feature="ci-smoke")]
  "ci_smoke_report"=>{
   if !smoke_enabled(&host){return Err("CI fixture missing".into())}

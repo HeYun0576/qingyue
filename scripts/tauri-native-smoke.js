@@ -18,20 +18,27 @@ void (async()=>{
   await wait(()=>window.__TAURI__?.core?.invoke,'Tauri IPC bootstrap not available');
   const context=await invoke('ci_smoke_context');
   await wait(()=>one('.app-shell')?.dataset.ready==='true','Frontend startup did not finish');
+  const fixtureFile=await window.qingyue.readFile(context.fixture);
+  check(fixtureFile.content.includes('![Local image](<relative.png>)')&&fixtureFile.content.includes('![Unicode local image](<图像 目录/图像.png>)'),'Native fixture contains both local image Markdown links');
+  check((fixtureFile.content.split('<!-- qingyue:assets:v1 -->')[0].match(/\balpha\b/gi)||[]).length===3,'Native fixture contains exactly three search hits');
   const renderState=()=>{
    for(const i of document.images)i.loading='eager';
    return {charts:document.querySelectorAll('.qy-chart-canvas svg').length,metrics:document.querySelectorAll('.qy-metric').length,
     embedded:[...document.images].some(i=>i.src.startsWith('data:image/png')&&i.complete&&i.naturalWidth>0),
     relative:['Local image','Unicode local image'].every(alt=>[...document.images].some(i=>i.alt===alt&&i.complete&&i.naturalWidth>0)),
-    errors:[...document.querySelectorAll('.qy-rich-error')].map(e=>e.textContent),localImage:[...document.images].filter(i=>['Local image','Unicode local image'].includes(i.alt)).map(i=>({complete:i.complete,width:i.naturalWidth,hasSrc:i.hasAttribute('src'),nativePending:i.hasAttribute('data-qy-native-image'),error:i.dataset.qyNativeImageError||null}))};
+    errors:[...document.querySelectorAll('.qy-rich-error')].map(e=>e.textContent),allImageAlts:[...document.images].map(i=>i.alt).slice(0,40),localImage:[...document.images].filter(i=>['Local image','Unicode local image'].includes(i.alt)).map(i=>({complete:i.complete,width:i.naturalWidth,hasSrc:i.hasAttribute('src'),nativePending:i.hasAttribute('data-qy-native-image'),error:i.dataset.qyNativeImageError||null}))};
   };
-  await wait(()=>{details=renderState();return details.charts>=13&&details.metrics>=5&&details.embedded&&details.relative&&!details.errors.length;},'Rich document did not finish rendering');
+  await wait(()=>{details=renderState();return details.localImage.length===2;},'Relative image markup is absent from the rendered DOM',10000);
+  await wait(()=>{details=renderState();return details.charts>=13&&details.metrics>=5&&details.embedded&&details.relative&&!details.errors.length;},'Rich chart or image decoding did not finish');
   readyMs=Math.round(performance.now()-start);
   check(details.charts>=13,'13+ actual ECharts/topology SVGs');
   check(details.metrics>=5,'Dashboard and calculator cards');
   check(details.embedded&&details.relative,'Embedded and authorized relative images decoded');
   const localUri=await window.qingyueNative.readLocalImage(context.root+'\\relative.png');
   check(localUri.startsWith('data:image/png;base64,'),'Native authorized image IPC returns valid PNG data');
+  let denied=false;
+  try{await window.qingyueNative.readLocalImage(context.blockedImage);}catch{denied=true;}
+  check(denied,'Native image IPC denies access outside the document directory');
   check(!details.errors.length,'No rich-block errors');
   const control=one('.qy-calculator-input input'),metric=control.closest('.qy-rich-block').querySelector('.qy-metric-value'),before=metric.textContent;
   control.value='20';control.dispatchEvent(new Event('input',{bubbles:true}));check(metric.textContent!==before,'Interactive calculator updates');
@@ -60,6 +67,7 @@ void (async()=>{
   await api.writeFile({path:context.copy,content:file.content,encoding:file.encoding});
   const copy=await api.readFile(context.copy);
   check(copy.content===file.content,'Save/reopen preserves document and embedded images');
+  await invoke('ci_smoke_allow_folder');
   const hits=await api.searchFolder({root:context.root,query:'alpha',matchCase:false});
   check(hits.filter(h=>h.matchKind==='text'&&h.path.toLowerCase()===context.fixture.toLowerCase()).length===3,'Native folder search precise matches');
   await api.saveHistory({identity:context.fixture,name:'demo.md',content:file.content});

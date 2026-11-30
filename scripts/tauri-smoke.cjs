@@ -4,10 +4,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const root=path.resolve(__dirname,'..');const temp=fs.mkdtempSync(path.join(os.tmpdir(),'qy-tauri-ci-'));
 const exe=path.resolve(process.argv[2]);const fixture=path.join(temp,'demo.md');
 const runtime=process.argv[3]||'tauri';
-const documentText=fs.readFileSync(path.join(root,'docs','2.0-demo.md'),'utf8');
-const png=documentText.match(/data:image\/png;base64,([A-Za-z0-9+/=]+)/)?.[1];assert.ok(png);
-fs.writeFileSync(path.join(temp,'relative.png'),Buffer.from(png,'base64'));
-fs.writeFileSync(fixture,documentText.replace('\n\n<!-- qingyue:assets:v1 -->','\n\n![Local image](relative.png)\n\n<!-- qingyue:assets:v1 -->'));
+const {writeFixture}=require('./tauri-smoke-fixture.cjs');
+assert.equal(writeFixture(temp,fs.readFileSync(path.join(root,'docs','2.0-demo.md'),'utf8')),fixture);
 const port=runtime==='tauri'?9447:9448;const start=Date.now();
 const child=spawn(exe,runtime==='tauri'?[fixture]:['--remote-debugging-port='+port,fixture],{env:{...process.env,APPDATA:temp,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port},stdio:'ignore'});
 let ws;let id=0;const pending=new Map();
@@ -19,7 +17,7 @@ async function evalJS(expression){
  if(response.error||response.result?.exceptionDetails)throw Error(JSON.stringify(response));return response.result.result.value
 }
 (async()=>{try{
- await connect();let state;for(let i=0;i<150;i++){state=await evalJS("(()=>{for(const image of document.images)image.loading='eager';return {ready:document.querySelector('.app-shell')?.dataset.ready==='true',charts:document.querySelectorAll('.qy-chart-canvas svg').length,metrics:document.querySelectorAll('.qy-metric').length,images:[...document.images].some(i=>i.src.startsWith('data:image/png')&&i.naturalWidth>0),relative:[...document.images].some(i=>i.alt==='Local image'&&i.naturalWidth>0),errors:[...document.querySelectorAll('.qy-rich-error')].map(e=>e.textContent)}})()");if(state.ready&&state.charts>=13&&state.metrics>=5&&state.images&&state.relative&&!state.errors.length)break;await sleep(500)}
+ await connect();let state;for(let i=0;i<150;i++){state=await evalJS("(()=>{for(const image of document.images)image.loading='eager';return {ready:document.querySelector('.app-shell')?.dataset.ready==='true',charts:document.querySelectorAll('.qy-chart-canvas svg').length,metrics:document.querySelectorAll('.qy-metric').length,images:[...document.images].some(i=>i.src.startsWith('data:image/png')&&i.naturalWidth>0),relative:['Local image','Unicode local image'].every(alt=>[...document.images].some(i=>i.alt===alt&&i.naturalWidth>0)),errors:[...document.querySelectorAll('.qy-rich-error')].map(e=>e.textContent)}})()");if(state.ready&&state.charts>=13&&state.metrics>=5&&state.images&&state.relative&&!state.errors.length)break;await sleep(500)}
  assert.ok(state.ready&&state.charts>=13&&state.metrics>=5&&state.images&&state.relative&&!state.errors.length,JSON.stringify(state));
  const readyMs=Date.now()-start;
  // Measure the process tree, not just the native host. WebView2 children use the isolated profile.

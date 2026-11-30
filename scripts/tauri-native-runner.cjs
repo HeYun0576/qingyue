@@ -6,14 +6,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const root=path.resolve(__dirname,'..'),exe=path.resolve(process.argv[2]),mode=process.argv[3],report=path.resolve(process.argv[4]||'tauri-metrics.json');
 assert.ok(['production','integration'].includes(mode));assert.ok(fs.existsSync(exe));
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'qy-native-'+mode+'-'));
-const data=path.join(temp,'QingYueLite-Tauri-Data'),fixture=path.join(temp,'demo.md'),log=path.join(data,'startup.log'),resultPath=path.join(data,'ci-smoke-report.json');
+const data=path.join(temp,'QingYueLite-Tauri-Data'),log=path.join(data,'startup.log'),resultPath=path.join(data,'ci-smoke-report.json');
 const diagnostics=path.join(root,'tauri-diagnostics');fs.mkdirSync(diagnostics,{recursive:true});
-const original=fs.readFileSync(path.join(root,'docs','2.0-demo.md'),'utf8');
-const png=original.match(/data:image\/png;base64,([A-Za-z0-9+/=]+)/)?.[1];assert.ok(png);
-fs.writeFileSync(path.join(temp,'relative.png'),Buffer.from(png,'base64'));
-fs.mkdirSync(path.join(temp,'图像 目录'),{recursive:true});
-fs.writeFileSync(path.join(temp,'图像 目录','图像.png'),Buffer.from(png,'base64'));
-fs.writeFileSync(fixture,original.replace('\n\n','\n\nAlpha **BETA** alpha\n\n').replace('\n\n<!-- qingyue:assets:v1 -->','\n\nalpha final\n\n![Local image](relative.png)\n\n![Unicode local image](<图像 目录/图像.png>)\n\n<!-- qingyue:assets:v1 -->'));
+const {writeFixture}=require('./tauri-smoke-fixture.cjs');
+const fixtureDir=path.join(temp,'fixtures');
+const fixture=writeFixture(fixtureDir,fs.readFileSync(path.join(root,'docs','2.0-demo.md'),'utf8'));
+fs.copyFileSync(path.join(fixtureDir,'relative.png'),path.join(temp,'blocked.png'));
 fs.writeFileSync(path.join(temp,'qy-ci-fixture.marker'),'isolated synthetic fixture');
 const env={...process.env,APPDATA:temp,QY_CI_SMOKE:mode==='integration'?'1':'0'};
 delete env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS;delete env.WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER;
@@ -43,10 +41,10 @@ function memory(){
  assert.ok(outcome,'Native startup/integration timed out; see startup log');
  assert.ok(outcome.ok,JSON.stringify(outcome));assert.ok(readyMs!==null,'Frontend did not report opened document');
  if(mode==='integration'){
-  assert.ok(outcome.steps.length>=19,'Integration assertion set incomplete');
-  const pdf=fs.readFileSync(path.join(temp,'native-smoke.pdf'));assert.equal(pdf.subarray(0,4).toString(),'%PDF');assert.ok(pdf.length>1000);
-  assert.ok(fs.readFileSync(path.join(temp,'native-smoke.html'),'utf8').includes('QingYue native smoke'));
-  assert.equal(fs.readFileSync(path.join(temp,'native-smoke-copy.md'),'utf8'),fs.readFileSync(fixture,'utf8'));
+  assert.ok(outcome.steps.length>=23,'Integration assertion set incomplete');
+  const pdf=fs.readFileSync(path.join(fixtureDir,'native-smoke.pdf'));assert.equal(pdf.subarray(0,4).toString(),'%PDF');assert.ok(pdf.length>1000);
+  assert.ok(fs.readFileSync(path.join(fixtureDir,'native-smoke.html'),'utf8').includes('QingYue native smoke'));
+  assert.equal(fs.readFileSync(path.join(fixtureDir,'native-smoke-copy.md'),'utf8'),fs.readFileSync(fixture,'utf8'));
  }
  const measurement={runtime:'Tauri/WebView2',mode,startupReadyMs:readyMs,exeBytes:fs.statSync(exe).size,memory:memory(),...outcome};
  fs.writeFileSync(report,JSON.stringify(measurement,null,2));console.log(JSON.stringify(measurement,null,2));
