@@ -34,3 +34,12 @@ test('format changes are checked against inline semantic round-trip',async()=>{
   assert.deepEqual(readInlineRuns(next.text),[{text:'A ',marks:[]},{text:'bold',marks:['strong']},{text:' and ',marks:[]},{text:'italic',marks:['em']}]);
   assert.throws(()=>applyVisualTextEdit(source,parse,p,[{text:'Two\nlines',marks:[]}]));
 });
+
+test('document-wide reference links, footnotes and formulas are not flattened',async()=>{
+  const {visualTextTargets,readInlineRuns}=await load();
+  const source='[ref]: https://example.com\n\nSee [label][ref].\n\nPlain \\[bracket\\] and \\$ sign.\n\n| A | B |\n| --- | --- |\n| [label][ref] | 3 |';
+  const targets=visualTextTargets(source,parse);
+  assert.ok(!targets.some(t=>t.raw.includes('[label][ref]')));
+  assert.ok(targets.some(t=>t.raw.includes('bracket')));
+  assert.equal(readInlineRuns('Backslash \\\\[ref]'),null);
+});

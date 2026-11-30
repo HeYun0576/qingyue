@@ -23,7 +23,7 @@ function readRuns(host:HTMLElement):InlineRun[]{
     else if(node.tagName==='SPAN'){
       // Chromium may generate span wrappers when clearing/toggling formatting.
       const css=node.style;
-      for(const property of [...css])if(!['font-weight','font-style','text-decoration','text-decoration-line'].includes(property))throw Error('不支持此行内样式');
+      for(const property of Array.from({length:css.length},(_,i)=>css.item(i)))if(!['font-weight','font-style','text-decoration','text-decoration-line'].includes(property))throw Error('不支持此行内样式');
       if(css.fontWeight==='bold'||Number(css.fontWeight)>=600)next.push('strong');else if(css.fontWeight==='normal'||css.fontWeight==='400')next=next.filter(m=>m!=='strong');
       if(css.fontStyle==='italic')next.push('em');else if(css.fontStyle==='normal')next=next.filter(m=>m!=='em');
       if((css.textDecorationLine||css.textDecoration).includes('line-through'))next.push('s');
@@ -34,9 +34,9 @@ function readRuns(host:HTMLElement):InlineRun[]{
   for(const child of [...host.childNodes])walk(child,[]);
   return runs;
 }
-export function mountStudioVisualEditor(root:HTMLElement,options:{source:string;parse:VisualParse;apply:(target:VisualTarget,runs:InlineRun[])=>void;save:()=>void;cancelled:()=>void;report:(message:string,error?:boolean)=>void}):VisualController{
+export function mountStudioVisualEditor(root:HTMLElement,options:{source:string;parse:VisualParse;isCurrent:()=>boolean;apply:(target:VisualTarget,runs:InlineRun[])=>void;save:()=>void;cancelled:()=>void;report:(message:string,error?:boolean)=>void}):VisualController{
   const targets=visualTextTargets(options.source,options.parse);
-  const triggers:HTMLElement[]=[];
+  const triggers:HTMLElement[]=[];const unbind:Array<()=>void>=[];
   let active:{host:HTMLElement;wrap:HTMLElement;field:HTMLElement;status:HTMLElement;original:DocumentFragment|null;trigger:HTMLElement;target:VisualTarget}|null=null;
   let disposed=false;
   function finish(){
@@ -54,7 +54,7 @@ export function mountStudioVisualEditor(root:HTMLElement,options:{source:string;
   function cancel(){if(!active)return;finish();options.cancelled();}
   function begin(target:VisualTarget,host:HTMLElement,trigger:HTMLElement){
     if(disposed||!flush())return;
-    if(!host.isConnected)return;
+    if(!host.isConnected||!options.isCurrent()){options.report('文档已更新，请重新选择内容块');return;}
     const wrap=element('span','studio-visual-editor qy-rich-export');wrap.setAttribute('role','group');wrap.setAttribute('aria-label','编辑'+labelFor[target.kind]);
     const controls=element('span','studio-visual-controls'),field=element('span','studio-visual-field'),status=element('span','studio-visual-status','Enter 应用 · Esc 取消');
     status.setAttribute('role','status');field.contentEditable='true';field.setAttribute('role','textbox');field.setAttribute('aria-label','可视化'+labelFor[target.kind]);field.spellcheck=false;
@@ -104,12 +104,20 @@ export function mountStudioVisualEditor(root:HTMLElement,options:{source:string;
     }
     if(!host||host.closest('.qy-rich-block,.mermaid-diagram,.footnotes')||host.querySelector('.studio-visual-trigger'))continue;
     if(target.kind==='image'&&!host.querySelector('img'))continue;
+    if(target.kind!=='image'){
+      if(host.querySelector('a:not(.header-anchor),img,input,button,.katex,svg,math,ul,ol,table,pre'))continue;
+      const copy=host.cloneNode(true) as HTMLElement;copy.querySelectorAll('.header-anchor').forEach(e=>e.remove());
+      const compact=(s:string)=>s.replace(/\s+/g,' ').trim();
+      if(compact(copy.textContent||'')!==compact(target.runs.map(r=>r.text).join('')))continue;
+    }
     const button=document.createElement('button');button.type='button';button.className='studio-visual-trigger qy-rich-export';button.dataset.visualKey=target.key;button.textContent='编辑';button.title='原位编辑'+labelFor[target.kind];button.setAttribute('aria-label','原位编辑'+labelFor[target.kind]+'，第 '+target.line+' 行');
     button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();begin(target,host!,button);});
+    const openOnDoubleClick=(event:MouseEvent)=>{const targetElement=event.target instanceof Element?event.target:null;if(!targetElement||targetElement.closest('a,img,button,input,.studio-visual-editor'))return;event.preventDefault();event.stopPropagation();begin(target,host!,button);};
+    host.addEventListener('dblclick',openOnDoubleClick);unbind.push(()=>host!.removeEventListener('dblclick',openOnDoubleClick));
     host.append(button);triggers.push(button);
   }
   root.dataset.studioVisualReady='true';
   if(!triggers.length)options.report('当前文档没有可直接编辑的简单内容块；可使用源码、组件或文档编排。');
-  return {flush,contains:target=>!!target&&!!active&&active.wrap.contains(target),editing:()=>!!active,dispose:()=>{disposed=true;finish();for(const trigger of triggers)trigger.remove();delete root.dataset.studioVisualReady;}};
+  return {flush,contains:target=>!!target&&!!active&&active.wrap.contains(target),editing:()=>!!active,dispose:()=>{disposed=true;finish();for(const release of unbind)release();for(const trigger of triggers)trigger.remove();delete root.dataset.studioVisualReady;}};
 }
 export {applyVisualTextEdit};

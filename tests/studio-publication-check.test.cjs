@@ -16,3 +16,10 @@ test('valid rich document passes structural checks',async()=>{
   const source=['# Report','## Data',fence+'echarts','{"series":[{"type":"bar","data":[1]}]}',fence].join('\n\n');
   assert.deepEqual(checkPublication(source,md.parse(source,{})),[]);
 });
+
+test('managed image examples in code or escaped text are not reported as missing assets',async()=>{
+  const {checkPublication}=await import('../src/studio/publication-check.mjs');
+  const id='qy-image-'+'a'.repeat(64),ticks=String.fromCharCode(96);
+  const source='# Report\n\n'+ticks+'![example]['+id+']'+ticks+'\n\n\\![literal]['+id+']';
+  assert.ok(!checkPublication(source,md.parse(source,{})).some(i=>i.code==='asset-missing'));
+});

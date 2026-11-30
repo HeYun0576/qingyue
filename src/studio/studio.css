@@ -90,3 +90,10 @@
 #studio-pub-override-label{display:flex;gap:7px;align-items:flex-start;margin-top:8px;font-size:12px}
 #studio-pub-override-label[hidden]{display:none!important}
 #studio-pub-override{width:auto;margin-top:3px}
+
+.app-shell[data-studio-visual="true"] .preview-pane{flex-direction:column}
+.app-shell[data-studio-visual="true"] .preview-scroll{height:auto;min-height:0;flex:1 1 0}
+.studio-visual-bar{flex:0 0 auto}
+.app-shell[data-studio-visual="true"] .markdown-body{padding-top:30px}
+.studio-annotation-tools{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin:8px 0 12px}
+.studio-annotation-tools span{color:var(--text-secondary);font-size:12px;flex:1 1 180px}

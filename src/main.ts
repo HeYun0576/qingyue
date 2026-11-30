@@ -13,7 +13,7 @@ import 'monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.css';
 import './styles.css';
 import { readStartupSettings, type StartupSettings } from './startup-policy';
 import { splitEmbeddedAssets, serializeEmbeddedAssets, embeddedReferences, addEmbeddedAsset, imageBytes, MAX_IMAGE_BYTES } from '../electron/embedded-assets.mjs';
-import { imageExtensions, prepareImage, assetAlt } from './assets/images';
+import { imageExtensions, prepareImage, assetAlt, safeSvg } from './assets/images';
 import { renderRichBlocks, disposeRichBlocks, staticRichExport } from './renderer/rich-renderer';
 import { rasterizeVisual } from './renderer/export-images';
 import {findLiteral,wrapMatch,type SearchMatch} from '../electron/search-core.mjs';
@@ -1806,6 +1806,7 @@ function showToast(message: string, type: 'normal' | 'error' = 'normal') {
 }
 
 async function toggleFullscreen(force?: boolean) {
+  if(__STUDIO__&&studioVisualEnabled){if(!flushStudioVisualDraft())return;setStudioVisualMode(false,false);}
   const enabled = force ?? !(await window.qingyue.getFullscreen());
   if (enabled && (currentDocumentKind !== 'text' || !markdownDocument)) return showToast('请先打开 Markdown 文件');
   if (enabled) {
@@ -1983,10 +1984,16 @@ function showAnnotations() {
     renderDocumentMarkers(); scheduleSessionSave(); showAnnotations();
   });
   content.append(composer);
+  if(__STUDIO__&&tab.annotations.length){
+    const tools=document.createElement('div');tools.className='studio-annotation-tools';const hint=document.createElement('span');hint.textContent='复制批注及当前行上下文，交给外部 Agent；不会自动发送文档。';
+    const copy=document.createElement('button');copy.type='button';copy.id='studio-copy-annotation-tasks';copy.className='button ghost';copy.textContent='复制修改任务';
+    copy.addEventListener('click',async()=>{try{const {annotationTasks}=await import('./studio/annotation-tasks.mjs');if(activeTab()!==tab||!tab.model)throw Error('文档已切换');const text=annotationTasks(tab.name,tab.model.getValue(),tab.annotations);await navigator.clipboard.writeText(text);showToast('已复制修改任务');}catch(error){showToast(String(error),'error');}});tools.append(hint,copy);content.append(tools);
+  }
   if (!tab.annotations.length) content.insertAdjacentHTML('beforeend', '<div class="utility-empty">暂无批注。</div>');
   tab.annotations.forEach((note) => {
     const row = document.createElement('div'); row.className = 'utility-row marker-row';
-    const source = tab.model?.getLineContent(note.line).trim().slice(0, 100) || '空行';
+    const validLine=!!tab.model&&Number.isInteger(note.line)&&note.line>=1&&note.line<=tab.model.getLineCount();
+    const source = validLine ? tab.model!.getLineContent(note.line).trim().slice(0, 100) || '空行' : '行定位已失效，请人工确认';
     row.innerHTML = `<i class="codicon codicon-comment-discussion marker-icon annotation"></i><div class="marker-copy"><strong>第 ${note.line} 行 · ${new Date(note.createdAt).toLocaleString()}</strong><span>${escapeHtml(source)}</span><em>${escapeHtml(note.text)}</em></div>`;
     const jump = document.createElement('button'); jump.className = 'button ghost'; jump.textContent = '跳转';
     jump.addEventListener('click', () => jumpToSourceLine(note.line));
@@ -2083,7 +2090,7 @@ function disposeStudioVisual(){studioVisualController?.dispose();studioVisualCon
 function syncStudioVisualMode(){
   const button=document.querySelector<HTMLButtonElement>('#studio-visual-button'),bar=document.querySelector<HTMLElement>('#studio-visual-bar');
   if(!button||!bar)return;
-  button.disabled=currentDocumentKind!=='text'||!markdownDocument||!!activeTab()?.largeMode;
+  button.disabled=!activeTab()?.model||currentDocumentKind!=='text'||!markdownDocument||!!activeTab()?.largeMode;
   button.classList.toggle('active',studioVisualEnabled);
   button.setAttribute('aria-pressed',String(studioVisualEnabled));
   bar.hidden=!studioVisualEnabled;appShell.dataset.studioVisual=String(studioVisualEnabled);
@@ -2093,7 +2100,7 @@ function setStudioVisualMode(enabled:boolean,refresh=true){
   if(!__STUDIO__||!flushStudioVisualDraft())return;
   if(enabled&&(!activeTab()?.model||currentDocumentKind!=='text'||!markdownDocument||activeTab()?.largeMode))return showToast('请打开普通 Markdown 文档');
   disposeStudioVisual();studioVisualEnabled=enabled;
-  if(refresh){applyView('preview');renderMarkdown();}
+  if(refresh){closeDocumentFind();applyView('preview');renderMarkdown();}
   syncStudioVisualMode();
 }
 async function decorateStudioVisual(generation:number){
@@ -2106,7 +2113,7 @@ async function decorateStudioVisual(generation:number){
     if(!studioVisualEnabled||generation!==markdownGeneration||activeTab()!==tab||editor.getModel()!==model||model.getVersionId()!==version)return;
     const parse=(value:string)=>md.parse(value,{references:embeddedReferences(tab.embeddedAssets)});
     studioVisualController=mountStudioVisualEditor(preview,{
-      source,parse,
+      source,parse,isCurrent:()=>studioVisualEnabled&&activeTab()===tab&&editor.getModel()===model&&model.getVersionId()===version,
       apply:(target,runs)=>{
         if(activeTab()!==tab||editor.getModel()!==model||model.getVersionId()!==version)throw Error('文档已变化，未覆盖原文；请取消后重新编辑');
         const edit=applyVisualTextEdit(source,parse,target,runs);if(edit.source===source)return;
@@ -3117,8 +3124,8 @@ async function showStudioPublisher(){
     utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
     const cleanup=mountStudioPublisher(content,{
       title:currentName.replace(/\.[^.]+$/,''),
-      preflight:()=>checkPublication(source,md.parse(source,{references:embeddedReferences(tab.embeddedAssets)}),{assetIds:tab.embeddedAssets?.keys(),validateSvg:input=>{const clean=DOMPurify.sanitize(input,{USE_PROFILES:{svg:true,svgFilters:false}});const parsed=new DOMParser().parseFromString(clean,'image/svg+xml');if(parsed.documentElement.localName!=='svg'||parsed.querySelector('parsererror'))throw Error('SVG 格式无效');}}),
-      locate:line=>{if(!valid())return;activeUtilityCleanup?.();activeUtilityCleanup=null;utilityModal.hidden=true;jumpToSourceLine(line);},
+      preflight:()=>checkPublication(source,md.parse(source,{references:embeddedReferences(tab.embeddedAssets)}),{assetIds:tab.embeddedAssets?.keys(),validateSvg:safeSvg}),
+      locate:line=>{if(!valid())return;activeUtilityCleanup?.();activeUtilityCleanup=null;utilityModal.hidden=true;if(studioVisualEnabled)setStudioVisualMode(false,false);applyView('split');jumpToSourceLine(line);},
       prepare:async()=>{
         if(!valid())throw Error('文档已变化，请重新打开出版中心');
         // Render fresh from source using the shared parser, then remove remote
@@ -3326,6 +3333,7 @@ function restoreWorkspaceState(session: SavedSession | null) {
 }
 
 function showEmptyWorkspace() {
+  if(__STUDIO__){disposeStudioVisual();studioVisualEnabled=false;syncStudioVisualMode();}
   closeDocumentFind();
   editor.setModel(null);
   activeTabId = ''; currentPath = null; currentName = ''; dirty = false;

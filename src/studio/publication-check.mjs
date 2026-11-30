@@ -57,8 +57,17 @@ export function checkPublication(source,tokens,{assetIds=[],validateSvg}={}){
       }
       // Managed image identifiers are exact; do not guess ordinary missing
       // references or perform filesystem/network requests during preflight.
-      for(const match of (t.content||'').matchAll(/!\[[^\]\n]*\]\[(qy-image-[a-f0-9]{64})\]/gi)){
-        if(!assets.has(match[1].toLowerCase()))add('error','asset-missing',line,'内嵌图片资源缺失：'+match[1].slice(0,25)+'…');
+      const raw=t.content||'';
+      for(const child of t.children||[]){
+        if(child.type!=='text')continue;
+        for(const match of (child.content||'').matchAll(/!\[[^\]\n]*\]\[(qy-image-[a-f0-9]{64})\]/gi)){
+          // Ignore code spans and escaped literal examples. The parser's text
+          // token establishes that the reference did not resolve as an image.
+          const candidate=match[0];
+          let offset=raw.indexOf(candidate),unescaped=false;
+          while(offset>=0){let slash=0;for(let i=offset-1;i>=0&&raw[i]==='\\';i--)slash++;if(slash%2===0){unescaped=true;break;}offset=raw.indexOf(candidate,offset+candidate.length);}
+          if(unescaped&&!assets.has(match[1].toLowerCase()))add('error','asset-missing',line,'内嵌图片资源缺失：'+match[1].slice(0,25)+'…');
+        }
       }
     }
   }

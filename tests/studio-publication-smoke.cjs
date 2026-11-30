@@ -4,7 +4,7 @@ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'qy-pub-smoke-'));app.setPath('us
 const fixture=path.join(tmp,'publication.md'),fence=String.fromCharCode(96).repeat(3),logo=path.join(tmp,'demo-logo.png');
 fs.writeFileSync(logo,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=','base64'));
 const source=['# Publication body','## Section one','Original editable content.','![Remote blocked](https://invalid.example.test/image.png)','![Local embedded demo](demo-logo.png)',fence+'echarts','{"title":{"text":"Sales"},"xAxis":{"type":"category","data":["A","B"]},"yAxis":{"type":"value"},"series":[{"type":"bar","data":[2,3]}]}',fence,'## Section two','| A | B |\n|---|---|\n|1|2|'].join('\n\n');
-fs.writeFileSync(fixture,source);process.argv.splice(1,process.argv.length-1,fixture);
+fs.writeFileSync(fixture,source);const invalidFixture=path.join(tmp,'invalid.md');fs.writeFileSync(invalidFixture,['# Invalid report',fence+'echarts','{"series":[{"type":"unsupported"}]}',fence].join('\n\n'));let openSelection=logo;process.argv.splice(1,process.argv.length-1,fixture);
 let done=false;function finish(error){if(done)return;done=true;if(error)console.error(error);else console.log('Studio publication smoke passed: offline HTML, real PDF, editable DOCX, original document preserved');app.exit(error?1:0);}
 const timer=setTimeout(()=>finish(Error('publication smoke timeout')),180000);
 app.on('browser-window-created',(_e,win)=>{if(win.webContents.getURL()||win===undefined)return;win.webContents.once('did-finish-load',async()=>{
@@ -34,6 +34,14 @@ app.on('browser-window-created',(_e,win)=>{if(win.webContents.getURL()||win===un
       if(format==='docx'){assert.equal(bytes.subarray(0,2).toString(),'PK');const reopened=await require('../electron/office.cjs').readDocx(target);assert.match(reopened.html,/Original editable content/);assert.match(reopened.html,/Studio test publication/);}
     }
     assert.equal(fs.readFileSync(fixture,'utf8'),source);
+    assert.ok(await run("document.querySelector('#studio-pub-check')?.textContent.includes('远程图片')"));
+    await run("document.querySelector('#utility-close').click()");openSelection=invalidFixture;
+    await run("document.querySelector('#open-button').click()");await wait("document.querySelector('#filename')?.textContent==='invalid.md'");
+    await run("document.querySelector('#export-button').click();document.querySelector('#studio-publish-button').click()");await wait("!!document.querySelector('#studio-pub-preview')");
+    await run("document.querySelector('#studio-pub-preview').click()");await wait("!!document.querySelector('#studio-pub-frame')?.srcdoc && !document.querySelector('#studio-pub-override-label')?.hidden");
+    assert.equal(await run("document.querySelector('[data-pub-format=pdf]').disabled"),true);
+    await run("document.querySelector('#studio-pub-override').click()");assert.equal(await run("document.querySelector('[data-pub-format=pdf]').disabled"),false);
+    await run("document.querySelector('#studio-pub-override').click();document.querySelector('#studio-pub-check .studio-pub-check-row.error button').click()");await wait("document.querySelector('#utility-modal').hidden");
     const evidence=path.join(__dirname,'..','release','studio-publication-demo');fs.mkdirSync(evidence,{recursive:true});for(const ext of ['html','pdf','docx'])fs.copyFileSync(path.join(tmp,'Studio test publication.'+ext),path.join(evidence,'Studio-publication-demo.'+ext));fs.writeFileSync(path.join(evidence,'README.txt'),'Synthetic publication smoke fixture only; not customer documents.\nHTML/PDF are static; Word preserves editable text and static visuals.\n');
     clearTimeout(timer);finish();
   }catch(error){clearTimeout(timer);finish(error);}
@@ -41,4 +49,4 @@ app.on('browser-window-created',(_e,win)=>{if(win.webContents.getURL()||win===un
 require('../electron/main.cjs');
 ipcMain.removeHandler('dialog:save-as');ipcMain.handle('dialog:save-as',(_event,suggested)=>path.join(tmp,path.basename(suggested)));
 
-ipcMain.removeHandler('dialog:open');ipcMain.handle('dialog:open',()=>logo);
+ipcMain.removeHandler('dialog:open');ipcMain.handle('dialog:open',()=>openSelection);
