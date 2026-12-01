@@ -2559,7 +2559,7 @@ async function showStudioTemplateStudio(){
       render:source=>DOMPurify.sanitize(md.render(source,{references:embeddedReferences(activeTab()?.embeddedAssets)}),{RETURN_DOM_FRAGMENT:true,FORBID_TAGS:['audio','video','source','iframe','object','embed'],FORBID_ATTR:['src','srcset','href','data-local-path','data-qy-native-image']}) as DocumentFragment,
       createDocument:template=>{
         activeStudioExit=()=> 'clean';
-        const stem=template.name.replaceAll('/','-').replaceAll('\\\\','-').replace(/[<>:"|?*]/g,'-').trim()||'新建文档';
+        const stem=template.name.replaceAll('/','-').replaceAll(String.fromCharCode(92),'-').replace(/[<>:"|?*]/g,'-').trim()||'新建文档';
         startStudioDocument(template.body,stem.toLowerCase().endsWith('.md')?stem:stem+'.md');
       },
       currentDocument:()=>{
