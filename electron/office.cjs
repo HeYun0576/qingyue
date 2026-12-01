@@ -1,6 +1,8 @@
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const mammoth = require('mammoth');
+const {readOfficeBytes}=require('./office-budget.cjs');
+const {writeVersioned,digest}=require('./file-revision.cjs');
 const ExcelJS = require('exceljs');
 const {
   AlignmentType, Document, HeadingLevel, ImageRun, LevelFormat, Packer, Paragraph, Header, Footer, PageNumber, PageOrientation,
@@ -139,28 +141,29 @@ function parseExcelInput(value) {
 
 async function readDocx(filePath) {
   const resolved = path.resolve(filePath);
-  const stats = await fsp.stat(resolved);
-  if (stats.size > 25 * 1024 * 1024) throw new Error('DOCX 超过 25 MB，轻量模式暂不打开。');
-  const result = await mammoth.convertToHtml({ path: resolved }, { externalFileAccess: false, ignoreEmptyParagraphs: false });
-  return { ...officeStats(resolved, stats), html: result.value, warnings: result.messages.map((message) => message.message) };
+  const {buffer,stats}=await readOfficeBytes(resolved,'docx');
+  const result=await mammoth.convertToHtml({buffer},{externalFileAccess:false,ignoreEmptyParagraphs:false});
+  if(Buffer.byteLength(result.value)>32*1024*1024)throw Error('Word 渲染正文超过32 MiB');
+  return {...officeStats(resolved,stats),revision:digest(buffer),html:result.value,warnings:result.messages.map(message=>message.message)};
 }
 
-async function writeDocx(filePath, blocks, settings) {
+async function writeDocx(filePath,blocks,settings,expectedRevision) {
   const resolved = path.resolve(filePath);
   let publication=null;
   if(settings!==undefined){const spec=await import('./studio-publication.mjs');const p=spec.normalizePublication(settings);publication={settings:p,geometry:spec.publicationGeometry(p),accent:spec.PUBLICATION_COLORS[p.accent].slice(1).toUpperCase()};}
-  const buffer = await Packer.toBuffer(buildWordDocument(blocks,publication));
-  await fsp.writeFile(resolved, buffer);
-  return officeStats(resolved, await fsp.stat(resolved));
+  if(!Array.isArray(blocks)||blocks.length>10000||Buffer.byteLength(JSON.stringify(blocks))>48*1024*1024)throw Error('Word 导出规模超限');
+  const buffer=await Packer.toBuffer(buildWordDocument(blocks,publication));
+  if(buffer.length>25*1024*1024)throw Error('Word 导出超过25 MiB');
+  return writeVersioned(resolved,buffer,expectedRevision);
 }
 
 async function readXlsx(filePath) {
   const resolved = path.resolve(filePath);
-  const stats = await fsp.stat(resolved);
-  if (stats.size > 25 * 1024 * 1024) throw new Error('XLSX 超过 25 MB，轻量模式暂不打开。');
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile(resolved);
-  const sheets = workbook.worksheets.map((worksheet) => {
+  const {buffer,stats}=await readOfficeBytes(resolved,'xlsx');
+  const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(buffer);
+  const displayed=workbook.worksheets.reduce((total,s)=>total+Math.min(Math.max(s.rowCount,1),500)*Math.min(Math.max(s.columnCount,1),100),0);
+  if(workbook.worksheets.length>32||displayed>200000)throw Error('工作簿预览单元格总量超过20万，请分拆后打开');
+  const sheets=workbook.worksheets.map(worksheet=>{
     const rowCount = Math.min(Math.max(worksheet.rowCount, 1), 500);
     const columnCount = Math.min(Math.max(worksheet.columnCount, 1), 100);
     const rows = [];
@@ -183,21 +186,26 @@ async function readXlsx(filePath) {
       widths: Array.from({ length: columnCount }, (_unused, index) => Math.min(36, Math.max(8, worksheet.getColumn(index + 1).width || 12))), rows,
     };
   });
-  return { ...officeStats(resolved, stats), sheets };
+  return {...officeStats(resolved,stats),revision:digest(buffer),sheets};
 }
 
-async function writeXlsx(filePath, sourcePath, changes) {
+async function writeXlsx(filePath,sourcePath,changes,expectedRevision) {
   const source = path.resolve(sourcePath);
   const resolved = path.resolve(filePath);
-  const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile(source);
-  for (const change of changes || []) {
+  const {buffer}=await readOfficeBytes(source,'xlsx'),sourceRevision=digest(buffer);
+  if(expectedRevision!==undefined&&sourceRevision!==expectedRevision)throw Error('QY_FILE_CONFLICT：Excel 源文件已变化，请重新打开后编辑');
+  if(!Array.isArray(changes)||changes.length>200000)throw Error('Excel 修改数量超限');
+  const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(buffer);
+  for(const change of changes){
+    if(!Number.isInteger(change.row)||change.row<1||change.row>500||!Number.isInteger(change.column)||change.column<1||change.column>100||typeof change.value!=='string'||change.value.length>32768)throw Error('Excel 单元格修改无效');
     const worksheet = workbook.getWorksheet(change.sheetName);
     if (worksheet) worksheet.getCell(change.row, change.column).value = parseExcelInput(change.value);
   }
   workbook.calcProperties.fullCalcOnLoad = true;
-  await workbook.xlsx.writeFile(resolved);
-  return officeStats(resolved, await fsp.stat(resolved));
+  const bytes=Buffer.from(await workbook.xlsx.writeBuffer());
+  if(bytes.length>25*1024*1024)throw Error('Excel 导出超过25 MiB');
+  const same=process.platform==='win32'?source.toLowerCase()===resolved.toLowerCase():source===resolved;
+  return writeVersioned(resolved,bytes,same?sourceRevision:undefined);
 }
 
 async function searchOffice(filePath, query, matchCase = false, limit = 100) {
@@ -207,7 +215,8 @@ async function searchOffice(filePath, query, matchCase = false, limit = 100) {
   const needle = matchCase ? query : query.toLocaleLowerCase();
   const matches = [];
   if (path.extname(resolved).toLowerCase() === '.docx') {
-    const result = await mammoth.extractRawText({ path: resolved });
+    const {buffer}=await readOfficeBytes(resolved,'docx');
+    const result=await mammoth.extractRawText({buffer});
     result.value.split(/\r?\n/).forEach((line, index) => {
       if (matches.length >= limit) return;
       const source = matchCase ? line : line.toLocaleLowerCase();
@@ -217,8 +226,8 @@ async function searchOffice(filePath, query, matchCase = false, limit = 100) {
     return matches;
   }
   if (path.extname(resolved).toLowerCase() === '.xlsx') {
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.readFile(resolved);
+    const {buffer}=await readOfficeBytes(resolved,'xlsx');
+    const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(buffer);
     for (const sheet of workbook.worksheets) {
       sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
         if (matches.length >= limit) return;

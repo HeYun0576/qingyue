@@ -66,6 +66,15 @@ jobs:
         run: pnpm exec electron tests/studio-visual-smoke.cjs
       - name: Studio external file conflict smoke
         run: pnpm exec electron tests/file-conflict-smoke.cjs
+      - name: Studio performance and hidden-preview regression
+        run: pnpm exec electron tests/studio-performance-smoke.cjs
+      - name: Upload performance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Studio-0.9-performance
+          path: release/studio-performance/
+          if-no-files-found: warn
       - name: Studio professional publication smoke (HTML, PDF, DOCX)
         run: pnpm exec electron tests/studio-publication-smoke.cjs
       - name: Package isolated Studio preview (Windows x64)

@@ -27,6 +27,7 @@ interface UpdateState {
 }
 
 interface OfficeFileBase {
+  revision?:string;
   path: string;
   name: string;
   size: number;
@@ -76,9 +77,9 @@ interface Window {
     readDocumentImage(payload: { documentPath: string; reference: string }): Promise<Uint8Array>;
     attachFile(payload: { source: string; documentPath: string }): Promise<{ path: string; name: string; relative: string }>;
     readDocx(filePath: string): Promise<DocxFile>;
-    writeDocx(payload: { path: string; blocks: unknown[]; publication?: import('../electron/studio-publication.mjs').PublicationSettings }): Promise<OfficeFileBase>;
+    writeDocx(payload: { path: string; blocks: unknown[]; expectedRevision?:string; publication?: import('../electron/studio-publication.mjs').PublicationSettings }): Promise<OfficeFileBase>;
     readXlsx(filePath: string): Promise<XlsxFile>;
-    writeXlsx(payload: { path: string; sourcePath: string; changes: Array<{ sheetName: string; row: number; column: number; value: string }> }): Promise<OfficeFileBase>;
+    writeXlsx(payload: { path: string; sourcePath: string; expectedRevision?:string; changes: Array<{ sheetName: string; row: number; column: number; value: string }> }): Promise<OfficeFileBase>;
     loadTree(root: string): Promise<{ root: string; items: Array<{ type: 'file' | 'directory'; name: string; path: string; relative: string; depth: number }>; truncated: boolean }>;
     searchFolder(payload: { root: string; query: string; matchCase: boolean }): Promise<Array<{ path: string; relative: string; line: number; column: number; preview: string; matchKind?: 'text' | 'filename' | 'office'; officeKind?: 'docx' | 'xlsx'; sheetName?: string; row?: number; cellColumn?: number }>>;
     replaceFolder(payload: { root: string; search: string; replacement: string; matchCase: boolean }): Promise<{ changed: string[]; backupRoot: string | null; skipped?: {path:string;reason:string}[] }>;

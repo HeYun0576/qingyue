@@ -1647,7 +1647,7 @@ async function openDocx(filePath: string) {
   const file = await window.qingyue.readDocx(filePath);
   const tab: TabState = {
     id: newTabId(), kind: 'docx', path: file.path, name: file.name, encoding: 'office', dirty: false, largeMode: false,
-    docxHtml: DOMPurify.sanitize(file.html), activeSheetIndex: 0, officeCopyRequired: true, view: 'edit', previewScrollTop: 0,
+    docxHtml: DOMPurify.sanitize(file.html), diskVersion:diskVersionOf(file),activeSheetIndex: 0, officeCopyRequired: true, view: 'edit', previewScrollTop: 0,
     cursorLine: 1, cursorColumn: 1, bookmarks: [], annotations: [],
   };
   tabs.push(tab); activateTab(tab.id);
@@ -1658,7 +1658,7 @@ async function openXlsx(filePath: string) {
   const file = await window.qingyue.readXlsx(filePath);
   const tab: TabState = {
     id: newTabId(), kind: 'xlsx', path: file.path, name: file.name, encoding: 'office', dirty: false, largeMode: false,
-    sheets: file.sheets, excelChanges: new Map(), activeSheetIndex: 0, officeCopyRequired: true, view: 'edit', previewScrollTop: 0,
+    sheets: file.sheets, diskVersion:diskVersionOf(file),excelChanges: new Map(), activeSheetIndex: 0, officeCopyRequired: true, view: 'edit', previewScrollTop: 0,
     cursorLine: 1, cursorColumn: 1, bookmarks: [], annotations: [],
   };
   tabs.push(tab); activateTab(tab.id);
@@ -1835,43 +1835,40 @@ async function saveCurrent(saveAs = false,copyOnly=false): Promise<boolean> {
   }finally{savingTabs.delete(savingTab.id);}
 }
 
-async function saveOffice(saveAs = false): Promise<boolean> {
-  if (!currentPath) return false;
-  const sourcePath = currentPath;
-  let destination: string | null = sourcePath;
-  if (saveAs || officeCopyRequired) destination = await window.qingyue.saveAsDialog(copySuggestedName(currentName));
-  if (!destination) return false;
-  if (officeCopyRequired && destination.toLowerCase() === sourcePath.toLowerCase()) {
-    showToast('为保护原文件，请换一个文件名保存副本', 'error');
-    return false;
+async function saveOffice(saveAs=false):Promise<boolean>{
+ const tab=activeTab();if(!tab||!tab.path||tab.kind==='text'||savingTabs.has(tab.id)||closingTabs.has(tab.id))return false;
+ const sourcePath=tab.path,kind=tab.kind,sourceRevision=tab.diskVersion?.revision;
+ savingTabs.add(tab.id);
+ try{
+  let destination:string|null=sourcePath;
+  if(saveAs||officeCopyRequired)destination=await window.qingyue.saveAsDialog(copySuggestedName(tab.name));
+  if(!destination||activeTab()!==tab||tab.path!==sourcePath)return false;
+  const same=pathKey(destination)===pathKey(sourcePath);
+  if(officeCopyRequired&&same){showToast('为保护原文件，请换一个文件名保存副本','error');return false;}
+  if(tabs.some(other=>other!==tab&&other.path&&pathKey(other.path)===pathKey(destination!)))throw Error('目标文件已在其他标签打开');
+  if((same||kind==='xlsx')&&!sourceRevision)throw Error('缺少原始 Office 文件版本，请关闭并重新打开源文档后编辑');
+  captureActiveTab();
+  const html=kind==='docx'?wordEditor.innerHTML:undefined,changes=kind==='xlsx'?[...excelChanges.values()]:[];
+  const snapshot=kind==='docx'?html:JSON.stringify(changes);
+  const result=kind==='docx'?await window.qingyue.writeDocx({path:destination,blocks:serializeWordBlocks(),expectedRevision:same?sourceRevision:undefined}):await window.qingyue.writeXlsx({path:destination,sourcePath,changes,expectedRevision:sourceRevision});
+  if(!tabs.includes(tab))return true;
+  captureActiveTab();
+  const stillDirty=kind==='docx'?tab.docxHtml!==snapshot:JSON.stringify([...(tab.excelChanges||new Map()).values()])!==snapshot;
+  tab.path=result.path||destination;tab.name=result.name||destination.split(/[\\/]/).pop()||tab.name;tab.diskVersion=diskVersionOf(result);tab.officeCopyRequired=false;
+  if(kind==='xlsx'){
+   for(const change of changes){
+    const cell=tab.sheets?.find(s=>s.name===change.sheetName)?.rows[change.row-1]?.[change.column-1];if(cell)cell.value=change.value;
+    const key=excelChangeKey(change.sheetName,change.row,change.column),pending=tab.excelChanges?.get(key);
+    if(pending?.value===change.value)tab.excelChanges?.delete(key);
+    else if(pending)pending.original=change.value;
+   }
   }
-  try {
-    if (currentDocumentKind === 'docx') await window.qingyue.writeDocx({ path: destination, blocks: serializeWordBlocks() });
-    else await window.qingyue.writeXlsx({ path: destination, sourcePath, changes: [...excelChanges.values()] });
-    currentPath = destination;
-    currentName = destination.split(/[\\/]/).pop() || currentName;
-    filenameEl.textContent = currentName;
-    officeCopyRequired = false;
-    const tab = activeTab();
-    if (tab) { tab.path = destination; tab.name = currentName; tab.officeCopyRequired = false; }
-    if (currentDocumentKind === 'xlsx') {
-      for (const change of excelChanges.values()) {
-        const sheet = excelSheets.find((item) => item.name === change.sheetName);
-        const cell = sheet?.rows[change.row - 1]?.[change.column - 1];
-        if (cell) cell.value = change.value;
-      }
-    }
-    excelChanges.clear();
-    revealButton.hidden = false;
-    setDirty(false);
-    updateStats();
-    rememberRecent(destination);
-    showToast('副本已保存，可继续编辑');
-    return true;
-  } catch (error) {
-    showToast(error instanceof Error ? error.message : String(error), 'error');
-    return false;
-  }
+  tab.dirty=stillDirty;
+  if(activeTab()===tab){currentPath=tab.path;currentName=tab.name;filenameEl.textContent=tab.name;officeCopyRequired=false;if(kind==='xlsx')excelChanges=new Map(tab.excelChanges||[]);revealButton.hidden=false;setDirty(stillDirty);updateStats();}
+  else{renderTabs();window.qingyue.setDirty(tabs.some(item=>item.dirty));scheduleSessionSave();}
+  rememberRecent(tab.path);showToast(stillDirty?'已保存快照，后续修改仍未保存':'Office 文件已保存');return true;
+ }catch(error){showToast(error instanceof Error?error.message:String(error),'error');return false;}
+ finally{savingTabs.delete(tab.id);}
 }
 
 function newFile() {
@@ -3610,12 +3607,12 @@ async function restoreSavedTabs(session: SavedSession | null, yieldBetween=false
         if (saved.kind === 'docx') {
           const file = await window.qingyue.readDocx(String(saved.path));
           if(tabs.some(tab=>tab.id===saved.id||tab.path?.toLowerCase()===String(saved.path).toLowerCase()))continue;
-          tabs.push({ ...common, kind: 'docx', docxHtml: DOMPurify.sanitize(typeof saved.docxHtml === 'string' ? saved.docxHtml : file.html) });
+          tabs.push({...common,kind:'docx',diskVersion:diskVersionOf(saved.dirty?saved.diskVersion:file),docxHtml:DOMPurify.sanitize(typeof saved.docxHtml==='string'?saved.docxHtml:file.html)});
         } else {
           const file = await window.qingyue.readXlsx(String(saved.path));
           if(tabs.some(tab=>tab.id===saved.id||tab.path?.toLowerCase()===String(saved.path).toLowerCase()))continue;
           const changes = Array.isArray(saved.excelChanges) ? saved.excelChanges as ExcelChange[] : [];
-          tabs.push({ ...common, kind: 'xlsx', sheets: file.sheets, excelChanges: new Map(changes.map((change) => [excelChangeKey(change.sheetName, change.row, change.column), change])) });
+          tabs.push({...common,kind:'xlsx',diskVersion:diskVersionOf(saved.dirty?saved.diskVersion:file),sheets:file.sheets,excelChanges:new Map(changes.map(change=>[excelChangeKey(change.sheetName,change.row,change.column),change]))});
         }
       }
     } catch { /* One missing file must not stop other restored tabs or explicit opens. */ }

@@ -822,3 +822,11 @@ pre:hover .copy-code { opacity: 1; }
 .file-conflict-banner{position:absolute;inset:10px 12px auto;z-index:30;display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);box-shadow:0 4px 16px #0002;font-size:13px}
 .file-conflict-banner[hidden]{display:none}
 .file-conflict-banner span{flex:1;min-width:160px}
+
+/* File-conflict notice remains usable at the minimum window width, and does
+   not steal focus or shift the document underneath the current selection. */
+.file-conflict-banner{max-width:calc(100% - 24px);gap:10px;padding:10px 12px;box-shadow:0 4px 16px #0002}
+.file-conflict-banner span{min-width:200px;overflow-wrap:anywhere;line-height:1.5}
+.file-conflict-banner button{flex:none;min-height:32px}
+.file-conflict-banner button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:1000px){.file-conflict-banner span{flex-basis:100%}}

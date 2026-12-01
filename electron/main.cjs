@@ -447,7 +447,7 @@ handleMain('office:read-docx', async (_event, filePath) => {
 
 handleMain('office:write-docx', async (_event, payload) => {
   if(payload.publication!==undefined&&!isStudio)throw Error('专业出版仅在 Studio 可用');
-  const target=await fileAccess.write(payload.path),result=await office().writeDocx(target,payload.blocks,payload.publication);await fileAccess.written(target,true);return result;
+  const target=await fileAccess.write(payload.path),result=await office().writeDocx(target,payload.blocks,payload.publication,payload.expectedRevision);await fileAccess.written(target,true);return result;
 });
 
 handleMain('office:read-xlsx', async (_event, filePath) => {
@@ -455,7 +455,7 @@ handleMain('office:read-xlsx', async (_event, filePath) => {
 });
 
 handleMain('office:write-xlsx', async (_event, payload) => {
-  const source=await fileAccess.read(payload.sourcePath),target=await fileAccess.write(payload.path),result=await office().writeXlsx(target,source,payload.changes);await fileAccess.written(target,true);return result;
+  const source=await fileAccess.read(payload.sourcePath),target=await fileAccess.write(payload.path),result=await office().writeXlsx(target,source,payload.changes,payload.expectedRevision);await fileAccess.written(target,true);return result;
 });
 
 handleMain('workspace:tree',async(_event,root)=>workspace.walk(await fileAccess.folder(root)));
