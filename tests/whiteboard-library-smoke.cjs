@@ -95,7 +95,7 @@ if(!process.versions.electron){
   }
   try{
    await wait("document.querySelector('.app-shell')?.dataset.ready==='true'");
-   win.setContentSize(1440,900);await run('window.confirm=()=>true');
+   win.setContentSize(1440,900);await run('window.confirm=()=>true;true');
    if(phase==='create'){
     await openBoard(firstBoard);await addSelectedShape(1);
     const first=(await stored())[0];

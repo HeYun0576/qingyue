@@ -110,7 +110,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <div class="toolbar-group" aria-label="导出与资源">
           <button class="icon-button" id="export-button" title="导出文档" aria-label="导出文档">${icons.export}</button>
           <button class="icon-button" id="insert-button" title="插入图片、音频或附件" aria-label="插入附件">${icons.attach}</button>
-          <button class="icon-button" id="assets-button" title="素材库" aria-label="素材库">${icons.image}</button>
+          <button class="icon-button" id="assets-button" title="${__STUDIO__?'素材库':'文档图片资源'}" aria-label="${__STUDIO__?'素材库':'文档图片资源'}">${icons.image}</button>
           ${__STUDIO__ ? '<button class="icon-button" id="studio-arrange-button" title="模板中心" aria-label="模板中心"><i class="codicon codicon-layout"></i></button>' : ''}
           ${__STUDIO__ ? '<button class="icon-button studio-primary-tool" id="studio-button" title="富文档创作" aria-label="富文档创作"><i class="codicon codicon-graph"></i><span>创作</span></button>' : ''}
           ${__LITE__ ? '' : '<button class="icon-button" id="creative-button" title="白板、思维导图与图片工具" aria-label="创作工具"><i class="codicon codicon-symbol-color"></i></button>'}
@@ -2550,13 +2550,13 @@ async function decorateStudioRichBlocks(generation:number){
 async function showStudioTemplateStudio(){
   if(!__STUDIO__||!flushStudioVisualDraft())return;
   try{
-    const {mountTemplateStudio}=await import('./studio/template-studio');
+    const [{mountTemplateStudio},{renderStudioDocumentPreview}]=await Promise.all([import('./studio/template-studio'),import('./studio/document-preview')]);
     const content=showStudioWorkspace('模板中心','arrange');
     utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
     activeUtilityCleanup=mountTemplateStudio(content,{
       theme:()=>appShell.dataset.theme||'light',
-      parse:source=>md.parse(source,{references:embeddedReferences(activeTab()?.embeddedAssets)}),
-      render:source=>DOMPurify.sanitize(md.render(source,{references:embeddedReferences(activeTab()?.embeddedAssets)}),{RETURN_DOM_FRAGMENT:true,FORBID_TAGS:['audio','video','source','iframe','object','embed'],FORBID_ATTR:['src','srcset','href','data-local-path','data-qy-native-image']}) as DocumentFragment,
+      parse:source=>md.parse(source,{references:embeddedReferences(splitEmbeddedAssets(source).assets)}),
+      render:source=>renderStudioDocumentPreview(md,source),
       createDocument:template=>{
         activeStudioExit=()=> 'clean';
         const stem=template.name.replaceAll('/','-').replaceAll(String.fromCharCode(92),'-').replace(/[<>:"|?*]/g,'-').trim()||'新建文档';
@@ -2581,7 +2581,7 @@ async function showStudioDocumentDesigner(){
   // silently invalidate them through a whole-document rearrangement.
   if(tab.bookmarks.length||tab.annotations.length)return showToast('当前文档含书签或批注；请使用无标记的副本进行文档编排，以保护原定位','error');
   try{
-    const {mountDocumentDesigner}=await import('./studio/document-designer');
+    const [{mountDocumentDesigner},{renderStudioDocumentPreview}]=await Promise.all([import('./studio/document-designer'),import('./studio/document-preview')]);
     if(activeTab()!==tab||editor.getModel()!==model)return;
     const source=model.getValue(monaco.editor.EndOfLinePreference.LF),version=model.getVersionId();
     const content=showStudioWorkspace('文档编排与模板','arrange');
@@ -2590,7 +2590,7 @@ async function showStudioDocumentDesigner(){
       source,parse:s=>md.parse(s,{references:embeddedReferences(tab.embeddedAssets)}),registerExit:guard=>activeStudioExit=guard,
       openTemplateCenter:()=>showStudioTemplateStudio(),
       theme:()=>appShell.dataset.theme||'light',
-      render:s=>DOMPurify.sanitize(md.render(s,{references:embeddedReferences(tab.embeddedAssets)}),{RETURN_DOM_FRAGMENT:true,FORBID_TAGS:['audio','video','source','iframe','object','embed'],FORBID_ATTR:['src','srcset','href','data-local-path','data-qy-native-image']}),
+      render:s=>renderStudioDocumentPreview(md,s,tab.embeddedAssets),
       apply:draft=>{
         if(activeTab()!==tab||editor.getModel()!==model||model.getVersionId()!==version||tab.bookmarks.length||tab.annotations.length)throw Error('文档或标记已变化，请重新打开工作台');
         if(draft===source)return;
