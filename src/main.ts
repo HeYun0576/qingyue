@@ -2034,8 +2034,8 @@ function syncStudioWorkspace(){
  if(!__STUDIO__)return;
  const active=studioWorkspaceActive(),card=utilityModal.querySelector<HTMLElement>('.utility-card')!;
  appShell.dataset.studioSurface=active?(utilityModal.dataset.studioWorkbench==='composer'&&innerWidth>=1180?'dock':'page'):'document';
- if(active){card.setAttribute('role','region');card.removeAttribute('aria-modal');utilityModal.dataset.studioSurface=appShell.dataset.studioSurface;document.querySelector('#utility-close')?.setAttribute('aria-label','返回文档');}
- else{card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');delete utilityModal.dataset.studioSurface;document.querySelector('#utility-close')?.setAttribute('aria-label','关闭窗口');}
+ if(active){card.setAttribute('role','region');card.removeAttribute('aria-modal');utilityModal.dataset.studioSurface=appShell.dataset.studioSurface;const back=document.querySelector<HTMLButtonElement>('#utility-close');if(back){back.setAttribute('aria-label','返回文档');back.title='返回文档';}}
+ else{card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');delete utilityModal.dataset.studioSurface;const back=document.querySelector<HTMLButtonElement>('#utility-close');if(back){back.setAttribute('aria-label','关闭窗口');back.title='关闭窗口';}}
  workspaceElement.inert=active&&appShell.dataset.studioSurface==='page';
  if(!active){activeStudioExit=null;delete utilityModal.dataset.studioWorkbench;}
  requestAnimationFrame(()=>editor.layout());
@@ -3573,7 +3573,7 @@ async function showStudioPublisher(){
     const cleanup=mountStudioPublisher(content,{
       title:currentName.replace(/\.[^.]+$/,''),registerExit:guard=>activeStudioExit=guard,
       preflight:()=>checkPublication(source,md.parse(source,{references:embeddedReferences(tab.embeddedAssets)}),{assetIds:tab.embeddedAssets?.keys(),validateSvg:safeSvg}),
-      locate:line=>{if(!valid())return;activeUtilityCleanup?.();activeUtilityCleanup=null;utilityModal.hidden=true;if(studioVisualEnabled)setStudioVisualMode(false,false);applyView('split');jumpToSourceLine(line);},
+      locate:line=>{if(!valid()||!leaveStudioWorkspace())return;if(studioVisualEnabled)setStudioVisualMode(false,false);applyView('split');jumpToSourceLine(line);},
       prepare:async()=>{
         if(!valid())throw Error('文档已变化，请重新打开出版中心');
         // Render fresh from source using the shared parser, then remove remote

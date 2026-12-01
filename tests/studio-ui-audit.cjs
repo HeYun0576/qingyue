@@ -43,7 +43,10 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   await click('[data-mode=preview]');await capture('02-reading','阅读报告、查找创作入口');
   await click('#studio-visual-button');await wait("document.querySelector('#preview').dataset.studioVisualReady==='true'");
   await capture('03-visual','进入可视化编辑，识别可编辑范围','#studio-visual-add-paragraph');
-  await click('[data-visual-key="heading:1"]');await wait("!!document.querySelector('.studio-visual-field')");
+  const heading=await run("(()=>{const r=document.querySelector('#preview h1[data-studio-visual-target]').getBoundingClientRect();return {x:Math.round(r.x+18),y:Math.round(r.y+r.height/2)}})()");
+  win.webContents.sendInputEvent({type:'mouseDown',x:heading.x,y:heading.y,button:'left',clickCount:1});
+  win.webContents.sendInputEvent({type:'mouseUp',x:heading.x,y:heading.y,button:'left',clickCount:1});
+  await wait("!!document.querySelector('.studio-visual-field')");
   await capture('04-inline-edit','直接编辑原文标题，工具在统一工具条','.studio-visual-apply');
   if(!await run("document.querySelector('#studio-inline-actions').contains(document.querySelector('.studio-visual-apply'))&&getComputedStyle(document.querySelector('.studio-visual-editor')).display==='inline'&&!document.querySelector('#preview .studio-visual-controls')"))throw Error('Inline editor still duplicates formatting in document');
   if(!await run("!document.querySelector('#studio-inspector').hidden&&document.querySelector('#studio-inspector-kind').textContent.includes('标题')"))throw Error('Inspector did not follow actual selected block');
@@ -57,7 +60,9 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   await capture('07-composer-compact','小屏幕工作区与操作可达性','#studio-insert-button');
   if(!await run("document.querySelector('.app-shell').dataset.studioSurface==='page'&&document.querySelector('#utility-modal .utility-card').getAttribute('role')==='region'"))throw Error('Compact workbench must be integrated page');
   if(!await run("(()=>{const p=document.querySelector('#studio-preview'),s=p?.querySelector('.qy-chart-canvas svg');if(!p||!s)return false;const a=p.getBoundingClientRect(),b=s.getBoundingClientRect();return Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>=120&&document.querySelector('#studio-existing-select').getBoundingClientRect().width>0})()"))throw Error('Compact chart preview itself must remain visible and existing components selectable');
-  await close();win.setContentSize(1440,900);await delay(300);
+  await run("window.qyDraftPrompts=0;window.confirm=()=>{window.qyDraftPrompts++;return false};document.querySelector('#studio-title').value='保留草稿';document.querySelector('#studio-title').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#utility-close').click()");
+  if(!await run("window.qyDraftPrompts===1&&!document.querySelector('#utility-modal').hidden&&document.querySelector('#studio-title').value==='保留草稿'"))throw Error('Cancelling navigation must keep component draft');
+  await run("window.confirm=()=>true;document.querySelector('#utility-close').click()");await wait("document.querySelector('#utility-modal').hidden");win.setContentSize(1440,900);await delay(300);
   await click('#studio-arrange-button');await wait("!!document.querySelector('#studio-arrange-apply')");
   await capture('08-arrange','文档编排、块模板与预览','#studio-arrange-apply');
   if(!await run("document.querySelector('.app-shell').dataset.studioSurface==='page'"))throw Error('Arrange still modal');
@@ -66,6 +71,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   await capture('09-publisher-default','出版参数配置，观察默认预览和主操作','#studio-pub-preview');
   await click('#studio-pub-preview');await wait("!!document.querySelector('#studio-pub-frame').srcdoc&&!document.querySelector('[data-pub-format=pdf]').disabled");
   await capture('10-publisher-preview','完成出版预览与导出选择','[data-pub-format=pdf]');
+  if(!await run("document.querySelector('.app-shell').dataset.studioSurface==='page'&&document.querySelector('#utility-modal .utility-card').getAttribute('role')==='region'"))throw Error('Publication still modal');
   if(!await run("(()=>{const a=document.querySelector('#studio-pub-viewport').getBoundingClientRect(),b=document.querySelector('#studio-pub-page-stage').getBoundingClientRect();return b.width<=a.width&&b.height<=a.height&&document.querySelector('#studio-pub-zoom').textContent.includes('%')})()"))throw Error('Fit-page publication preview exceeds its viewport');
   await close();
   await click('#creative-button');await capture('11-creative-menu','白板、导图等创作入口');
@@ -88,6 +94,9 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   // Empty workspace, clean source; confirm no creation operations were written.
   await click('#document-tabs .document-tab.active .tab-close');await wait("!document.querySelector('#document-tabs .document-tab')");
   await capture('15-empty','新用户空工作区与下一步引导','#empty-new');
+  await click('#empty-new');await wait("!!document.querySelector('#preview h1 .studio-visual-field')&&document.querySelector('.app-shell').dataset.studioVisual==='true'");
+  await capture('19-new-document','新建后直接在标题位置输入，不再打开源码或编辑框');
+  await run("document.querySelector('.studio-visual-field').textContent='新的创作标题';document.querySelector('.studio-visual-apply').click()");await wait("document.querySelector('#preview h1')?.textContent.includes('新的创作标题')");
   finish();
  }catch(e){finish(e);}
 }));

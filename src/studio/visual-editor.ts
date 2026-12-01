@@ -79,9 +79,9 @@ export function mountStudioVisualEditor(root:HTMLElement,options:{source:string;
       event.stopPropagation();
       if(event.isComposing)return;
       if(event.key==='Escape'){event.preventDefault();cancel();}
-      else if(event.key==='Enter'||event.key==='Tab'){
+      else if(event.key==='Enter'||(event.key==='Tab'&&target.kind==='cell')){
         event.preventDefault();const keys=[...locations.keys()],at=keys.indexOf(target.key),next=keys[at+(event.shiftKey?-1:1)];
-        if(flush()){if(next)options.requestFocus(next,0);else if(event.key==='Enter'&&!event.shiftKey)options.next();}
+        if(flush()){if(next)options.requestFocus(next,0);else if(event.key==='Enter'&&!event.shiftKey&&!options.source.slice(target.end).trim()&&['heading','paragraph'].includes(target.kind))options.next();else options.report('已应用修改，可继续选择内容或插入新段落。');}
       }
       else if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){event.preventDefault();if(flush())options.save();}
     });

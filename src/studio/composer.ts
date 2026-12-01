@@ -39,8 +39,9 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
   const report=(message:string,error=false)=>{status.textContent=message;status.classList.toggle('error',error);};
   const placeholder=preview.firstElementChild!.cloneNode(true);
   const clear=()=>{revision++;current=null;insert.disabled=true;if(root){disposeRichBlocks(root);root=null;}preview.replaceChildren();if(!disposed)preview.append(placeholder.cloneNode(true));};
-  let changed=false,initialized=false;
-  const invalidate=()=>{if(initialized)changed=true;clear();report('参数已更新，请重新生成预览。');};
+  let changed=false,initialized=false,previewTimer=0;
+  const queuePreview=()=>{window.clearTimeout(previewTimer);if(initialized&&!disposed&&!target)previewTimer=window.setTimeout(()=>{if(!disposed)el<HTMLButtonElement>('preview-button').click();},450);};
+  const invalidate=()=>{if(initialized)changed=true;clear();report(target?'参数已更新，请重新生成预览。':'参数已更新，正在准备预览…');queuePreview();};
   options.registerExit?.(()=>changed?'dirty':'clean');
   const resetExcel=()=>{excel=[];el('sheet-field').hidden=true;el('import-status').textContent='';};
   function setFields(table:Table) {
@@ -140,6 +141,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
   }
   function chooseExisting(component:EditableComponent){
     if(target===component)return;
+    window.clearTimeout(previewTimer);
     if(!maySwitch()){existingSelect.value=target?String(target.startLine):'';return;}
     target=component;el('new-section').hidden=true;el('edit-section').hidden=false;existingSelect.value=String(component.startLine);syncGallery();
     el('edit-label').textContent=component.label+' · 第 '+component.startLine+'–'+component.endLine+' 行';
@@ -233,7 +235,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     finally{button.disabled=false;}
   });
   el('preview-button').addEventListener('click',async()=>{
-    clear();const started=revision;
+    window.clearTimeout(previewTimer);clear();const started=revision;
     try{
       const block=build();preview.replaceChildren();const target=document.createElement('div');target.className='markdown-body studio-rendered';
       const pre=document.createElement('pre'),code=document.createElement('code');code.className='language-'+block.kind;code.textContent=block.source;pre.append(code);target.append(pre);preview.append(target);root=target;
@@ -247,5 +249,6 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
   set('data',chartSample);set('format','csv');readData();
   const initial=options.components.find(c=>c.startLine===options.initialLine);if(initial)chooseExisting(initial);else {syncGallery();report('已载入示例数据，可替换为自己的数据并生成预览。');}
   initialized=true;changed=false;
-  return ()=>{disposed=true;clear();};
+  if(!target)queuePreview();
+  return ()=>{disposed=true;window.clearTimeout(previewTimer);clear();};
 }
