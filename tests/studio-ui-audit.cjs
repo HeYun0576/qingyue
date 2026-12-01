@@ -41,8 +41,10 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   if(!await run("(()=>{const rail=document.querySelector('#studio-rail'),top=document.querySelector('.top-actions');return ['studio-button','studio-arrange-button','creative-button','assets-button','studio-publish-button','settings-button','help-button'].every(id=>rail.contains(document.getElementById(id))&&!top.contains(document.getElementById(id)))&&document.querySelector('#studio-command-menu').contains(document.querySelector('#history-button'))})()"))throw Error('Duplicate top/rail controls remain');
   if(!await run("!!document.querySelector('#studio-rail')&&document.querySelector('#studio-rail [data-studio-nav=document]').classList.contains('active')"))throw Error('Studio shell navigation missing');
   await click('[data-mode=preview]');await capture('02-reading','阅读报告、查找创作入口');
+  if(!await run("getComputedStyle(document.querySelector('.editor-pane')).display==='none'&&document.querySelector('#preview h1').getBoundingClientRect().bottom<innerHeight"))throw Error('Reading mode must hide the source editor and keep the document in the viewport');
   await click('#studio-visual-button');await wait("document.querySelector('#preview').dataset.studioVisualReady==='true'");
   await capture('03-visual','进入可视化编辑，识别可编辑范围','#studio-visual-add-paragraph');
+  if(!await run("getComputedStyle(document.querySelector('.editor-pane')).display==='none'&&document.querySelector('#preview h1').getBoundingClientRect().bottom<innerHeight"))throw Error('Visual creation mode must hide the source editor and keep editable content in the viewport');
   const heading=await run("(()=>{const r=document.querySelector('#preview h1[data-studio-visual-target]').getBoundingClientRect();return {x:Math.round(r.x+18),y:Math.round(r.y+r.height/2)}})()");
   win.webContents.sendInputEvent({type:'mouseDown',x:heading.x,y:heading.y,button:'left',clickCount:1});
   win.webContents.sendInputEvent({type:'mouseUp',x:heading.x,y:heading.y,button:'left',clickCount:1});

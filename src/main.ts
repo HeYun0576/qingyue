@@ -2743,8 +2743,14 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     const ReactDomModule: any = await import('react-dom/client');
     const ExcalidrawModule: any = await import('@excalidraw/excalidraw');
     const whiteboardAssets = __STUDIO__?await import('./studio/whiteboard-assets.mjs'):null;
+    const whiteboardLibrary = __STUDIO__?await import('./studio/whiteboard-library.mjs'):null;
     if(!host.isConnected||utilityModal.hidden)return;
     if(binding&&(activeTab()!==studioTab||studioTab?.model?.getVersionId()!==boundVersion))throw Error('文档已变化，请重新打开源白板');
+    let restoredLibrary:any[]=[];
+    if(whiteboardLibrary){
+      try{restoredLibrary=[...whiteboardLibrary.loadWhiteboardLibrary(localStorage)];}
+      catch(error){showToast(String(error),'error');}
+    }
     const root = ReactDomModule.createRoot(host);
     let currentScene = scene;
     let api: any = null;
@@ -2788,8 +2794,9 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     }
 
     let sceneReady=false,disposed=false,readyFrame=0;
+    let libraryFingerprint=JSON.stringify(restoredLibrary),librarySaveFailed=false;
     const sceneFingerprint=()=>JSON.stringify([api?.getSceneElements()?.map((e:any)=>[e.id,e.version,e.versionNonce,e.isDeleted]),api?.getAppState()?.viewBackgroundColor,Object.keys(api?.getFiles?.()||{}).sort()]);let savedFingerprint='';
-    if(__STUDIO__)activeStudioExit=()=>sceneReady&&sceneFingerprint()!==savedFingerprint?'dirty':'clean';
+    if(__STUDIO__)activeStudioExit=()=>librarySaveFailed||sceneReady&&sceneFingerprint()!==savedFingerprint?'dirty':'clean';
     // The imperative API may be delivered before initialData has been applied.
     // Wait for actual state/element restoration, not merely API availability.
     const expectedIds=new Set((scene.elements||[]).filter((e:any)=>!e.isDeleted).map((e:any)=>e.id));
@@ -2816,9 +2823,18 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
       });
     };
     root.render(ReactModule.createElement(ExcalidrawModule.Excalidraw, {
-      initialData: { elements: scene.elements || [], appState: lockWhiteboardTool(scene.appState), files: scene.files || {} },
+      initialData: { elements: scene.elements || [], appState: lockWhiteboardTool(scene.appState), files: scene.files || {}, ...(__STUDIO__?{libraryItems:restoredLibrary}:{}) },
       langCode: 'zh-CN', theme: appShell.dataset.theme === 'dark' ? 'dark' : 'light',
       excalidrawAPI: (value:any)=>{api=value;if(api&&!readyFrame&&!sceneReady)readyFrame=requestAnimationFrame(enableWhenRestored);},
+      onLibraryChange: whiteboardLibrary ? (items:any)=>{
+        if(disposed||!host.isConnected)return;
+        try{
+          const next=JSON.stringify(items);
+          if(next===libraryFingerprint){librarySaveFailed=false;return;}
+          whiteboardLibrary.saveWhiteboardLibrary(localStorage,items);
+          libraryFingerprint=next;librarySaveFailed=false;
+        }catch(error){librarySaveFailed=true;showToast(String(error),'error');}
+      } : undefined,
       onChange: (elements: any, appState: any, files: any) => {
         if(sceneReady&&background){const color=colorValue(appState.viewBackgroundColor);if(color)background.value=color;}
         if(__STUDIO__){const count=content.querySelector('#studio-board-count'),selection=content.querySelector('#studio-board-selection');if(count)count.textContent=String(elements.filter((e:any)=>!e.isDeleted).length);if(selection){const n=Object.values(appState.selectedElementIds||{}).filter(Boolean).length;selection.textContent=n?n+' 个元素':'未选择';}}

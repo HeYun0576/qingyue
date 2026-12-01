@@ -74,6 +74,15 @@ jobs:
           if-no-files-found: warn
       - name: Studio editable whiteboard and mindmap scene smoke
         run: pnpm exec electron tests/studio-scenes-smoke.cjs
+      - name: Studio custom whiteboard library across application restarts
+        run: node tests/whiteboard-library-smoke.cjs
+      - name: Upload custom whiteboard library evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Studio-0.9-whiteboard-library
+          path: release/studio-whiteboard-library-audit/
+          if-no-files-found: warn
       - name: Legacy rich mindmap safe conversion smoke
         run: pnpm exec electron tests/mindmap-security-smoke.cjs
       - name: Studio advanced chart and topology design smoke
