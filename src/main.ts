@@ -2483,6 +2483,7 @@ async function showStudioComposer(initialLine?:number) {
     activeUtilityCleanup=mountStudioComposer(content,{
       theme:()=>appShell.dataset.theme||'light',components,initialLine,registerExit:guard=>activeStudioExit=guard,
       canvas:{scroll:previewScroll,document:preview,docked:()=>appShell.dataset.studioSurface==='dock',locate:line=>preview.querySelector<HTMLElement>('.qy-rich-block[data-qy-line="'+line+'"]')},
+      close:()=>document.querySelector<HTMLButtonElement>('#utility-close')?.click(),
       insert:(block,target)=>{
         const model=tab.model;
         if (!model || model!==originalModel || activeTab()!==tab || editor.getModel()!==model || !markdownDocument || tab.largeMode || model.getVersionId()!==version) throw new Error('文档内容已变化，请关闭工作台后重新打开，避免覆盖修改');
