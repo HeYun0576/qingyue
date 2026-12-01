@@ -2887,7 +2887,7 @@ window.addEventListener('drop', async (event) => {
   event.preventDefault(); fileDragDepth = 0; setFileDragActive(false);
   if(__TAURI_LITE__)return; // Native WebView2 drag/drop supplies real paths.
   const droppedOnEditor=Boolean((event.target as Element|null)?.closest?.('.editor-pane'));
-  const paths=[...event.dataTransfer.files].map(file=>{try{return window.qingyue.getPathForFile(file);}catch{return '';}});
+  const paths=await Promise.all([...event.dataTransfer.files].map(async file=>{try{return await window.qingyue.getPathForFile(file);}catch{return '';}}));
   await handleDroppedPaths(paths,droppedOnEditor);
 });
 if(__TAURI_LITE__)window.qingyueNative?.drop((paths,x,y)=>{
@@ -3541,6 +3541,7 @@ function applyAppearance() {
 systemThemeQuery.addEventListener('change', () => { if ((localStorage.getItem('qingyue-theme') || 'system') === 'system') applyAppearance(); });
 
 type SavedSession = {
+  fileGrantRecoveryWarning?:number;
   activeTabId?: string;
   projectRoot?: string;
   projectOpen?: boolean;
@@ -3671,6 +3672,7 @@ async function restoreSession(initialPaths:string[]){
  const initialModel=editor.getModel();editor.setModel(null);initialModel?.dispose();
  try{
   const session=await window.qingyue.loadSession() as SavedSession|null;
+  if(session?.fileGrantRecoveryWarning)showToast('部分旧文件需要重新选择授权；原会话已归档，文本草稿仍保留。','error');
   const restoringPreviousState=startupSettings.startupMode==='restore';
   const saved=restoringPreviousState?(session?.tabs||[]):[];
   const wanted=new Set(initialPaths.map(path=>path.toLowerCase()));
@@ -3760,7 +3762,8 @@ preview.addEventListener('click', (event) => {
   const localPath = anchor.dataset.localPath;
   if (localPath) {
     event.preventDefault();
-    openFile(localPath);
+    if(window.qingyue.openLinkedFile&&currentPath){void window.qingyue.openLinkedFile({documentPath:currentPath,path:localPath}).then(selected=>{if(selected)void openFile(selected);}).catch(error=>showToast(String(error),'error'));}
+    else void openFile(localPath);
   } else if (/^(https?:\/\/|mailto:)/i.test(anchor.href)) {
     event.preventDefault();
     void window.qingyue.openExternal(anchor.href).catch(error=>showToast(String(error),'error'));

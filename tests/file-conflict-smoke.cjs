@@ -1,4 +1,4 @@
-const {app,ipcMain}=require('electron'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
+const {app,dialog}=require('electron'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
 const lite=process.env.QINGYUE_EDITION==='lite';process.env.QINGYUE_EDITION=lite?'lite':'studio';
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'qy-file-conflict-'));app.setPath('userData',profile);
 const fixture=path.join(profile,'source.md'),copy=path.join(profile,'copy.md');
@@ -39,4 +39,4 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
  }catch(e){finish(e);}
 }));
 require('../electron/main.cjs');
-ipcMain.removeHandler('dialog:save-as');ipcMain.handle('dialog:save-as',()=>copy);
+dialog.showSaveDialog=async()=>({canceled:false,filePath:copy});

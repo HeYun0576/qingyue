@@ -1,5 +1,5 @@
 // Real creative editors, save/reopen and Lite reading of the same single file.
-const {app,ipcMain}=require('electron'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
+const {app,dialog}=require('electron'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
 const lite=process.env.QINGYUE_EDITION==='lite',profile=fs.mkdtempSync(path.join(os.tmpdir(),'qy-studio-scenes-'));
 app.setPath('userData',profile);process.env.QINGYUE_EDITION=lite?'lite':'studio';
 const fixture=path.join(profile,'creative.md'),evidence=path.join(__dirname,'..','release','studio-scenes-demo');
@@ -97,4 +97,4 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
  }catch(error){clearTimeout(timer);finish(error);}
 }));
 require('../electron/main.cjs');
-ipcMain.removeHandler('dialog:open');ipcMain.handle('dialog:open',()=>openSelection);
+dialog.showOpenDialog=async()=>({canceled:false,filePaths:[openSelection]});

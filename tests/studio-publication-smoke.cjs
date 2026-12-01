@@ -1,5 +1,5 @@
 // Real Electron: publish PDF, DOCX and offline HTML from one source.
-const {app,ipcMain}=require('electron'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
+const {app,dialog}=require('electron'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'qy-pub-smoke-'));app.setPath('userData',tmp);process.env.QINGYUE_EDITION='studio';
 const fixture=path.join(tmp,'publication.md'),fence=String.fromCharCode(96).repeat(3),logo=path.join(tmp,'demo-logo.png');
 fs.writeFileSync(logo,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=','base64'));
@@ -47,6 +47,6 @@ app.on('browser-window-created',(_e,win)=>{if(win.webContents.getURL()||win===un
   }catch(error){clearTimeout(timer);finish(error);}
 });});
 require('../electron/main.cjs');
-ipcMain.removeHandler('dialog:save-as');ipcMain.handle('dialog:save-as',(_event,suggested)=>path.join(tmp,path.basename(suggested)));
+dialog.showSaveDialog=async(_win,options)=>({canceled:false,filePath:path.join(tmp,path.basename(options.defaultPath))});
 
-ipcMain.removeHandler('dialog:open');ipcMain.handle('dialog:open',()=>openSelection);
+dialog.showOpenDialog=async()=>({canceled:false,filePaths:[openSelection]});

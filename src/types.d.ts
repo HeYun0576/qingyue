@@ -65,7 +65,8 @@ interface Window {
     openDialog(): Promise<string | null>;
     openFolderDialog(): Promise<string | null>;
     saveAsDialog(suggestedName: string): Promise<string | null>;
-    getPathForFile(file: File): string;
+    getPathForFile(file: File): Promise<string>;
+    openLinkedFile?(payload:{documentPath:string;path:string}):Promise<string|null>;
     readFile(filePath: string): Promise<OpenedFile>;
     readLargeFile(filePath: string): Promise<OpenedFile>;
     writeFile(payload: { path: string; content: string; encoding: string; expectedRevision?: string }): Promise<Partial<OpenedFile>>;

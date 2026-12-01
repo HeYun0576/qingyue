@@ -8,6 +8,8 @@ const { isSupported, SUPPORTED_EXTENSIONS } = require('./file-types.cjs');
 const workspace = require('./workspace.cjs');
 const { createMediaAccess, inside } = require('./media-access.cjs');
 const mediaAccess = createMediaAccess();
+const {createFileAccess}=require('./file-access.cjs');
+const fileAccess=createFileAccess(()=>app.getPath('userData'));
 const crypto = require('node:crypto');
 const { digest, writeVersioned } = require('./file-revision.cjs');
 const {trustedSender,staticPrintHtml}=require('./window-security.cjs');
@@ -160,7 +162,8 @@ function extractFilePaths(argv) {
     }))];
 }
 
-function queueFiles(paths) {
+async function queueFiles(paths) {
+  paths=(await Promise.all(paths.map(p=>fileAccess.selectedFile(p).catch(()=>null)))).filter(Boolean);
   if (!paths.length) return;
   if (rendererReady && mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('app:open-files', paths);
@@ -248,7 +251,7 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', (_event, argv) => {
-    queueFiles(extractFilePaths(argv));
+    void queueFiles(extractFilePaths(argv));
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();
@@ -256,7 +259,8 @@ if (!gotLock) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    await fileAccess.restore();
     protocol.handle('qingyue-file', async (request) => {
       try {
         const localPath = await mediaAccess.resolve(request.url, request.method);
@@ -265,7 +269,7 @@ if (!gotLock) {
         return new Response('Not found', { status: 404 });
       }
     });
-    pendingFiles.push(...initialFiles);
+    await queueFiles(initialFiles);
     createWindow();
   });
 }
@@ -289,12 +293,13 @@ handleMain('dialog:open', async () => {
       { name: '所有文件', extensions: ['*'] },
     ],
   });
-  return result.canceled ? null : result.filePaths[0];
+  if(result.canceled||!result.filePaths[0])return null;
+  const selected=await fileAccess.selectedFile(result.filePaths[0]);await mediaAccess.allowMedia(selected);return selected;
 });
 
 handleMain('dialog:open-folder', async () => {
   const result = await dialog.showOpenDialog(mainWindow, { title: '打开文件夹', properties: ['openDirectory'] });
-  return result.canceled ? null : result.filePaths[0];
+  return result.canceled||!result.filePaths[0]?null:fileAccess.selectedFolder(result.filePaths[0]);
 });
 
 handleMain('dialog:save-as', async (_event, suggestedName = '未命名.md') => {
@@ -334,23 +339,23 @@ handleMain('dialog:save-as', async (_event, suggestedName = '未命名.md') => {
       { name: '所有文件', extensions: ['*'] },
     ],
   });
-  return result.canceled ? null : result.filePath;
+  return result.canceled||!result.filePath?null:fileAccess.saveSelection(result.filePath);
 });
 
 handleMain('file:read', async (_event, input) => {
   const filePath = typeof input === 'string' ? input : input.path;
   const allowLarge = typeof input === 'object' && Boolean(input.allowLarge);
-  const resolved = path.resolve(filePath);
-  const stats = await fsp.stat(resolved);
-  if (!stats.isFile()) throw new Error('所选路径不是文件。');
+  const resolved=await fileAccess.read(filePath);
+  const stats=await fsp.stat(resolved);
+  if(!stats.isFile())throw Error('所选路径不是文件。');
   const limit = allowLarge && !isLite ? 256 : 32;
   if (stats.size > limit * 1024 * 1024) throw new Error(`文件超过 ${limit} MB，为避免卡顿暂不打开。`);
   const buffer = await fsp.readFile(resolved);
   if(buffer.length>limit*1024*1024)throw new Error('文件读取期间超过容量限制，请重新打开');
   const afterRead=await fsp.stat(resolved);
   if(afterRead.size!==buffer.length||afterRead.mtimeMs!==stats.mtimeMs||afterRead.ino!==stats.ino)throw new Error('文件读取期间已变化，请重试');
-  const decoded = decodeText(buffer);
-  await mediaAccess.allowDocument(resolved);
+  const decoded=decodeText(buffer);
+  await fileAccess.opened(resolved);await mediaAccess.allowDocument(resolved);
   const { splitEmbeddedAssets } = await import('./embedded-assets.mjs');
   const bodySize = /\.(md|markdown|mdown|mkd|mdx)$/i.test(resolved) ? Buffer.byteLength(splitEmbeddedAssets(decoded.content).body) : stats.size;
   return {
@@ -366,36 +371,37 @@ handleMain('file:read', async (_event, input) => {
 });
 
 handleMain('file:write', async (_event, payload) => {
-  const resolved = path.resolve(payload.path);
+  const resolved=await fileAccess.write(payload.path);
+  if(typeof payload.content!=='string'||Buffer.byteLength(payload.content)>256*1024*1024)throw Error('文档保存超限');
   const result=await writeVersioned(resolved,encodeText(payload.content,payload.encoding||'utf8'),payload.expectedRevision);
-  await mediaAccess.allowDocument(resolved);
+  await fileAccess.written(resolved,true);await mediaAccess.allowDocument(resolved);
   return result;
 });
 
 handleMain('file:stat', async (_event, filePath) => {
-  const resolved = path.resolve(filePath);
-  const stats = await fsp.stat(resolved);
-  if (stats.isFile()) await mediaAccess.allowMedia(resolved);
+  const resolved=await fileAccess.read(filePath);
+  const stats=await fsp.stat(resolved);
+  if(stats.isFile())await mediaAccess.allowMedia(resolved);
   return { path: resolved, name: path.basename(resolved), size: stats.size, modifiedAt: stats.mtimeMs, isFile: stats.isFile() };
 });
 
 handleMain('file:read-binary', async (_event, filePath) => {
-  const resolved = path.resolve(filePath);
-  const stats = await fsp.stat(resolved);
-  if (!stats.isFile()) throw new Error('所选路径不是文件。');
+  const resolved=await fileAccess.read(filePath);
+  const stats=await fsp.stat(resolved);
+  if(!stats.isFile())throw Error('所选路径不是文件。');
   if (stats.size > 64 * 1024 * 1024) throw new Error('二进制文件超过 64 MB，为避免内存溢出暂不载入编辑器。');
   return new Uint8Array(await fsp.readFile(resolved));
 });
 
 handleMain('file:write-binary', async (_event, payload) => {
-  const resolved = path.resolve(payload.path);
+  const resolved=await fileAccess.write(payload.path);
   const bytes=Buffer.from(payload.data);
   if(bytes.length>64*1024*1024)throw Error('二进制导出超过容量限制');
-  return writeVersioned(resolved,bytes);
+  const result=await writeVersioned(resolved,bytes);await fileAccess.written(resolved,false);return result;
 });
 
 handleMain('file:read-document-image', async (_event, payload) => {
-  const doc = await fsp.realpath(path.resolve(payload.documentPath));
+  const doc=await fileAccess.read(payload.documentPath);
   const root = path.dirname(doc);
   const reference = decodeURIComponent(payload.reference);
   if (!/^[^:?#]+\.assets[\\/]/i.test(reference) || path.isAbsolute(reference)) throw new Error('仅支持迁移文档相对 .assets 图片');
@@ -410,8 +416,9 @@ handleMain('file:read-document-image', async (_event, payload) => {
 });
 
 handleMain('file:attach', async (_event, payload) => {
-  const source = path.resolve(payload.source);
-  const documentPath = path.resolve(payload.documentPath);
+  const source=await fileAccess.read(payload.source);
+  const documentPath=await fileAccess.read(payload.documentPath);
+  await fileAccess.write(documentPath);
   const stats = await fsp.stat(source);
   if (!stats.isFile()) throw new Error('附件来源不是文件。');
   if (stats.size > 128 * 1024 * 1024) throw new Error('附件超过 128 MB，请手动复制后再插入链接。');
@@ -435,40 +442,42 @@ handleMain('file:attach', async (_event, payload) => {
 });
 
 handleMain('office:read-docx', async (_event, filePath) => {
-  return office().readDocx(filePath);
+  const source=await fileAccess.read(filePath);return office().readDocx(source);
 });
 
 handleMain('office:write-docx', async (_event, payload) => {
   if(payload.publication!==undefined&&!isStudio)throw Error('专业出版仅在 Studio 可用');
-  return office().writeDocx(payload.path, payload.blocks, payload.publication);
+  const target=await fileAccess.write(payload.path),result=await office().writeDocx(target,payload.blocks,payload.publication);await fileAccess.written(target,true);return result;
 });
 
 handleMain('office:read-xlsx', async (_event, filePath) => {
-  return office().readXlsx(filePath);
+  const source=await fileAccess.read(filePath);return office().readXlsx(source);
 });
 
 handleMain('office:write-xlsx', async (_event, payload) => {
-  return office().writeXlsx(payload.path, payload.sourcePath, payload.changes);
+  const source=await fileAccess.read(payload.sourcePath),target=await fileAccess.write(payload.path),result=await office().writeXlsx(target,source,payload.changes);await fileAccess.written(target,true);return result;
 });
 
-handleMain('workspace:tree', (_event, root) => workspace.walk(path.resolve(root)));
-handleMain('workspace:search', (_event, payload) => workspace.searchFolder(
-  path.resolve(payload.root), payload.query, payload.matchCase,
+handleMain('workspace:tree',async(_event,root)=>workspace.walk(await fileAccess.folder(root)));
+handleMain('workspace:search',async(_event,payload)=>workspace.searchFolder(
+  await fileAccess.folder(payload.root), payload.query, payload.matchCase,
   isLite ? undefined : (filePath, query, matchCase, limit) => office().searchOffice(filePath, query, matchCase, limit),
 ));
-handleMain('workspace:replace', (_event, payload) => workspace.replaceFolder(path.resolve(payload.root), payload.search, payload.replacement, payload.matchCase));
+handleMain('workspace:replace',async(_event,payload)=>workspace.replaceFolder(await fileAccess.folder(payload.root), payload.search, payload.replacement, payload.matchCase));
 handleMain('session:save', (_event, payload) => {
   // A close-time flush must finish after, not race with, the debounced autosave.
   sessionWriteQueue = sessionWriteQueue.catch(() => undefined).then(() => workspace.saveSession(app.getPath('userData'), payload));
   return sessionWriteQueue;
 });
 async function authorizeSessionMedia(session) {
-  for (const tab of session?.tabs || []) if (tab.path) await mediaAccess.allowDocument(tab.path).catch(()=>undefined);
-  return session;
+  const recovered=await fileAccess.recover(session,p=>mediaAccess.allowDocument(p));
+  return recovered;
 }
 handleMain('session:load', async () => {
   await sessionWriteQueue.catch(()=>undefined);
-  return authorizeSessionMedia(await workspace.loadSession(app.getPath('userData')));
+  const original=await workspace.loadSession(app.getPath('userData'));const result=await authorizeSessionMedia(original);
+  if(result?.fileGrantRecoveryWarning)await workspace.archiveSession(app.getPath('userData'));
+  return result;
 });
 handleMain('session:archive', () => {
   sessionWriteQueue = sessionWriteQueue.catch(()=>undefined).then(()=>workspace.archiveSession(app.getPath('userData')));
@@ -483,13 +492,13 @@ handleMain('history:list', (_event, identity) => workspace.listHistory(app.getPa
 handleMain('history:read', (_event, payload) => workspace.readHistory(app.getPath('userData'), payload.identity, payload.file));
 
 handleMain('export:html', async (_event, payload) => {
-  const resolved = path.resolve(payload.path);
+  const resolved=await fileAccess.write(payload.path);
   if(typeof payload.html!=='string'||Buffer.byteLength(payload.html)>48*1024*1024)throw Error('HTML 导出超限');
-  return writeVersioned(resolved,Buffer.from(payload.html,'utf8'));
+  const result=await writeVersioned(resolved,Buffer.from(payload.html,'utf8'));await fileAccess.written(resolved,false);return result;
 });
 
 handleMain('export:pdf', async (_event, payload) => {
-  const resolved = path.resolve(payload.path);
+  const resolved=await fileAccess.write(payload.path);
   if(payload.publication!==undefined&&!isStudio)throw Error('专业出版仅在 Studio 可用');
   const publication=payload.publication===undefined?null:(await import('./studio-publication.mjs')).normalizePublication(payload.publication);
   const html=staticPrintHtml(payload.html,Boolean(publication));
@@ -506,7 +515,7 @@ handleMain('export:pdf', async (_event, payload) => {
     await printWindow.loadFile(temporary);
     const printOptions=publication?(await import('./studio-publication.mjs')).pdfPublicationOptions(publication):{printBackground:true,pageSize:'A4',margins:{top:.5,bottom:.5,left:.55,right:.55}};
     const buffer = await printWindow.webContents.printToPDF(printOptions);
-    await writeVersioned(resolved,buffer);
+    await writeVersioned(resolved,buffer);await fileAccess.written(resolved,false);
   } finally {
     if(printWindow&&!printWindow.isDestroyed())printWindow.destroy();
     await fsp.unlink(temporary).catch(() => undefined);
@@ -514,7 +523,21 @@ handleMain('export:pdf', async (_event, payload) => {
   return { path: resolved, name: path.basename(resolved) };
 });
 
-handleMain('file:reveal', (_event, filePath) => shell.showItemInFolder(path.resolve(filePath)));
+handleMain('file:reveal',async(_event,filePath)=>shell.showItemInFolder(await fileAccess.read(filePath)));
+// The raw drop-grant channel is not exposed to the renderer. The preload only
+// calls it for a genuine native File with a nonempty webUtils path.
+handleMain('file:grant-drop',async(_event,filePath)=>{
+ const selected=await fileAccess.selectedFile(filePath);await mediaAccess.allowMedia(selected);return selected;
+});
+handleMain('file:open-linked',async(_event,payload)=>{
+ await fileAccess.read(payload.documentPath);
+ const candidate=payload.path;
+ if(typeof candidate!=='string'||!path.isAbsolute(candidate)||!isSupported(candidate))throw Error('不支持的链接文件');
+ try{return await fileAccess.read(candidate);}catch{}
+ const result=await dialog.showMessageBox(mainWindow,{type:'question',buttons:['打开文件','取消'],defaultId:1,cancelId:1,message:'允许打开链接指向的本地文件？',detail:path.resolve(candidate)});
+ if(result.response!==0)return null;
+ return fileAccess.selectedFile(candidate);
+});
 handleMain('shell:open-external', (_event, url) => {
   if (/^(https?:|mailto:)/i.test(url)) return shell.openExternal(url);
   return false;

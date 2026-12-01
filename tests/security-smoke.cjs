@@ -1,6 +1,7 @@
-const {app,ipcMain}=require('electron'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
+const {app,dialog}=require('electron'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'qy-security-'));app.setPath('userData',profile);process.env.QINGYUE_EDITION='studio';
 const doc=path.join(profile,'source.md'),fixture='# Original\n\nProtected source.\n';fs.writeFileSync(doc,fixture);process.argv.splice(1,process.argv.length-1,doc);
+let saveSelection=doc;const secret=path.join(profile,'unselected.md');fs.writeFileSync(secret,'private fixture');
 let done=false;function finish(e){if(done)return;done=true;clearTimeout(timer);if(e)console.error(e);else console.log('Security smoke passed: trusted IPC, blocked top-level navigation, source export guard, static PDF');app.exit(e?1:0);}
 const timer=setTimeout(()=>finish(Error('security smoke timeout')),120000);
 app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load',async()=>{
@@ -10,6 +11,11 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   async function wait(js){for(let i=0;i<160;i++){if(await run(js))return;await new Promise(r=>setTimeout(r,200));}throw Error('Timed out: '+js);}
   await wait("document.querySelector('.app-shell')?.dataset.ready==='true'");
   assert.ok(await run("window.qingyue.getAppInfo().then(x=>!!x.version)"));
+  for(const method of ['readFile','readBinary','statFile']){
+    assert.equal(await run("window.qingyue["+JSON.stringify(method)+"]("+JSON.stringify(secret)+").then(()=>false,()=>true)"),true,'Unselected file must be rejected: '+method);
+  }
+  assert.equal(await run("window.qingyue.writeFile({path:"+JSON.stringify(secret)+",content:'changed',encoding:'utf8'}).then(()=>false,()=>true)"),true);
+  assert.equal(fs.readFileSync(secret,'utf8'),'private fixture');
   const originalUrl=win.webContents.getURL();
   const destination=path.join(profile,'blocked-navigation.html');fs.writeFileSync(destination,'<!doctype html><h1>Blocked navigation</h1>');
   const localUrl=require('node:url').pathToFileURL(destination).href;
@@ -20,10 +26,10 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   const clicked=await run("(()=>{const b=[...document.querySelectorAll('#export-grid button')].find(x=>x.textContent.includes('Markdown'));if(!b)return false;b.click();return true;})()");
   assert.ok(clicked);await wait("document.querySelector('#toast-region')?.textContent.includes('不能覆盖')");
   assert.equal(fs.readFileSync(doc,'utf8'),fixture);
-  const pdf=path.join(profile,'safe.pdf');
+  const pdf=path.join(profile,'safe.pdf');saveSelection=pdf;await run("window.qingyue.saveAsDialog('safe.pdf')");
   await run("window.qingyue.exportPdf({path:"+JSON.stringify(pdf)+",html:'<!doctype html><h1>Static print</h1><script>document.body.innerHTML=\\\"Changed\\\"</script>'})");
   assert.equal(fs.readFileSync(pdf).subarray(0,4).toString(),'%PDF');
   finish();
  }catch(e){finish(e);}
 }));
-require('../electron/main.cjs');ipcMain.removeHandler('dialog:save-as');ipcMain.handle('dialog:save-as',()=>doc);
+require('../electron/main.cjs');dialog.showSaveDialog=async()=>({canceled:false,filePath:saveSelection});
