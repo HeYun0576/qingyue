@@ -327,3 +327,6 @@
 .studio-composer-context strong{font-size:12px;color:var(--text-strong)}
 .studio-composer-context span{font-size:10px;color:var(--text-secondary);line-height:1.5}
 .studio-composer-context .button{flex:none}
+
+.app-shell[data-studio="true"] .editor-pane{display:flex;flex-direction:column;min-height:0}
+.app-shell[data-studio="true"] .editor-pane #editor{flex:1;min-height:0;height:auto}
