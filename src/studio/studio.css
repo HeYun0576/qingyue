@@ -104,3 +104,6 @@
 
 .studio-scene-edit{margin:6px 0 4px 8px;padding:5px 9px;border:1px solid var(--border);border-radius:6px;color:var(--blue);background:var(--surface-input);font-size:12px;cursor:pointer}
 .studio-scene-edit:hover,.studio-scene-edit:focus-visible{border-color:var(--blue);background:var(--soft-blue)}
+
+/* Native controls remain disabled until the creative engine has restored its source. */
+.creative-toolbar button:disabled,.creative-toolbar input:disabled{cursor:wait;opacity:.55}

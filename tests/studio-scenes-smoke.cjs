@@ -34,9 +34,8 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
       await run("document.querySelector('#creative-button').click();document.querySelector('#creative-open').click()");
     }
     await openCreative();
-    await wait("!!document.querySelector('#studio-whiteboard-insert')&&!!document.querySelector('#whiteboard-host canvas')");
+    await wait("document.querySelector('#whiteboard-host')?.dataset.sceneReady==='true'&&document.querySelector('#studio-whiteboard-insert')?.disabled===false&&!!document.querySelector('#whiteboard-host canvas')");
     // A genuine fixture is rendered by Excalidraw, not an injected snapshot.
-    await new Promise(r=>setTimeout(r,600));
     await run("document.querySelector('#studio-whiteboard-insert').click()");
     await wait("document.querySelector('#utility-modal').hidden&&!!document.querySelector('#preview img')");
     await wait("!!document.querySelector('#preview .studio-scene-edit[data-scene-kind=whiteboard]')");
@@ -49,7 +48,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
     // not append; the mind-map node tree and style remain in the source record.
     await run("document.querySelector('#preview .studio-scene-edit[data-scene-kind=whiteboard]').click()");
     await wait("document.querySelector('#studio-whiteboard-insert')?.textContent.includes('更新文档')&&!!document.querySelector('#whiteboard-host canvas')");
-    await wait("document.querySelector('#studio-whiteboard-background')?.disabled===false");
+    await wait("document.querySelector('#whiteboard-host')?.dataset.sceneReady==='true'&&document.querySelector('#studio-whiteboard-background')?.disabled===false");
     const originalImage=await run("document.querySelector('#preview img').getAttribute('src')");
     await run("(()=>{const color=document.querySelector('#studio-whiteboard-background');color.value='#f3d9a5';color.dispatchEvent(new Event('input',{bubbles:true}));})()");
     await new Promise(r=>setTimeout(r,400));
@@ -87,9 +86,20 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
     await wait("document.querySelectorAll('#preview .studio-scene-edit').length===2");
     await verifyPreview();
     await run("document.querySelector('#preview .studio-scene-edit[data-scene-kind=whiteboard]').click()");
-    await wait("document.querySelector('#studio-whiteboard-background')?.disabled===false");
+    await wait("document.querySelector('#whiteboard-host')?.dataset.sceneReady==='true'&&document.querySelector('#studio-whiteboard-background')?.disabled===false");
     assert.equal(await run("document.querySelector('#studio-whiteboard-background').value"),'#f3d9a5');
-    await run("document.querySelector('#utility-close').click();document.querySelector('#preview .studio-scene-edit[data-scene-kind=mindmap]').click()");
+    // Verify the restored engine state by producing a fresh snapshot/source,
+    // not only by inspecting the color input's initial value.
+    await run("document.querySelector('#studio-whiteboard-insert').click()");
+    await wait("document.querySelector('#utility-modal').hidden&&document.querySelectorAll('#preview .studio-scene-edit').length===2");
+    await run("document.querySelector('#save-button').click()");
+    await wait("!document.querySelector('#saved-state').classList.contains('unsaved')");
+    const reopened=splitEmbeddedAssets(fs.readFileSync(fixture,'utf8'));
+    const restored=sceneBindings(reopened.body,md.parse(reopened.body,{references:embeddedReferences(reopened.assets)}));
+    assert.equal(restored.length,2);
+    assert.equal(restored.find(b=>b.kind==='whiteboard').source.appState.viewBackgroundColor,'#f3d9a5');
+    assert.equal(restored.find(b=>b.kind==='whiteboard').source.elements[0].id,'box1');
+    await run("document.querySelector('#preview .studio-scene-edit[data-scene-kind=mindmap]').click()");
     await wait("document.querySelector('#mindmap-host')?.textContent.includes('Updated child')");
     await run("document.querySelector('#utility-close').click()");
   }

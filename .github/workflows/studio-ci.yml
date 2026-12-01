@@ -34,7 +34,7 @@ jobs:
           try {
             $audit=Get-Content release/audit/pnpm-audit.json -Raw | ConvertFrom-Json
             if ($audit.metadata) { Write-Host ("Audit summary: " + ($audit.metadata | ConvertTo-Json -Compress -Depth 8)) }
-            if ($audit.advisories) { $audit.advisories.PSObject.Properties | ForEach-Object { $a=$_.Value; if ($a.severity -in @('high','critical')) { Write-Host ("AUDIT " + $a.severity + " " + $a.module_name + " " + $a.title + " affected=" + $a.vulnerable_versions + " patched=" + $a.patched_versions) } } }
+            if ($audit.advisories) { $audit.advisories.PSObject.Properties | ForEach-Object { $a=$_.Value; $paths=@($a.findings | ForEach-Object { $_.paths } | Select-Object -First 6); Write-Host ("AUDIT " + $a.severity + " " + $a.module_name + " " + $a.title + " affected=" + $a.vulnerable_versions + " patched=" + $a.patched_versions + " paths=" + ($paths -join ';')) } }
             if ($audit.error) { Write-Host ("Audit error: " + ($audit.error | ConvertTo-Json -Compress -Depth 4)) }
           } catch { Write-Warning 'Audit JSON could not be parsed; inspect artifact' }
           exit 0

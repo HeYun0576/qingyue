@@ -2479,8 +2479,19 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     }
     const content = showUtility(binding?'编辑文档源白板':filePath ? `白板 · ${filePath.split(/[\\/]/).pop()}` : '新建白板');
     const card = utilityModal.querySelector('.utility-card')!; card.classList.add('wide', 'creative-card');
-    content.innerHTML = `<div class="creative-toolbar"><span>本地离线白板</span><label class="whiteboard-tool-lock"><input id="whiteboard-tool-lock" type="checkbox" checked> 连续使用当前工具</label><button class="button ghost" id="whiteboard-new">清空</button>${__STUDIO__&&studioTab?'<button class="button ghost" id="studio-whiteboard-insert">'+(binding?'更新文档中的白板':'插入可编辑白板')+'</button><label class="whiteboard-tool-lock">背景 <input type="color" id="studio-whiteboard-background" value="#ffffff" aria-label="白板背景颜色"></label>'+(binding?'':'<button class="button ghost" id="studio-whiteboard-snapshot">仅插入快照</button>'):''}<button class="button primary" id="whiteboard-save"><i class="codicon codicon-save"></i> 保存白板</button></div><div class="creative-host excalidraw-host" id="whiteboard-host"><div class="creative-loading">正在载入白板组件…</div></div>`;
+    content.innerHTML = `<div class="creative-toolbar"><span>本地离线白板</span><label class="whiteboard-tool-lock"><input id="whiteboard-tool-lock" type="checkbox" checked disabled> 连续使用当前工具</label><button class="button ghost" id="whiteboard-new" disabled>清空</button>${__STUDIO__&&studioTab?'<button class="button ghost" id="studio-whiteboard-insert" disabled>'+(binding?'更新文档中的白板':'插入可编辑白板')+'</button><label class="whiteboard-tool-lock">背景 <input type="color" id="studio-whiteboard-background" value="#ffffff" disabled aria-label="白板背景颜色"></label>'+(binding?'':'<button class="button ghost" id="studio-whiteboard-snapshot" disabled>仅插入快照</button>'):''}<button class="button primary" id="whiteboard-save" disabled><i class="codicon codicon-save"></i> 保存白板</button></div><div class="creative-host excalidraw-host" id="whiteboard-host"><div class="creative-loading">正在载入白板组件…</div></div>`;
     const host = content.querySelector<HTMLElement>('#whiteboard-host')!;
+    host.dataset.sceneReady='false';
+    const controls=[...content.querySelectorAll<HTMLInputElement|HTMLButtonElement>('.creative-toolbar input,.creative-toolbar button')];
+    const background=__STUDIO__?content.querySelector<HTMLInputElement>('#studio-whiteboard-background'):null;
+    const colorValue=(value:unknown)=>{
+      if(typeof value!=='string')return null;
+      if(/^#[a-f\d]{6}$/i.test(value))return value.toLowerCase();
+      if(/^#[a-f\d]{3}$/i.test(value))return '#'+value.slice(1).split('').map(c=>c+c).join('').toLowerCase();
+      return null;
+    };
+    const initialColor=colorValue(scene.appState?.viewBackgroundColor);
+    if(background&&initialColor)background.value=initialColor;
     await import('@excalidraw/excalidraw/index.css');
     const ReactModule: any = await import('react');
     const ReactDomModule: any = await import('react-dom/client');
@@ -2490,8 +2501,21 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     const root = ReactDomModule.createRoot(host);
     let currentScene = scene;
     let api: any = null;
-    const background=__STUDIO__?content.querySelector<HTMLInputElement>('#studio-whiteboard-background'):null;
-    if(background){const initial=scene.appState?.viewBackgroundColor;if(typeof initial==='string'&&/^#[a-f\d]{6}$/i.test(initial))background.value=initial;else if(typeof initial==='string'&&/^#[a-f\d]{3}$/i.test(initial))background.value='#'+initial.slice(1).split('').map((c:string)=>c+c).join('');background.disabled=true;}
+    let sceneReady=false,disposed=false,readyFrame=0;
+    // The imperative API may be delivered before initialData has been applied.
+    // Wait for actual state/element restoration, not merely API availability.
+    const expectedIds=new Set((scene.elements||[]).filter((e:any)=>!e.isDeleted).map((e:any)=>e.id));
+    const enableWhenRestored=()=>{
+      readyFrame=0;
+      if(disposed||!host.isConnected||utilityModal.hidden||!api||sceneReady)return;
+      const state=api.getAppState(),elements=api.getSceneElements();
+      const ids=new Set(elements.map((e:any)=>e.id));
+      const ready=!state.isLoading&&[...expectedIds].every(id=>ids.has(id))&&(!initialColor||colorValue(state.viewBackgroundColor)===initialColor);
+      if(!ready){readyFrame=requestAnimationFrame(enableWhenRestored);return;}
+      sceneReady=true;host.dataset.sceneReady='true';
+      if(background){const color=colorValue(state.viewBackgroundColor);if(color)background.value=color;}
+      controls.forEach(control=>control.disabled=false);
+    };
     let keepToolSelected = true;
     let syncingToolLock = false;
     const keepActiveToolLocked = (activeTool: any) => {
@@ -2506,25 +2530,26 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     root.render(ReactModule.createElement(ExcalidrawModule.Excalidraw, {
       initialData: { elements: scene.elements || [], appState: lockWhiteboardTool(scene.appState), files: scene.files || {} },
       langCode: 'zh-CN', theme: appShell.dataset.theme === 'dark' ? 'dark' : 'light',
-      excalidrawAPI: (value: any) => { api = value; if(__STUDIO__&&background)background.disabled=!api; },
+      excalidrawAPI: (value:any)=>{api=value;if(api&&!readyFrame&&!sceneReady)readyFrame=requestAnimationFrame(enableWhenRestored);},
       onChange: (elements: any, appState: any, files: any) => {
+        if(sceneReady&&background){const color=colorValue(appState.viewBackgroundColor);if(color)background.value=color;}
         keepActiveToolLocked(appState.activeTool);
         currentScene = { type: 'excalidraw', version: 2, source: 'qingyue', elements, appState: { ...appState, collaborators: undefined, activeTool: { ...appState.activeTool, locked: keepToolSelected && appState.activeTool?.type !== 'selection' } }, files };
       },
     }));
-    activeUtilityCleanup = () => root.unmount();
+    activeUtilityCleanup=()=>{disposed=true;if(readyFrame)cancelAnimationFrame(readyFrame);root.unmount();api=null;};
     content.querySelector<HTMLInputElement>('#whiteboard-tool-lock')!.addEventListener('change', (event) => {
       keepToolSelected = (event.target as HTMLInputElement).checked;
       const activeTool = currentScene.appState?.activeTool;
       if (activeTool && activeTool.type !== 'selection') api?.setActiveTool(activeTool.type === 'custom' ? { type: 'custom', customType: activeTool.customType, locked: keepToolSelected } : { type: activeTool.type, locked: keepToolSelected });
     });
     content.querySelector('#whiteboard-new')!.addEventListener('click', () => { if (window.confirm('确定清空当前白板吗？')) api?.resetScene(); });
-    if(__STUDIO__&&background)background.addEventListener('input',()=>api?.updateScene({appState:{viewBackgroundColor:background.value}}));
+    if(__STUDIO__&&background)background.addEventListener('input',()=>{if(sceneReady)api?.updateScene({appState:{viewBackgroundColor:background.value}});});
     if(__STUDIO__){
       const insert=async(event:Event,editable:boolean)=>{
         const button=event.currentTarget as HTMLButtonElement;button.disabled=true;delete host.dataset.sceneError;
         try{
-          if(!studioTab?.model||activeTab()!==studioTab||!api)throw Error('请先打开目标 Markdown，等待白板加载');
+          if(!studioTab?.model||activeTab()!==studioTab||!api||!sceneReady)throw Error('请先打开目标 Markdown，等待白板加载');
           const version=binding?boundVersion!:studioTab.model.getVersionId();
           const elements=api.getSceneElements().filter((e:any)=>!e.isDeleted);
           if(!elements.length)throw Error('白板为空');
@@ -2545,6 +2570,7 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
       content.querySelector<HTMLButtonElement>('#studio-whiteboard-snapshot')?.addEventListener('click',event=>void insert(event,false));
     }
     content.querySelector('#whiteboard-save')!.addEventListener('click', async () => {
+      if(!sceneReady||!api)return;
       const destination = filePath || await window.qingyue.saveAsDialog('未命名白板.excalidraw');
       if (!destination) return;
       await window.qingyue.writeFile({ path: destination, content: JSON.stringify(currentScene, null, 2), encoding: 'utf8' });
