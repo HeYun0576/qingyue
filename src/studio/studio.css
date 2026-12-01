@@ -264,3 +264,19 @@
 .studio-md-help-content code{color:var(--blue);font-size:10px;white-space:nowrap}
 .studio-md-help-content span{color:var(--text-secondary);font-size:10px;line-height:1.4}
 @media(max-width:900px){.studio-markdown-toolbar{flex-wrap:wrap}.studio-markdown-toolbar-label{display:none}.studio-md-help{margin-left:0}}
+
+/* Curated Excalidraw modules live beside canvas properties. */
+.studio-board-tabs{display:flex;gap:4px;padding:4px;margin-bottom:10px;border-radius:8px;background:var(--surface-hover)}
+.studio-board-tabs button{flex:1;border:0;border-radius:6px;padding:7px 8px;background:transparent;color:var(--text-secondary);font-size:11px;cursor:pointer}
+.studio-board-tabs button[aria-pressed="true"]{background:var(--surface);color:var(--blue);font-weight:650;box-shadow:0 1px 4px var(--shadow-color)}
+.studio-board-library{display:flex;flex-direction:column;gap:9px;min-height:0}
+.studio-board-library-head{display:flex;flex-direction:column;gap:6px}
+.studio-board-library-head h3{margin:0;font-size:13px;color:var(--text-strong)}
+.studio-board-library-head p{margin:0;color:var(--text-secondary);font-size:10px;line-height:1.5}
+.studio-board-library-head input{width:100%;box-sizing:border-box}
+.studio-board-library-list{display:grid;grid-template-columns:1fr;gap:6px;max-height:calc(100vh - 300px);overflow:auto;padding:2px}
+.studio-board-asset-card{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--surface);text-align:left;cursor:pointer}
+.studio-board-asset-card:hover{border-color:var(--blue);background:var(--surface-hover)}
+.studio-board-asset-card strong{font-size:11px;color:var(--text-strong)}
+.studio-board-asset-card span{font-size:10px;color:var(--text-secondary);line-height:1.4}
+.studio-board-asset-card small{font-size:9px;color:var(--blue)}
