@@ -1,7 +1,7 @@
 name: Studio development verification
 on:
   push:
-    branches: ['studio/0.1.0']
+    branches: ['studio/0.1.0', 'studio/0.2.0-creation-experience']
   workflow_dispatch:
 permissions:
   contents: read
