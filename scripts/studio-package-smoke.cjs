@@ -12,9 +12,10 @@ function evalJS(expression){return new Promise((resolve,reject)=>{const id=++seq
   assert.equal(socket?.readyState,WebSocket.OPEN,'packaged renderer did not start');
   socket.addEventListener('message',e=>{const m=JSON.parse(e.data);const callback=pending.get(m.id);if(callback){pending.delete(m.id);callback(m);}});
   let ready=false;for(let i=0;i<120;i++){ready=await evalJS("document.querySelector('.app-shell')?.dataset.ready==='true' && !!document.querySelector('#studio-button')");if(ready)break;await sleep(500);}assert.ok(ready);
-  const info=await evalJS("window.qingyue.getAppInfo()");assert.equal(info.packaged,true);assert.equal(info.version,'0.9.0-alpha.1');assert.equal(info.updateChannel,'studio');assert.equal(info.updateCapable,false);assert.equal(path.basename(info.userDataDirectory),'QingYueStudio-Data');
+  const info=await evalJS("window.qingyue.getAppInfo()");assert.equal(info.packaged,true);assert.equal(info.version,process.argv[3]||'0.9.0-alpha.1');assert.equal(info.updateChannel,'studio');assert.equal(info.updateCapable,false);assert.equal(path.basename(info.userDataDirectory),'QingYueStudio-Data');
   assert.equal(await evalJS("window.qingyue.registerAssociations().then(()=>false,()=>true)"),true);
   assert.equal(await evalJS("window.qingyue.unregisterAssociations().then(()=>false,()=>true)"),true);
   assert.ok(await evalJS("document.querySelector('#preview').textContent.includes('Studio packaged fixture')"));
-  console.log('Studio packaged runtime verified: version, renderer, independent data directory, disabled stable update and associations');
+  const timings=await evalJS("(()=>({rendererReadyMs:Math.round(performance.now()),domNodes:document.getElementsByTagName('*').length,heap:performance.memory?.usedJSHeapSize||null}))()");
+  console.log('Studio packaged runtime verified: version, renderer, independent data directory, disabled stable update and associations',JSON.stringify(timings));
 }finally{socket?.close();try{execFileSync('taskkill',['/PID',String(child.pid),'/T','/F'],{stdio:'ignore'});}catch{}try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}})().catch(e=>{console.error(e);process.exitCode=1;});

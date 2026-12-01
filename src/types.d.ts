@@ -112,7 +112,6 @@ interface Window {
 
 declare module 'markdown-it-front-matter';
 declare module 'markdown-it-task-lists';
-declare module 'markdown-it-katex';
 declare module 'simple-mind-map/full.js';
 
 declare const __TAURI_LITE__: boolean;

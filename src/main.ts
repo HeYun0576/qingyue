@@ -3,7 +3,7 @@ import MarkdownIt from 'markdown-it';
 import markdownItAnchor from 'markdown-it-anchor';
 import markdownItFootnote from 'markdown-it-footnote';
 import markdownItFrontMatter from 'markdown-it-front-matter';
-import markdownItKatex from 'markdown-it-katex';
+import markdownMath from './renderer/math-markdown.mjs';
 import markdownItTaskLists from 'markdown-it-task-lists';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common';
@@ -973,7 +973,7 @@ const md = new MarkdownIt({
   .use(markdownItAnchor, { permalink: markdownItAnchor.permalink.linkInsideHeader({ symbol: '#', placement: 'before', ariaHidden: true }) })
   .use(markdownItFootnote)
   .use(markdownItTaskLists, { enabled: true, label: true, labelAfter: true })
-  .use(markdownItKatex)
+  .use(markdownMath)
   .use(markdownItFrontMatter, () => undefined);
 
 md.core.ruler.push('qy-search-source-lines', state => {

@@ -45,6 +45,12 @@ jobs:
           name: Studio-0.9-dependency-audit
           path: release/audit/
           if-no-files-found: warn
+      - name: Reject unresolved high and critical dependency alerts
+        shell: pwsh
+        run: |
+          $audit=Get-Content release/audit/pnpm-audit.json -Raw | ConvertFrom-Json
+          if (-not $audit.metadata.vulnerabilities) { throw "Dependency audit unavailable; cannot verify security floors" }
+          if ($audit.metadata.vulnerabilities.high -gt 0 -or $audit.metadata.vulnerabilities.critical -gt 0) { throw "Unresolved high/critical dependency advisory" }
       - run: pnpm run typecheck
       - run: pnpm run test
       - run: pnpm run build:studio
@@ -68,11 +74,6 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Verify actual packaged Studio runtime
         run: node scripts/studio-package-smoke.cjs
-      - name: Actual Studio install, custom-path upgrade and uninstall
-        shell: pwsh
-        run: ./scripts/test-studio-upgrade.ps1
-        env:
-          GH_TOKEN: ${{ github.token }}
       - run: pnpm run build:web
       - name: Full renderer regression
         run: pnpm exec electron tests/electron-smoke.cjs
@@ -106,6 +107,11 @@ jobs:
       - run: pnpm run build:tauri
       - name: Verify edition bundle isolation
         run: node scripts/verify-studio-isolation.cjs
+      - name: Actual Studio install, custom-path upgrade and uninstall
+        shell: pwsh
+        run: ./scripts/test-studio-upgrade.ps1
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Upload Studio preview artifacts (no Release publication)
         uses: actions/upload-artifact@v4
         with:
