@@ -76,8 +76,10 @@ function createStudioAssetStore(getUserDataDirectory,fileAccess){
   if(!fileAccess||typeof fileAccess.read!=='function')throw new Error('本地文件授权不可用');
   const resolved=await fileAccess.read(sourcePath),stats=await fs.stat(resolved);
   if(!stats.isFile()||stats.size<=0||stats.size>MAX_IMAGE_BYTES)throw new Error('请选择 24 MiB 以内的有效图片');
-  const name=safeName(path.basename(resolved)),bytes=await fs.readFile(resolved),mimeType=validateImage(bytes,name),extension=path.extname(name).toLowerCase();
+  const name=safeName(path.basename(resolved)),bytes=await fs.readFile(resolved),mimeType=validateImage(bytes,name);
   const id=crypto.createHash('sha256').update(bytes).digest('hex'),items=await readIndex(),existing=items.find(item=>item.id===id);
+  // Content identity owns the storage path, even if a JPEG is renamed .jpg/.jpeg.
+  const extension=existing?.extension||path.extname(name).toLowerCase();
   const directory=path.join(root(),id.slice(0,2));await fs.mkdir(directory,{recursive:true});
   const fileName=id+extension,target=path.join(directory,fileName);
   await fs.writeFile(target,bytes).catch(async error=>{if(error.code!=='EEXIST')throw error;});

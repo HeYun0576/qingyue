@@ -78,6 +78,27 @@ test('Studio asset index preserves concurrent imports and deletion',async()=>{
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });
 
+test('Studio JPEG reimports retain one storage path across extension aliases and delete it completely',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'qingyue-assets-jpeg-'));
+ const jpeg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AL+AD//Z','base64');
+ try{
+  for(const [originalExtension,renamedExtension] of [['.jpg','.jpeg'],['.jpeg','.jpg']]){
+   const userData=path.join(root,'data'+originalExtension),store=createStudioAssetStore(()=>userData,{read:async value=>value});
+   const firstPath=path.join(root,'a'+originalExtension),secondPath=path.join(root,'b'+renamedExtension);
+   await fs.writeFile(firstPath,jpeg);await fs.writeFile(secondPath,jpeg);
+   const first=await store.importFile(firstPath),second=await store.importFile(secondPath);
+   assert.equal(second.id,first.id);assert.equal(second.name,path.basename(secondPath));assert.equal(second.createdAt,first.createdAt);
+   assert.deepEqual(await store.list(),[second]);
+   const directory=path.join(userData,'studio-assets',first.id.slice(0,2));
+   assert.deepEqual(await fs.readdir(directory),[first.id+originalExtension],'identical bytes keep their existing file location');
+   assert.deepEqual(Buffer.from((await store.read(second.id)).bytes),jpeg);
+   assert.equal(await store.remove(second.id),true);
+   assert.deepEqual(await fs.readdir(directory),[],'deletion leaves no orphaned alternate extension');
+   assert.deepEqual(await store.list(),[]);
+  }
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+
 test('Studio asset store rejects unsupported, mismatched and unsafe image files',async()=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'qingyue-assets-invalid-'));
  const store=createStudioAssetStore(()=>path.join(root,'user-data'),{read:async value=>value});

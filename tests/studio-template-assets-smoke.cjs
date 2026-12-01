@@ -35,7 +35,9 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     assert.equal(saved.assets.get(id),uri);assert.match(saved.body,/追加模块/);
     assert.equal(fs.readFileSync(source,'utf8'),original,'Creating a template must preserve its source document');
     await wait("!document.querySelector('#saved-state').classList.contains('unsaved')");
-    await run("document.querySelector('#document-tabs .document-tab.active .tab-close').click();document.querySelector('#open-button').click()");
+    await run("document.querySelector('#document-tabs .document-tab.active .tab-close').click()");
+    await wait("document.querySelector('#filename')?.textContent==='source.md'");
+    await run("document.querySelector('#open-button').click()");
     await wait("document.querySelector('#filename')?.textContent==='template-copy.md'");
     await run("document.querySelector('[data-mode=preview]').click()");await wait(imageReady);
     finish();
