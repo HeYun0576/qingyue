@@ -61,7 +61,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     else if(canvasDraft.parentElement!==options.canvas.scroll)options.canvas.scroll.append(canvasDraft);
     if(reveal){
       if(portalFrame)cancelAnimationFrame(portalFrame);
-      portalFrame=requestAnimationFrame(()=>{portalFrame=0;if(canvasDraft?.isConnected)canvasDraft.scrollIntoView({block:'center',behavior:'instant'});});
+      portalFrame=requestAnimationFrame(()=>{portalFrame=0;if(canvasDraft?.isConnected)canvasDraft.scrollIntoView({block:'center',behavior:'auto'});});
     }
   }
   const resized=()=>requestAnimationFrame(()=>syncCanvas(false));

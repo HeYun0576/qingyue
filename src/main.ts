@@ -2051,7 +2051,7 @@ function leaveStudioWorkspace(){
  activeUtilityCleanup?.();activeUtilityCleanup=null;activeStudioExit=null;utilityModal.hidden=true;syncStudioWorkspace();return true;
 }
 function showStudioWorkspace(title:string,kind:string){
- const content=showUtility(title);setStudioHome(false);utilityModal.dataset.studioWorkbench=kind;syncStudioWorkspace();return content;
+ const content=showUtility(title);pendingStudioFocus=null;setStudioHome(false);utilityModal.dataset.studioWorkbench=kind;syncStudioWorkspace();return content;
 }
 function showUtility(title: string) {
   if(__STUDIO__&&!leaveStudioWorkspace())throw Error('当前工作区有未完成的操作');
