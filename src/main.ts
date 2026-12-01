@@ -22,7 +22,7 @@ import {findRendered,clearRenderedHighlights,paintRenderedHighlights,revealRende
 
 if (__TAURI_LITE__) await (await import('./platform/tauri')).installTauriBridge();
 if (!__LITE__) await import('./editor-workers');
-if (__STUDIO__) await import('./studio/shell.css');
+if (__STUDIO__) { await import('./studio/shell.css'); await import('./studio/studio.css'); }
 
 type ViewMode = 'split' | 'edit' | 'preview';
 type DestructiveChoice = 'save' | 'discard' | 'cancel';
@@ -1441,6 +1441,7 @@ function applyView(mode: ViewMode) {
   }
   currentView = mode;
   appShell.dataset.view = mode;
+  if(__STUDIO__)syncStudioMarkdownToolbar();
   document.querySelectorAll<HTMLButtonElement>('.view-tab[data-mode]').forEach((button) => button.classList.toggle('active', button.dataset.mode === mode && (!__STUDIO__||!studioVisualEnabled)));
   if(__STUDIO__)syncStudioVisualMode();
   if (activeTab()) activeTab()!.view = mode;
@@ -2351,6 +2352,7 @@ function setStudioVisualMode(enabled:boolean,refresh=true){
   if(enabled){setStudioHome(false);if(innerWidth>=1180){setProjectOpen(false);setOutlineOpen(true);}studioInspectorOpen=innerWidth>=1180;}
   if(refresh){closeDocumentFind();applyView('preview');renderMarkdown();}
   syncStudioVisualMode();
+  syncStudioMarkdownToolbar();
 }
 async function decorateStudioVisual(generation:number){
   if(!__STUDIO__||!studioVisualEnabled||generation!==markdownGeneration||!markdownDocument)return;
@@ -2398,6 +2400,69 @@ async function appendStudioVisualText(snippet:string){
     pendingStudioFocus={tab,key:(snippet.startsWith('#')?'heading:':'paragraph:')+lastLine,offset:0};
     renderMarkdown();requestAnimationFrame(()=>{previewScroll.scrollTop=previewScroll.scrollHeight;});
   }catch(error){showToast(String(error),'error');}
+}
+
+
+function syncStudioMarkdownToolbar(){
+  const toolbar=document.querySelector<HTMLElement>('#studio-markdown-toolbar');
+  if(!toolbar)return;
+  const visible=!!__STUDIO__&&!!activeTab()?.model&&markdownDocument&&currentDocumentKind==='text'&&!studioVisualEnabled&&(currentView==='edit'||currentView==='split');
+  toolbar.hidden=!visible;
+}
+function insertStudioMarkdown(value:string,placeholder=''){
+  const model=editor?.getModel();if(!model)return;
+  const range=editor.getSelection()||new monaco.Range(1,1,1,1);
+  const start=model.getOffsetAt(range.getStartPosition());
+  editor.pushUndoStop();
+  if(!editor.executeEdits('studio-markdown-toolbar',[{range,text:value,forceMoveMarkers:true}]))return;
+  if(placeholder){
+    const offset=value.indexOf(placeholder);
+    if(offset>=0){const a=model.getPositionAt(start+offset),b=model.getPositionAt(start+offset+placeholder.length);editor.setSelection(new monaco.Range(a.lineNumber,a.column,b.lineNumber,b.column));}
+  }
+  editor.pushUndoStop();setDirty(true);editor.focus();
+}
+function applyStudioMarkdownAction(action:string){
+  const model=editor?.getModel();if(!model)return;
+  const range=editor.getSelection()||new monaco.Range(1,1,1,1);
+  const selected=model.getValueInRange(range),lines=selected.split(/\r?\n/),fence=String.fromCharCode(96).repeat(3);
+  if(action==='bold'||action==='italic'){
+    const value=selected||'重点内容',mark=action==='bold'?'**':'*';insertStudioMarkdown(mark+value+mark,selected?'':value);
+  }else if(action==='heading'){
+    const value=selected||'章节标题';insertStudioMarkdown('## '+value,selected?'':value);
+  }else if(action==='quote'){
+    const value=selected?lines.map(line=>'> '+line).join('\n'):'> 引用内容';insertStudioMarkdown(value,selected?'':'引用内容');
+  }else if(action==='list'||action==='ordered'||action==='task'){
+    const prefix=action==='list'?'- ':action==='task'?'- [ ] ':'1. ';
+    const value=selected?lines.map(line=>prefix+line).join('\n'):action==='task'?'- [ ] 待办事项一\n- [ ] 待办事项二':action==='ordered'?'1. 第一步\n2. 第二步':'- 列表项一\n- 列表项二';
+    insertStudioMarkdown(value,selected?'':action==='task'?'待办事项一':action==='ordered'?'第一步':'列表项一');
+  }else if(action==='table'){
+    insertStudioMarkdown('| 项目 | 内容 | 备注 |\n| --- | --- | --- |\n| 项目一 | 待填写 | 待填写 |\n| 项目二 | 待填写 | 待填写 |');
+  }else if(action==='link'){
+    const value=selected||'链接文字';insertStudioMarkdown('['+value+'](https://example.com)',selected?'':value);
+  }else if(action==='code'){
+    const value=selected||'在这里输入代码';insertStudioMarkdown(fence+'text\n'+value+'\n'+fence,selected?'':value);
+  }else if(action==='mermaid'){
+    insertStudioMarkdown(fence+'mermaid\nflowchart TD\n  A[开始] --> B[处理任务]\n  B --> C{是否完成？}\n  C -->|是| D[结束]\n  C -->|否| B\n'+fence);
+  }else if(action==='math'){
+    const value=selected||'在这里输入公式';insertStudioMarkdown('$\n'+value+'\n$',selected?'':value);
+  }else if(action==='divider'){
+    insertStudioMarkdown('\n\n---\n\n');
+  }else if(action==='image'){
+    document.querySelector<HTMLButtonElement>('#insert-button')?.click();
+  }else if(action==='component'){
+    void showStudioComposer();
+  }
+}
+function mountStudioMarkdownToolbar(){
+  if(!__STUDIO__)return;
+  const pane=document.querySelector<HTMLElement>('.editor-pane');if(!pane||pane.querySelector('#studio-markdown-toolbar'))return;
+  const markup='<div class="studio-markdown-toolbar" id="studio-markdown-toolbar" hidden aria-label="Markdown 快速插入工具"><span class="studio-markdown-toolbar-label">快速插入</span><button type="button" data-md-action="heading">标题</button><button type="button" data-md-action="bold">加粗</button><button type="button" data-md-action="italic">斜体</button><button type="button" data-md-action="quote">引用</button><button type="button" data-md-action="list">列表</button><button type="button" data-md-action="task">任务</button><button type="button" data-md-action="table">表格</button><button type="button" data-md-action="link">链接</button><button type="button" data-md-action="image">图片</button><details class="studio-md-tool-menu"><summary>更多 ▾</summary><div class="studio-md-tool-popover"><button type="button" data-md-action="ordered">编号列表</button><button type="button" data-md-action="code">代码块</button><button type="button" data-md-action="mermaid">流程图</button><button type="button" data-md-action="math">数学公式</button><button type="button" data-md-action="divider">分隔线</button><button type="button" data-md-action="component">富组件</button></div></details><details class="studio-md-tool-menu studio-md-help"><summary>语法速查</summary><div class="studio-md-help-content"><div><code># 标题</code><span>用 # 数量控制层级</span></div><div><code>**文字**</code><span>加粗强调</span></div><div><code>*文字*</code><span>斜体强调</span></div><div><code>&gt; 引用</code><span>引用原话或提示</span></div><div><code>- 项目</code><span>无序列表</span></div><div><code>1. 项目</code><span>有序列表</span></div><div><code>- [ ] 任务</code><span>可勾选任务</span></div><div><code>| A | B |</code><span>表格</span></div><div><code>[文字](链接)</code><span>超链接</span></div><div><code>&#96;&#96;&#96;</code><span>代码块</span></div><div><code>$ 公式 $</code><span>数学公式</span></div><div><code>&#96;&#96;&#96;mermaid</code><span>流程图与时序图</span></div></div></details></div>';
+  pane.insertAdjacentHTML('afterbegin',markup);
+  pane.querySelectorAll<HTMLButtonElement>('[data-md-action]').forEach(button=>button.addEventListener('click',()=>{
+    applyStudioMarkdownAction(button.dataset.mdAction||'');
+    const menu=button.closest('details');if(menu)menu.open=false;
+  }));
+  syncStudioMarkdownToolbar();
 }
 
 async function showStudioComposer(initialLine?:number) {
@@ -4084,7 +4149,7 @@ document.querySelector('#export-button')!.addEventListener('click', showExportMe
 document.querySelector('#insert-button')!.addEventListener('click', () => void insertAttachment());
 document.querySelector('#assets-button')!.addEventListener('click', showEmbeddedAssets);
 document.querySelector('#creative-button')?.addEventListener('click', showCreativeMenu);
-if (__STUDIO__) {mountStudioShellActions();document.querySelector('#studio-button')?.addEventListener('click',()=>void showStudioComposer());document.querySelector('#studio-arrange-button')?.addEventListener('click',()=>void showStudioTemplateStudio());
+if (__STUDIO__) {mountStudioMarkdownToolbar();mountStudioShellActions();document.querySelector('#studio-button')?.addEventListener('click',()=>void showStudioComposer());document.querySelector('#studio-arrange-button')?.addEventListener('click',()=>void showStudioTemplateStudio());
   document.querySelector('#studio-visual-button')?.addEventListener('click',()=>setStudioVisualMode(!studioVisualEnabled));
   document.querySelector('#studio-visual-add-heading')?.addEventListener('click',()=>void appendStudioVisualText('## 新章节'));
   document.querySelector('#studio-visual-add-paragraph')?.addEventListener('click',()=>void appendStudioVisualText('新段落'));
