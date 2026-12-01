@@ -179,10 +179,10 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       <section class="editor-pane" aria-label="文件编辑器"><div id="editor"></div></section>
       <div class="splitter" id="splitter" role="separator" aria-orientation="vertical"></div>
       <section class="preview-pane" aria-label="Markdown 预览">
-        ${__STUDIO__ ? '<div class="studio-visual-bar" id="studio-visual-bar" hidden><span>创作模式 · 双击内容直接编辑</span><button type="button" id="studio-shell-insert">＋ 插入组件</button><button type="button" id="studio-shell-properties" aria-pressed="true">属性</button><button type="button" id="studio-visual-add-heading">＋ 标题</button><button type="button" id="studio-visual-add-paragraph">＋ 正文</button><button type="button" id="studio-visual-undo" title="撤销">撤销</button><button type="button" id="studio-visual-redo" title="重做">重做</button></div>' : ''}
+        ${__STUDIO__ ? '<div class="studio-visual-bar" id="studio-visual-bar" hidden><span class="studio-edit-hint">点击内容直接编辑</span><button type="button" id="studio-shell-properties" aria-pressed="true">属性</button><button type="button" id="studio-visual-add-heading">＋ 标题</button><button type="button" id="studio-visual-add-paragraph">＋ 正文</button><button type="button" id="studio-visual-undo" title="撤销">撤销</button><button type="button" id="studio-visual-redo" title="重做">重做</button><div id="studio-inline-actions" hidden></div></div>' : ''}
         <div class="preview-scroll" id="preview-scroll"><article class="markdown-body" id="preview"></article></div>
       </section>
-      ${__STUDIO__?'<aside id="studio-inspector" class="studio-inspector" aria-label="内容属性" hidden><header><div><i class="codicon codicon-settings"></i> <strong>块属性</strong></div><button type="button" id="studio-inspector-close" aria-label="收起属性" title="收起属性">×</button></header><div class="studio-inspector-inner"><p class="studio-inspector-eyebrow">当前内容</p><h3 id="studio-inspector-kind">文档</h3><p id="studio-inspector-summary">双击正文，或选择图表、导图以编辑当前内容。</p><div id="studio-inspector-text-actions" hidden><h4>文字格式</h4><div class="studio-inspector-buttons"><button data-studio-inspector-action="bold" title="粗体">B</button><button data-studio-inspector-action="italic" title="斜体">I</button><button data-studio-inspector-action="strike" title="删除线">S</button><button data-studio-inspector-action="clear" title="清除格式">清除</button></div><div class="studio-inspector-buttons"><button class="button primary" data-studio-inspector-action="apply">应用</button><button class="button ghost" data-studio-inspector-action="cancel">取消</button></div></div><button class="button primary" id="studio-inspector-component" hidden>编辑当前组件</button><button class="button ghost" id="studio-inspector-source" hidden>在源码中定位</button><div class="studio-inspector-divider"></div><h4>文档操作</h4><button class="studio-inspector-link" id="studio-inspector-insert"><i class="codicon codicon-add"></i> 插入富组件</button><button class="studio-inspector-link" id="studio-inspector-arrange"><i class="codicon codicon-layout"></i> 编排内容与模板</button><button class="studio-inspector-link" id="studio-inspector-publish"><i class="codicon codicon-export"></i> 专业出版</button><p class="studio-inspector-note">保留标准 Markdown 源码，排版样式可在出版时统一设置。</p></div></aside>':''}
+      ${__STUDIO__?'<aside id="studio-inspector" class="studio-inspector" aria-label="内容属性" hidden><header><div><i class="codicon codicon-settings"></i> <strong>块属性</strong></div><button type="button" id="studio-inspector-close" aria-label="收起属性" title="收起属性">×</button></header><div class="studio-inspector-inner"><p class="studio-inspector-eyebrow">当前内容</p><h3 id="studio-inspector-kind">文档</h3><p id="studio-inspector-summary">点击正文直接编辑；选择图表或导图可修改当前组件。</p><button class="button primary" id="studio-inspector-component" hidden>编辑当前组件</button><button class="button ghost" id="studio-inspector-source" hidden>在源码中定位</button><div class="studio-inspector-divider"></div><p class="studio-inspector-note">保留标准 Markdown 源码，排版样式可在出版时统一设置。</p></div></aside>':''}
       <section class="office-pane" id="office-pane" aria-label="Office 轻量编辑器">
         <div class="office-notice" id="office-notice"></div>
         <div class="sheet-tabs" id="sheet-tabs"></div>
@@ -387,6 +387,7 @@ let markdownGeneration=0;
 let previewStale=false;
 let studioVisualEnabled=false;
 let studioVisualController:import('./studio/visual-editor').VisualController|null=null;
+let pendingStudioFocus:{tab:TabState;key:string;offset?:number}|null=null;
 type SpeechQueueItem = { text: string; element?: HTMLElement; line?: number };
 let speechQueue: SpeechQueueItem[] = [];
 let speechIndex = 0;
@@ -2238,8 +2239,6 @@ function showStudioBlock(block:StudioBlockContext|null){
  if(!q('kind'))return;
  q('kind').textContent=block?block.kind+' · 第 '+block.line+' 行':'文档';
  q('summary').textContent=block?.summary||'双击正文，或选择图表、导图以编辑当前内容。';
- q('text-actions').hidden=!block?.editing;
- for(const button of q('text-actions').querySelectorAll<HTMLButtonElement>('button[data-studio-inspector-action]'))if(!['apply','cancel'].includes(button.dataset.studioInspectorAction||''))button.disabled=block?.format===false;
  q('component').hidden=!block?.action;
  q('source').hidden=!block;
 }
@@ -2263,20 +2262,10 @@ function mountStudioShellActions(){
    case 'help':showHelp();break;
   }
  });
- for(const id of ['studio-shell-insert','studio-inspector-insert'])click(id,()=>void showStudioComposer());
- click('studio-inspector-arrange',()=>void showStudioDocumentDesigner());
- click('studio-inspector-publish',()=>void showStudioPublisher());
  click('studio-shell-properties',()=>{studioInspectorOpen=!studioInspectorOpen;syncStudioInspector();});
  click('studio-inspector-close',()=>{studioInspectorOpen=false;syncStudioInspector();document.querySelector<HTMLButtonElement>('#studio-shell-properties')?.focus();});
  click('studio-inspector-component',()=>{const action=studioBlockContext?.action;if(action?.isConnected)action.click();else showStudioBlock(null);});
  click('studio-inspector-source',()=>{const line=studioBlockContext?.line;if(!line||!flushStudioVisualDraft())return;setStudioVisualMode(false,false);applyView('split');jumpToSourceLine(line);});
- for(const b of document.querySelectorAll<HTMLButtonElement>('[data-studio-inspector-action]')){
-  b.addEventListener('mousedown',event=>event.preventDefault());
-  b.addEventListener('click',()=>{
-   const commands:Record<string,string>={bold:'.studio-visual-format:nth-child(1)',italic:'.studio-visual-format:nth-child(2)',strike:'.studio-visual-format:nth-child(3)',clear:'.studio-visual-format:nth-child(4)',apply:'.studio-visual-apply',cancel:'.studio-visual-cancel'};
-   const selector=commands[b.dataset.studioInspectorAction||''];if(selector)preview.querySelector<HTMLButtonElement>('.studio-visual-editor '+selector)?.click();
-  });
- }
  preview.addEventListener('click',event=>{
   if(!studioVisualEnabled||studioVisualController?.editing()||!(event.target instanceof Element))return;
   const rich=event.target.closest<HTMLElement>('.qy-rich-block, p[data-qy-line]');
@@ -2318,6 +2307,7 @@ async function decorateStudioVisual(generation:number){
     const parse=(value:string)=>md.parse(value,{references:embeddedReferences(tab.embeddedAssets)});
     studioVisualController=mountStudioVisualEditor(preview,{
       source,parse,isCurrent:()=>studioVisualEnabled&&activeTab()===tab&&editor.getModel()===model&&model.getVersionId()===version,
+      actions:document.querySelector<HTMLElement>('#studio-inline-actions')!,requestFocus:(key,offset)=>{pendingStudioFocus={tab,key,offset};scheduleRender();},next:()=>void appendStudioVisualText('新段落'),
       selected:target=>showStudioBlock(target?{kind:({heading:'标题',paragraph:'正文',list:'列表项',cell:'表格单元格',image:'图片说明'} as const)[target.kind],line:target.line,summary:target.runs.map(r=>r.text).join('').slice(0,180),editing:true,format:target.kind!=='image'}:null),
       apply:(target,runs)=>{
         if(activeTab()!==tab||editor.getModel()!==model||model.getVersionId()!==version)throw Error('文档已变化，未覆盖原文；请取消后重新编辑');
@@ -2333,6 +2323,7 @@ async function decorateStudioVisual(generation:number){
       cancelled:()=>{if(activeTab()===tab&&model.getVersionId()!==version)scheduleRender();},
       report:(message,error)=>showToast(message,error?'error':'normal'),
     });
+    const pending=pendingStudioFocus;pendingStudioFocus=null;if(pending?.tab===tab)studioVisualController.start(pending.key,pending.offset);
   }catch(error){showToast(String(error),'error');}
 }
 async function appendStudioVisualText(snippet:string){
@@ -2347,6 +2338,8 @@ async function appendStudioVisualText(snippet:string){
     const last=model.getLineCount(),column=model.getLineMaxColumn(last);editor.pushUndoStop();
     if(!editor.executeEdits('studio-visual-add',[{range:new monaco.Range(last,column,last,column),text:next.source.slice(source.length).replace(/\n/g,model.getEOL()),forceMoveMarkers:true}]))throw Error('追加失败');
     editor.pushUndoStop();setDirty(true);
+    const lines=model.getLinesContent();let lastLine=lines.length;while(lastLine>1&&!lines[lastLine-1].trim())lastLine--;
+    pendingStudioFocus={tab,key:(snippet.startsWith('#')?'heading:':'paragraph:')+lastLine,offset:0};
     renderMarkdown();requestAnimationFrame(()=>{previewScroll.scrollTop=previewScroll.scrollHeight;});
   }catch(error){showToast(String(error),'error');}
 }
@@ -4015,7 +4008,7 @@ if (__STUDIO__) {mountStudioShellActions();document.querySelector('#studio-butto
   document.querySelector('#studio-visual-add-paragraph')?.addEventListener('click',()=>void appendStudioVisualText('新段落'));
   document.querySelector('#studio-visual-undo')?.addEventListener('click',()=>{if(flushStudioVisualDraft())editor.trigger('studio-visual','undo',null);});
   document.querySelector('#studio-visual-redo')?.addEventListener('click',()=>{if(flushStudioVisualDraft())editor.trigger('studio-visual','redo',null);});
-  document.addEventListener('click',event=>{if(studioVisualController?.editing()&&!studioVisualController.contains(event.target as Node)&&!(event.target instanceof Element&&event.target.closest('#studio-inspector [data-studio-inspector-action]'))&&!flushStudioVisualDraft()){event.preventDefault();event.stopImmediatePropagation();}},true);
+  document.addEventListener('click',event=>{if(studioVisualController?.editing()&&!studioVisualController.contains(event.target as Node)&&!(event.target instanceof Element&&event.target.closest('.studio-visual-editable'))&&!flushStudioVisualDraft()){event.preventDefault();event.stopImmediatePropagation();}},true);
 }
 document.querySelector('#help-button')!.addEventListener('click', showHelp);
 document.querySelector('#settings-button')!.addEventListener('click', showSettings);

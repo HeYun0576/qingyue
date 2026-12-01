@@ -176,3 +176,19 @@
  .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-palette-list button>span i:nth-child(2){height:12px}
  .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-palette-list button>span i:nth-child(3){height:16px}
 }
+
+/* Direct editing: keep the same text geometry, no nested editor card or
+   duplicated property-panel formatting. Only the active block has a guide. */
+.app-shell[data-studio="true"][data-studio-visual="true"] .studio-visual-editable{cursor:text;position:relative}
+.app-shell[data-studio="true"] .studio-visual-editor{display:inline;padding:0;border:0;border-radius:0;background:transparent;line-height:inherit;font:inherit;color:inherit}
+.app-shell[data-studio="true"] .studio-visual-field{display:inline;padding:0;min-width:1ch;min-height:0;white-space:pre-wrap;font:inherit;line-height:inherit;color:inherit;outline:none}
+.app-shell[data-studio="true"] .studio-visual-field:focus{box-shadow:none}
+.app-shell[data-studio="true"] .studio-visual-active{outline:1px solid color-mix(in srgb,var(--blue) 40%,transparent);outline-offset:5px;border-radius:3px}
+.app-shell[data-studio="true"] .studio-visual-editable:hover:not(.studio-visual-active){outline:1px dashed color-mix(in srgb,var(--border) 85%,var(--blue));outline-offset:4px;border-radius:3px}
+.app-shell[data-studio="true"] .studio-visual-editable>.studio-visual-trigger{position:absolute;right:0;top:-24px;z-index:2;margin:0;min-height:24px;font-size:11px;line-height:1.2;padding:3px 6px}
+.app-shell[data-studio="true"] .studio-visual-bar #studio-inline-actions{display:flex;align-items:center;gap:8px;flex:1 1 100%;border-top:1px solid var(--border);padding-top:6px;min-width:0}
+.app-shell[data-studio="true"] #studio-inline-actions[hidden]{display:none!important}
+.app-shell[data-studio="true"] #studio-inline-actions .studio-visual-controls{margin:0;flex:0 0 auto}
+.app-shell[data-studio="true"] #studio-inline-actions .studio-visual-status{margin:0;font-size:11px;overflow-wrap:anywhere;line-height:1.4}
+.app-shell[data-studio="true"] #studio-inline-actions .studio-visual-apply{color:#fff;background:var(--blue);border-color:var(--blue)}
+.app-shell[data-studio="true"] .studio-edit-hint{min-width:0;flex:1 1 100px;font-size:11px}
