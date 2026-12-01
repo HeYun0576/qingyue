@@ -2602,7 +2602,7 @@ async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
   const boundVersion=studioTab?.model?.getVersionId();
   if(binding&&(!studioTab||binding.kind!=='mindmap'))return showToast('请重新选择有效的导图场景','error');
   try {
-    const MindMapModule: any = await import('simple-mind-map/full.js');
+    const MindMapModule:any=await import('./creative/mindmap-engine');
     const MindMap = MindMapModule.default;
     let data: any = { data: { text: '中心主题' }, children: [{ data: { text: '分支主题' }, children: [] }] };
     if(__STUDIO__&&binding)data=binding.source;
@@ -2624,6 +2624,24 @@ async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
         }
       }
     }
+    const {normalizePlainMindMap,convertLegacyMindMap}=await import('./creative/mindmap-data.mjs');
+    let convertedFrom:string|undefined;
+    if(binding)data=normalizePlainMindMap(data);
+    else{
+      try{data=normalizePlainMindMap(data,true);}
+      catch(error){
+        if(!filePath)throw error;
+        const conversion=convertLegacyMindMap(data,html=>{
+          const clean=DOMPurify.sanitize(html,{RETURN_DOM_FRAGMENT:true,ALLOWED_TAGS:['p','br','div','span','strong','em','b','i','u','s','ul','ol','li'],ALLOWED_ATTR:[]});
+          for(const br of clean.querySelectorAll('br'))br.replaceWith(document.createTextNode('\n'));
+          for(const block of clean.querySelectorAll('p,div,li'))block.append(document.createTextNode('\n'));
+          return (clean.textContent||'').trim();
+        });
+        const details=conversion.omitted.length?'\n转换时将省略：'+conversion.omitted.join('、'):'';
+        if(!window.confirm('此导图含旧版富文本或扩展数据。新版使用安全纯文本节点编辑器，可将 '+conversion.nodes+' 个节点转换为独立副本，原文件不会修改。'+details+'\n是否继续？'))return;
+        convertedFrom=filePath;data=conversion.source;filePath=undefined;
+      }
+    }
     let plainScene=false,plainSceneError='',sceneTools:typeof import('./studio/scenes.mjs')|undefined;
     if(__STUDIO__&&studioTab){
       sceneTools=await import('./studio/scenes.mjs');
@@ -2632,12 +2650,13 @@ async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
     }
     const nodeCount = countMindMapNodes(data);
     if (nodeCount > 8000) throw new Error(`导图包含 ${nodeCount} 个节点，超过 8000 节点安全上限。建议拆分后再编辑。`);
-    const content = showUtility(binding?'编辑文档源导图':filePath ? `思维导图 · ${filePath.split(/[\\/]/).pop()}` : '新建思维导图');
+    const content = showUtility(binding?'编辑文档源导图':convertedFrom?'思维导图 · 安全转换副本':filePath ? `思维导图 · ${filePath.split(/[\\/]/).pop()}` : '新建思维导图');
     utilityModal.querySelector('.utility-card')!.classList.add('wide', 'creative-card');
-    content.innerHTML = `<div class="creative-toolbar"><span>${nodeCount} 个节点 · 双击节点编辑${__STUDIO__&&plainScene?' · 可编辑纯文本场景':''}</span><button class="button ghost" data-mm-command="INSERT_CHILD_NODE">＋ 子节点</button><button class="button ghost" data-mm-command="INSERT_NODE">＋ 同级</button><button class="button ghost" data-mm-command="REMOVE_NODE">删除</button><button class="button ghost" data-mm-command="BACK">撤销</button><button class="button ghost" data-mm-command="FORWARD">重做</button><button class="button ghost" id="mindmap-fit">适应窗口</button>${__STUDIO__&&studioTab?(plainScene?'<button class="button ghost" id="studio-mindmap-insert">'+(binding?'更新文档中的导图':'插入可编辑导图')+'</button>':'<span id="studio-mindmap-mode-hint">复杂源数据仅支持快照</span>')+(binding?'':'<button class="button ghost" id="studio-mindmap-snapshot">仅插入快照</button>'):''}<button class="button primary" id="mindmap-save"><i class="codicon codicon-save"></i> 保存</button><button class="button ghost" id="mindmap-xmind">导出 XMind</button></div><div class="creative-host mindmap-host" id="mindmap-host"></div>`;
+    content.innerHTML = `<div class="creative-toolbar"><span>${nodeCount} 个节点 · 双击节点编辑${convertedFrom?' · 安全副本，原文件保留':__STUDIO__&&plainScene?' · 可编辑纯文本场景':' · 安全纯文本编辑'}</span><button class="button ghost" data-mm-command="INSERT_CHILD_NODE">＋ 子节点</button><button class="button ghost" data-mm-command="INSERT_NODE">＋ 同级</button><button class="button ghost" data-mm-command="REMOVE_NODE">删除</button><button class="button ghost" data-mm-command="BACK">撤销</button><button class="button ghost" data-mm-command="FORWARD">重做</button><button class="button ghost" id="mindmap-fit">适应窗口</button>${__STUDIO__&&studioTab?(plainScene?'<button class="button ghost" id="studio-mindmap-insert">'+(binding?'更新文档中的导图':'插入可编辑导图')+'</button>':'<span id="studio-mindmap-mode-hint">复杂源数据仅支持快照</span>')+(binding?'':'<button class="button ghost" id="studio-mindmap-snapshot">仅插入快照</button>'):''}<button class="button primary" id="mindmap-save"><i class="codicon codicon-save"></i> 保存</button><button class="button ghost" id="mindmap-xmind">导出 XMind</button></div><div class="creative-host mindmap-host" id="mindmap-host"></div>`;
     const host = content.querySelector<HTMLElement>('#mindmap-host')!;
     const mapOptions={
       el: host, data, layout: 'mindMap', theme: 'default', enableFreeDrag: false,
+      enableClipboard:false,
       themeConfig: {
         paddingX: 22, paddingY: 12,
         root: { textAlign: 'center', paddingX: 28, paddingY: 16 },
@@ -2645,7 +2664,7 @@ async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
         node: { textAlign: 'center', paddingX: 18, paddingY: 10 },
       },
     };
-    const mindMap:any=__STUDIO__&&plainScene?sceneTools!.createPlainMindMap(MindMap,mapOptions):new MindMap(mapOptions);
+    const mindMap:any=new MindMap(mapOptions);
     if(__STUDIO__&&plainSceneError){const hint=content.querySelector<HTMLElement>('#studio-mindmap-mode-hint');if(hint)hint.title=plainSceneError;}
     content.querySelectorAll<HTMLButtonElement>('[data-mm-command]').forEach((button) => button.addEventListener('click', () => mindMap.execCommand(button.dataset.mmCommand)));
     content.querySelector('#mindmap-fit')!.addEventListener('click', () => mindMap.view?.fit?.());
@@ -2671,15 +2690,23 @@ async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
     content.querySelector('#mindmap-save')!.addEventListener('click', async () => {
       const destination = filePath && ['.mindmap', '.smm'].includes(extensionOf(filePath)) ? filePath : await window.qingyue.saveAsDialog('未命名导图.mindmap');
       if (!destination) return;
-      const payload = { type: 'qingyue-mindmap', version: 1, data: mindMap.getData() };
-      await window.qingyue.writeFile({ path: destination, content: JSON.stringify(payload, null, 2), encoding: 'utf8' });
-      filePath = destination; showToast('思维导图已保存');
+      try{
+        if(convertedFrom&&pathKey(destination)===pathKey(convertedFrom))throw Error('请选择其他文件名，原始富文本导图不能被转换副本覆盖');
+        mindMap.renderer?.textEdit?.hideEditTextBox?.();
+        const payload={type:'qingyue-mindmap',version:1,data:normalizePlainMindMap(mindMap.getData(),true)};
+        await window.qingyue.writeFile({path:destination,content:JSON.stringify(payload,null,2),encoding:'utf8'});
+        filePath=destination;showToast('思维导图已保存');
+      }catch(error){showToast(String(error),'error');}
     });
     content.querySelector('#mindmap-xmind')!.addEventListener('click', async () => {
       const destination = await window.qingyue.saveAsDialog(`${(filePath?.split(/[\\/]/).pop() || '未命名导图').replace(/\.[^.]+$/, '')}.xmind`);
       if (!destination) return;
-      const blob = await MindMap.xmind.transformToXmind(mindMap.getData(), destination.split(/[\\/]/).pop());
-      await window.qingyue.writeBinary({ path: destination, data: new Uint8Array(await blob.arrayBuffer()) }); showToast('已导出 XMind');
+      try{
+        if(convertedFrom&&pathKey(destination)===pathKey(convertedFrom))throw Error('请选择其他文件名，保留原导图');
+        mindMap.renderer?.textEdit?.hideEditTextBox?.();
+        const blob=await MindMap.xmind.transformToXmind(normalizePlainMindMap(mindMap.getData(),true),destination.split(/[\\/]/).pop());
+        await window.qingyue.writeBinary({path:destination,data:new Uint8Array(await blob.arrayBuffer())});showToast('已导出 XMind');
+      }catch(error){showToast(String(error),'error');}
     });
     const resize = () => mindMap.resize?.(); window.addEventListener('resize', resize);
     activeUtilityCleanup = () => { window.removeEventListener('resize', resize); mindMap.destroy?.(); };

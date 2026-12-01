@@ -3,6 +3,7 @@
 // The snapshot and the reference definition are in the same Markdown document and
 // are replaced together in one editor transaction.
 import {mindMapSnapshot} from './studio-spec.mjs';
+import {normalizePlainMindMap} from '../creative/mindmap-data.mjs';
 const PREFIX='qy-studio-scene-';
 const RECORD=/^\[(qy-studio-scene-[a-f0-9]{32})\]: #qy-studio-scene-v1-([A-Za-z0-9_-]+)$/;
 const ID=/^qy-studio-scene-[a-f0-9]{32}$/;
@@ -56,30 +57,6 @@ function pngFile(id,file){
   return {id,mimeType:'image/png',dataURL:file.dataURL,created:Number.isFinite(file.created)?file.created:0,...(Number.isFinite(file.lastRetrieved)?{lastRetrieved:file.lastRetrieved}:{})};
 }
 
-const mapTextFields=new Set(['uid','text','fontFamily','fontWeight','fontStyle','textDecoration','textAlign','shape','lineStyle','lineDasharray','borderDasharray','color','fillColor','borderColor','lineColor','gradientStyle','startColor','endColor','gradientDir','nodeType','dir']);
-const mapNumberFields=new Set(['fontSize','borderWidth','borderRadius','lineWidth','paddingX','paddingY','customTextWidth','customLeft','customTop','imgWidth','imgHeight','marginX','marginY']);
-const mapBoolFields=new Set(['expand','isActive','richText','resetRichText','isRoot','gradient','isGeneralization','needUpdate']);
-const mapUnsupported=new Set(['image','imageTitle','imageSize','icon','icons','hyperlink','hyperlinkTitle','note','tag','generalization','attachment','attachments','associativeLineTargets','associativeLineTargetControlOffsets','associativeLinePoint','associativeLineText','customData']);
-function validateMindMapData(data){
-  for(const [key,value] of Object.entries(data)){
-    if(mapUnsupported.has(key)){valid(empty(value),'导图含不支持的扩展属性：'+key);continue;}
-    if(mapBoolFields.has(key)){valid(value==null||typeof value==='boolean','导图布尔属性无效：'+key);if(key==='richText')valid(!value,'富文本导图暂不支持可编辑封装');continue;}
-    if(mapNumberFields.has(key)){valid(value==null||typeof value==='number'&&Number.isFinite(value)&&Math.abs(value)<=100000,'导图数值属性无效：'+key);continue;}
-    if(mapTextFields.has(key)){
-      if(key==='text')continue;
-      if(key==='dir'){valid(value==null||value==='left'||value==='right','导图节点方向无效');continue;}
-      // CSS-bearing values must be plain safe property tokens, never a CSS
-      // declaration, URL, function with arbitrary text, or escaped sequence.
-      if(value==null)continue;
-      if(typeof value==='number'&&['fontWeight','lineDasharray','borderDasharray'].includes(key)){valid(Number.isFinite(value),'导图样式数值无效');continue;}
-      valid(typeof value==='string'&&value.length<=256&&!/[\\;:{}<>@]/.test(value)&&!remote.test(value)&&!value.includes('//'),'导图样式属性无效：'+key);
-      if(/[()]/.test(value))valid(/^rgba?\(\s*[\d.,%\s]+\)$/i.test(value),'导图样式函数无效：'+key);
-      continue;
-    }
-    valid(empty(value),'导图包含未知属性：'+key+'；请仅插入快照');
-  }
-}
-
 export function normalizeScene(kind,input){
   // Select explicitly supported source fields before JSON cloning. App state
   // may contain live collaborators, tool instances, and other runtime data.
@@ -102,26 +79,7 @@ export function normalizeScene(kind,input){
     for(const id of fileIds){valid(Object.hasOwn(input.files||{},id),'白板缺少内嵌图片');files[id]=pngFile(id,input.files[id]);}
     return cloneJson({type:'excalidraw',version:2,source:'qingyue',elements,appState,files});
   }
-  if(kind==='mindmap'){
-    const root=cloneJson(input?.root||input);
-    let count=0;
-    function visit(node,depth){
-      valid(plainObject(node)&&plainObject(node.data)&&depth<=50&&++count<=500,'导图须为最多 500 节点、50 层的树');
-      // simple-mind-map 0.14.0-fix.3 getData() adds a version at the
-      // root and may copy the transient inserting flag for new nodes.
-      for(const [key,value] of Object.entries(node)){
-        if(key==='data'||key==='children')continue;
-        if(key==='smmVersion'&&depth===0){valid(typeof value==='string'&&/^\d+\.\d+\.\d+(?:-[a-z0-9.-]{1,32})?$/i.test(value),'导图库版本标记无效');delete node[key];continue;}
-        if(key==='inserting'){valid(typeof value==='boolean','导图编辑状态无效');delete node[key];continue;}
-        throw Error('导图存在不支持的节点扩展：'+key+'；请仅插入快照');
-      }
-      valid(typeof node.data.text==='string'&&node.data.text.length<=4000,'导图节点文字无效');
-      validateMindMapData(node.data);
-      valid(node.children===undefined||Array.isArray(node.children),'导图子节点无效');
-      for(const child of node.children||[])visit(child,depth+1);
-    }
-    visit(root,0);validateTree(root,{mindmap:true});return root;
-  }
+  if(kind==='mindmap')return normalizePlainMindMap(input);
   throw Error('未知可编辑场景类型');
 }
 function encode(text){
@@ -145,7 +103,7 @@ export function sceneId(){return PREFIX+crypto.randomUUID().replace(/-/g,'');}
 // The instance's destroy() safely checks which registered plugins actually exist.
 export function createPlainMindMap(MindMap,options){
   const all=MindMap.pluginList;
-  valid(Array.isArray(all)&&all.some(p=>p.instanceName==='richText'),'导图引擎插件结构已变化，无法安全启动可编辑模式');
+  valid(Array.isArray(all),'导图引擎插件结构已变化，无法安全启动可编辑模式');
   const allowed=new Set(['drag','select','keyboardNavigation']);
   try{
     MindMap.pluginList=all.filter(plugin=>allowed.has(plugin.instanceName));

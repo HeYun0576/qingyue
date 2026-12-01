@@ -114,6 +114,10 @@ interface Window {
 
 declare module 'markdown-it-front-matter';
 declare module 'markdown-it-task-lists';
-declare module 'simple-mind-map/full.js';
+declare module 'simple-mind-map/index.js';
+declare module 'simple-mind-map/src/plugins/Drag.js';
+declare module 'simple-mind-map/src/plugins/Select.js';
+declare module 'simple-mind-map/src/plugins/KeyboardNavigation.js';
+declare module 'simple-mind-map/src/parse/xmind.js';
 
 declare const __TAURI_LITE__: boolean;
