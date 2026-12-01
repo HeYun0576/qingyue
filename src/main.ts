@@ -2715,7 +2715,7 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     if(__STUDIO__){
       const layout=document.createElement('div');layout.className='studio-scene-layout';
       const sidebar=document.createElement('aside');sidebar.className='studio-scene-properties';
-      sidebar.innerHTML='<h3><i class="codicon codicon-settings"></i> 画布属性</h3><div class="studio-scene-summary"><span>元素数量</span><strong id="studio-board-count">0</strong><span>当前选中</span><strong id="studio-board-selection">未选择</strong></div><h4>画布设置</h4><div id="studio-board-options"></div><p class="studio-hint">本地离线白板。使用画布原生工具编辑形状、文字、连线及样式；可保存源文件或插入可编辑场景。</p>';
+      sidebar.innerHTML='<div class="studio-board-tabs"><button type="button" data-board-tab="properties" aria-pressed="true">画布属性</button><button type="button" data-board-tab="library" aria-pressed="false">素材库</button></div><section id="studio-board-properties"><h3><i class="codicon codicon-settings"></i> 画布属性</h3><div class="studio-scene-summary"><span>元素数量</span><strong id="studio-board-count">0</strong><span>当前选中</span><strong id="studio-board-selection">未选择</strong></div><h4>画布设置</h4><div id="studio-board-options"></div><p class="studio-hint">本地离线白板。使用画布原生工具编辑形状、文字、连线及样式；可保存源文件或插入可编辑场景。</p></section><section id="studio-board-library" hidden><div class="studio-board-library-head"><h3>白板模块库</h3><p>选择一个标准结构添加到画布，所有形状和文字都可以继续编辑。</p><input id="studio-board-library-search" type="search" placeholder="搜索流程、分析、教学、拓扑等素材" aria-label="搜索白板素材"></div><div id="studio-board-library-list" class="studio-board-library-list"></div></section>';
       host.before(layout);layout.append(host,sidebar);
       const options=sidebar.querySelector('#studio-board-options')!;
       for(const id of ['whiteboard-tool-lock','studio-whiteboard-background']){
@@ -2736,11 +2736,49 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     const ReactModule: any = await import('react');
     const ReactDomModule: any = await import('react-dom/client');
     const ExcalidrawModule: any = await import('@excalidraw/excalidraw');
+    const whiteboardAssets = await import('./studio/whiteboard-assets.mjs');
     if(!host.isConnected||utilityModal.hidden)return;
     if(binding&&(activeTab()!==studioTab||studioTab?.model?.getVersionId()!==boundVersion))throw Error('文档已变化，请重新打开源白板');
     const root = ReactDomModule.createRoot(host);
     let currentScene = scene;
     let api: any = null;
+
+    const setBoardTab=(tab:string)=>{
+      sidebar.querySelectorAll<HTMLButtonElement>('[data-board-tab]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.boardTab===tab)));
+      const properties=sidebar.querySelector<HTMLElement>('#studio-board-properties'),library=sidebar.querySelector<HTMLElement>('#studio-board-library');
+      if(properties)properties.hidden=tab!=='properties';
+      if(library)library.hidden=tab!=='library';
+    };
+    sidebar.querySelectorAll<HTMLButtonElement>('[data-board-tab]').forEach(button=>button.addEventListener('click',()=>setBoardTab(button.dataset.boardTab||'properties')));
+    const renderBoardLibrary=()=>{
+      const list=sidebar.querySelector<HTMLElement>('#studio-board-library-list');if(!list)return;
+      const query=sidebar.querySelector<HTMLInputElement>('#studio-board-library-search')?.value.trim().toLowerCase()||'';
+      list.replaceChildren();
+      whiteboardAssets.WHITEBOARD_ASSETS.filter(asset=>!query||(asset.name+' '+asset.description+' '+asset.category).toLowerCase().includes(query)).forEach(asset=>{
+        const button=document.createElement('button');button.type='button';button.className='studio-board-asset-card';
+        const name=document.createElement('strong');name.textContent=asset.name;
+        const description=document.createElement('span');description.textContent=asset.description;
+        const category=document.createElement('small');category.textContent=asset.category;
+        button.append(name,description,category);
+        button.addEventListener('click',()=>{
+          if(!api||!sceneReady){showToast('白板正在加载，请稍候');return;}
+          try{
+            const current=api.getSceneElements();
+            const active=current.filter((element:any)=>!element.isDeleted);
+            const x=active.length?Math.max(...active.map((element:any)=>element.x+(element.width||0)))+65:120;
+            const y=active.length?Math.min(...active.map((element:any)=>element.y)):100;
+            const inserted=whiteboardAssets.createWhiteboardAssetElements(asset.id,ExcalidrawModule.convertToExcalidrawElements,x,y);
+            api.updateScene({elements:[...current,...inserted]});
+            api.scrollToContent(inserted,{fitToContent:true});
+            showToast('已添加「'+asset.name+'」，可继续编辑其中的形状和文字');
+          }catch(error){showToast(String(error),'error');}
+        });
+        list.append(button);
+      });
+    };
+    sidebar.querySelector<HTMLInputElement>('#studio-board-library-search')?.addEventListener('input',renderBoardLibrary);
+    renderBoardLibrary();
+
     let sceneReady=false,disposed=false,readyFrame=0;
     const sceneFingerprint=()=>JSON.stringify([api?.getSceneElements()?.map((e:any)=>[e.id,e.version,e.versionNonce,e.isDeleted]),api?.getAppState()?.viewBackgroundColor,Object.keys(api?.getFiles?.()||{}).sort()]);let savedFingerprint='';
     if(__STUDIO__)activeStudioExit=()=>sceneReady&&sceneFingerprint()!==savedFingerprint?'dirty':'clean';
