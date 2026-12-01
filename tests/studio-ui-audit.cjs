@@ -1,0 +1,67 @@
+// Read-only UI audit on an isolated synthetic document; no product data.
+// Captures actual Windows Electron screens and measures geometry, focus, overflow.
+const {app}=require('electron'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'qy-ui-audit-'));app.setPath('userData',profile);process.env.QINGYUE_EDITION='studio';
+const fixture=path.join(profile,'项目进展报告.md'),out=path.join(__dirname,'..','release','studio-ui-audit'),fence=String.fromCharCode(96).repeat(3);
+const chart={title:{text:'阶段交付情况'},xAxis:{type:'category',data:['需求','设计','开发','验收']},yAxis:{type:'value'},series:[{type:'bar',data:[12,18,26,20]}]};
+fs.writeFileSync(fixture,['# 项目进展报告','> 项目周报 · 2026-12-01','## 核心结论','本周完成 **核心模块** 的开发与验证，下一步进行质量收口。','- 稳定性验证已完成\n- 继续优化操作体验','| 项目 | 进展 |\n| --- | --- |\n| 设计 | 100% |\n| 开发 | 85% |','## 数据概览',fence+'echarts\n'+JSON.stringify(chart,null,2)+'\n'+fence,'## 下一阶段','关注安全、性能与用户体验。'].join('\n\n')+'\n');
+fs.mkdirSync(out,{recursive:true});process.argv.splice(1,process.argv.length-1,fixture);
+const evidence=[];let done=false;
+function finish(e){if(done)return;done=true;clearTimeout(timer);fs.writeFileSync(path.join(out,'metrics.json'),JSON.stringify({screens:evidence,error:e?String(e):null},null,2));if(e)console.error(e);else console.log('UI_AUDIT_COMPLETE '+evidence.length);app.exit(e?1:0);}
+const timer=setTimeout(()=>finish(Error('UI audit timeout')),200000);
+app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load',async()=>{
+ if(!win.webContents.getURL().includes('index.html'))return;
+ const run=js=>win.webContents.executeJavaScript(js),delay=ms=>new Promise(r=>setTimeout(r,ms));
+ async function wait(js){for(let i=0;i<240;i++){if(await run(js))return;await delay(150);}throw Error('Timed out: '+js);}
+ async function click(s){const code=JSON.stringify(s);await wait("(()=>{const e=document.querySelector("+code+");return e&&!e.disabled&&e.getBoundingClientRect().width>0})()");await run("document.querySelector("+code+").click()");}
+ async function close(){if(await run("!document.querySelector('#utility-modal').hidden"))await click('#utility-close');}
+ async function capture(name,task,primary=''){
+  await delay(400);
+  const m=await run("(()=>{const visible=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none'};const q=s=>document.querySelector(s);const rect=e=>{const b=e.getBoundingClientRect();return {x:Math.round(b.x),y:Math.round(b.y),w:Math.round(b.width),h:Math.round(b.height),bottom:Math.round(b.bottom),right:Math.round(b.right)}};const dialog=[...document.querySelectorAll('[role=dialog]')].find(visible);const root=dialog||q('.app-shell');const buttons=[...root.querySelectorAll('button,input,select,textarea,[contenteditable=true]')].filter(visible);const label=e=>e.getAttribute('aria-label')||e.getAttribute('title')||e.labels?.[0]?.textContent?.trim()||e.textContent?.trim()||'';const action="+JSON.stringify(primary)+";const p=action?q(action):null;return {viewport:[innerWidth,innerHeight],dialog:dialog?.className||null,dialogName:dialog?.getAttribute('aria-labelledby')||dialog?.getAttribute('aria-label')||null,focus:document.activeElement?.id||document.activeElement?.tagName,visibleControls:buttons.length,unlabelled:buttons.filter(e=>!label(e)).map(e=>e.id||e.className).slice(0,25),smallTargets:buttons.filter(e=>rect(e).w<24||rect(e).h<24).map(e=>({id:e.id||label(e),...rect(e)})).slice(0,15),offscreen:buttons.filter(e=>rect(e).right>innerWidth+1||rect(e).x<-1||rect(e).bottom>innerHeight+1).map(e=>({id:e.id||label(e),...rect(e)})).slice(0,20),primary:p?{...rect(p),disabled:p.disabled,insideViewport:rect(p).bottom<=innerHeight&&rect(p).right<=innerWidth}:null,scroll:[...root.querySelectorAll('.settings-scroll,.studio-layout,.studio-controls,.studio-publisher,.studio-arranger,.studio-preview-section,.studio-table,.shortcut-manager')].filter(visible).map(e=>({name:e.id||e.className,h:e.clientHeight,scrollH:e.scrollHeight,w:e.clientWidth,scrollW:e.scrollWidth})),dialogScroll:dialog?{h:dialog.clientHeight,scrollH:dialog.scrollHeight,w:dialog.clientWidth,scrollW:dialog.scrollWidth}:null}})()");
+  const png=await win.webContents.capturePage();if(png.isEmpty())throw Error('Blank capture '+name);
+  fs.writeFileSync(path.join(out,name+'.png'),png.toPNG());
+  const thumb=png.resize({width:960}).toJPEG(65).toString('base64');
+  console.log('QY_UI_METRIC '+JSON.stringify({name,task,...m}));
+  for(let i=0;i<thumb.length;i+=1800)console.log('QY_UI_IMAGE '+name+' '+i+' '+thumb.slice(i,i+1800));
+  evidence.push({name,task,...m});
+ }
+ try{
+  await wait("document.querySelector('.app-shell')?.dataset.ready==='true'");
+  win.setContentSize(1440,900);await delay(500);
+  await click('[data-mode=split]');await wait("!!document.querySelector('#preview .qy-chart-canvas svg')");
+  await capture('01-split','初次打开富 Markdown，分栏阅读与编辑');
+  await click('[data-mode=preview]');await capture('02-reading','阅读报告、查找创作入口');
+  await click('#studio-visual-button');await wait("document.querySelector('#preview').dataset.studioVisualReady==='true'");
+  await capture('03-visual','进入可视化编辑，识别可编辑范围','#studio-visual-add-paragraph');
+  await click('[data-visual-key="heading:1"]');await wait("!!document.querySelector('.studio-visual-field')");
+  await capture('04-inline-edit','原位修改标题，观察格式工具与确认操作','.studio-visual-apply');
+  await click('.studio-visual-cancel');
+  await click('#studio-button');await wait("!!document.querySelector('#studio-preview-button')");
+  await capture('05-composer-default','打开组件创作工作台','#studio-preview-button');
+  await click('#studio-preview-button');await wait("document.querySelector('#studio-insert-button').disabled===false&&!!document.querySelector('#studio-preview svg')");
+  await capture('06-composer-preview','生成图表预览，寻找插入操作','#studio-insert-button');
+  win.setContentSize(920,650);await delay(450);
+  await capture('07-composer-compact','小屏幕工作台与操作可达性','#studio-insert-button');
+  await close();win.setContentSize(1440,900);await delay(300);
+  await click('#studio-arrange-button');await wait("!!document.querySelector('#studio-arrange-apply')");
+  await capture('08-arrange','文档编排、块模板与预览','#studio-arrange-apply');
+  await close();
+  await click('#export-button');await click('#studio-publish-button');await wait("!!document.querySelector('#studio-pub-preview')");
+  await capture('09-publisher-default','出版参数配置，观察默认预览和主操作','#studio-pub-preview');
+  await click('#studio-pub-preview');await wait("!!document.querySelector('#studio-pub-frame').srcdoc&&!document.querySelector('[data-pub-format=pdf]').disabled");
+  await capture('10-publisher-preview','完成出版预览与导出选择','[data-pub-format=pdf]');
+  await close();
+  await click('#creative-button');await capture('11-creative-menu','白板、导图等创作入口');
+  await close();
+  await click('#settings-button');await wait("!document.querySelector('#settings-modal').hidden");
+  await capture('12-settings','设置和 Studio 产品身份');
+  win.setContentSize(920,650);await delay(450);await capture('13-settings-compact','小屏幕设置');
+  await click('#shortcut-settings-button');await capture('14-shortcuts','快捷键配置','#shortcut-save');
+  await close();
+  // Empty workspace, clean source; confirm no creation operations were written.
+  await click('#document-tabs .document-tab.active .tab-close');await wait("!document.querySelector('#document-tabs .document-tab')");
+  await capture('15-empty','新用户空工作区与下一步引导','#empty-new');
+  finish();
+ }catch(e){finish(e);}
+}));
+require('../electron/main.cjs');

@@ -1,0 +1,28 @@
+name: Studio UI evidence capture (isolated)
+on:
+  push:
+    branches: ['studio/0.9-ui-audit']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build:studio
+      - run: pnpm exec electron tests/studio-ui-audit.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Studio-0.9-real-UI-audit
+          path: release/studio-ui-audit/
+          if-no-files-found: warn
