@@ -57,6 +57,7 @@ interface XlsxFile extends OfficeFileBase {
   sheets: ExcelSheetData[];
 }
 
+interface StudioAssetRecord { id:string; name:string; mimeType:string; size:number; createdAt:number; }
 interface Window {
   qingyue: {
     takeStartupFiles(): Promise<string[]>;
@@ -64,6 +65,11 @@ interface Window {
     archiveSession(): Promise<boolean>;
     loadArchivedSession(): Promise<unknown>;
     openDialog(): Promise<string | null>;
+    openImageDialog(): Promise<string | null>;
+    listStudioAssets(): Promise<StudioAssetRecord[]>;
+    importStudioAsset(filePath:string): Promise<StudioAssetRecord>;
+    readStudioAsset(id:string): Promise<{id:string;name:string;mimeType:string;size:number;bytes:Uint8Array}>;
+    deleteStudioAsset(id:string): Promise<boolean>;
     openFolderDialog(): Promise<string | null>;
     saveAsDialog(suggestedName: string): Promise<string | null>;
     getPathForFile(file: File): Promise<string>;
