@@ -38,11 +38,13 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   win.setContentSize(1440,900);await delay(500);
   await click('[data-mode=split]');await wait("!!document.querySelector('#preview .qy-chart-canvas svg')");
   await capture('01-split','初次打开富 Markdown，分栏阅读与编辑');
+  if(!await run("!!document.querySelector('#studio-rail')&&document.querySelector('#studio-rail [data-studio-nav=document]').classList.contains('active')"))throw Error('Studio shell navigation missing');
   await click('[data-mode=preview]');await capture('02-reading','阅读报告、查找创作入口');
   await click('#studio-visual-button');await wait("document.querySelector('#preview').dataset.studioVisualReady==='true'");
   await capture('03-visual','进入可视化编辑，识别可编辑范围','#studio-visual-add-paragraph');
   await click('[data-visual-key="heading:1"]');await wait("!!document.querySelector('.studio-visual-field')");
   await capture('04-inline-edit','原位修改标题，观察格式工具与确认操作','.studio-visual-apply');
+  if(!await run("!document.querySelector('#studio-inspector').hidden&&document.querySelector('#studio-inspector-kind').textContent.includes('标题')"))throw Error('Inspector did not follow actual selected block');
   await click('.studio-visual-cancel');
   await click('#studio-button');await wait("!!document.querySelector('#studio-preview-button')");
   await capture('05-composer-default','打开组件创作工作台','#studio-preview-button');
@@ -61,11 +63,21 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   await close();
   await click('#creative-button');await capture('11-creative-menu','白板、导图等创作入口');
   await close();
+  await click('#creative-button');await click('#creative-whiteboard');await wait("document.querySelector('#whiteboard-host')?.dataset.sceneReady==='true'");
+  await capture('16-whiteboard','离线白板与实际画布属性','#whiteboard-save');
+  await close();
+  await click('#creative-button');await click('#creative-mindmap');await wait("!!document.querySelector('#mindmap-host svg')&&!!document.querySelector('#studio-map-count')");
+  await capture('17-mindmap','思维导图与实际节点属性','#mindmap-save');
+  await close();
   await click('#settings-button');await wait("!document.querySelector('#settings-modal').hidden");
   await capture('12-settings','设置和 Studio 产品身份');
   win.setContentSize(920,650);await delay(450);await capture('13-settings-compact','小屏幕设置');
   await click('#shortcut-settings-button');await capture('14-shortcuts','快捷键配置','#shortcut-save');
   await close();
+  // Home navigation keeps the document open and can return to the exact tab.
+  await click('#studio-rail [data-studio-nav=home]');await wait("document.querySelector('.app-shell').dataset.studioHome==='true'");
+  await capture('18-home-open-tab','主页保留当前文档','#empty-new');
+  await click('#studio-rail [data-studio-nav=document]');await wait("document.querySelector('.app-shell').dataset.studioHome==='false'&&document.querySelector('#preview').dataset.studioVisualReady==='true'");
   // Empty workspace, clean source; confirm no creation operations were written.
   await click('#document-tabs .document-tab.active .tab-close');await wait("!document.querySelector('#document-tabs .document-tab')");
   await capture('15-empty','新用户空工作区与下一步引导','#empty-new');

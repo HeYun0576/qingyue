@@ -6,10 +6,10 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
   let draft=options.source.replace(/\r\n?/g,'\n'),selected=0,cards:DocumentCard[]=[],disposed=false,revision=0,root:HTMLElement|null=null,drag=-1;
   const history:{source:string;selected:number}[]=[];
   host.innerHTML='<div class="studio-arranger"><p class="studio-hint">先编排草稿，再一次性应用；关闭将丢弃未应用的修改。标准 Markdown 不转换为私有格式。</p>'+
-    '<div class="studio-arrange-grid"><aside class="studio-library"><h3>内容组件</h3><div id="studio-arrange-library" class="studio-library-actions"></div><h3>报告模板</h3><div id="studio-arrange-templates" class="studio-library-actions"></div><p class="studio-hint">插入位置为选中块之后；没有可编辑选择时追加至文末。</p></aside>'+
-    '<section class="studio-controls"><h3>文档编排</h3><div id="studio-arrange-list" class="studio-arrange-list" role="list" aria-label="文档内容块"></div><div class="studio-arrange-actions"><button class="button ghost" id="studio-arrange-up">上移</button><button class="button ghost" id="studio-arrange-down">下移</button><button class="button ghost" id="studio-arrange-remove">删除块</button><button class="button ghost" id="studio-arrange-undo">撤销草稿操作</button></div></section>'+
-    '<section class="studio-controls"><h3>选中块与预览</h3><label for="studio-arrange-text">块内容（Markdown 源码）</label><textarea id="studio-arrange-text" rows="7" spellcheck="false"></textarea><div class="studio-arrange-actions"><button class="button ghost" id="studio-arrange-replace">更新此块</button><button class="button ghost" id="studio-arrange-discard" disabled>放弃块内修改</button><button class="button ghost" id="studio-arrange-preview">预览选中块</button></div><p class="studio-hint">局部预览不加载外部资源或媒体；完整图文在主阅读区查看。</p><div id="studio-arrange-render" class="studio-preview"></div></section></div>'+
-    '<p id="studio-arrange-status" class="studio-status" role="status"></p><div class="modal-actions"><button class="button primary" id="studio-arrange-apply" disabled>应用到文档</button></div></div>';
+    '<div class="studio-arrange-grid"><aside class="studio-library"><h3><i class="codicon codicon-library"></i> 内容组件</h3><div id="studio-arrange-library" class="studio-library-actions"></div><h3>报告模板</h3><div id="studio-arrange-templates" class="studio-library-actions"></div><p class="studio-hint">插入位置为选中块之后；没有可编辑选择时追加至文末。</p></aside>'+
+    '<section class="studio-controls"><h3><i class="codicon codicon-list-tree"></i> 文档结构</h3><div id="studio-arrange-list" class="studio-arrange-list" role="list" aria-label="文档内容块"></div><div class="studio-arrange-actions"><button class="button ghost" id="studio-arrange-up">上移</button><button class="button ghost" id="studio-arrange-down">下移</button><button class="button ghost" id="studio-arrange-remove">删除块</button><button class="button ghost" id="studio-arrange-undo">撤销草稿操作</button></div></section>'+
+    '<section class="studio-controls"><h3><i class="codicon codicon-edit"></i> 选中块与预览</h3><label for="studio-arrange-text">块内容（Markdown 源码）</label><textarea id="studio-arrange-text" rows="7" spellcheck="false"></textarea><div class="studio-arrange-actions"><button class="button ghost" id="studio-arrange-replace">更新此块</button><button class="button ghost" id="studio-arrange-discard" disabled>放弃块内修改</button><button class="button ghost" id="studio-arrange-preview">预览选中块</button></div><p class="studio-hint">局部预览不加载外部资源或媒体；完整图文在主阅读区查看。</p><div id="studio-arrange-render" class="studio-preview"></div></section></div>'+
+    '<p id="studio-arrange-status" class="studio-status" role="status"></p><div class="modal-actions"><button class="button primary" id="studio-arrange-apply" disabled>应用编排</button></div></div>';
   const el=<T extends HTMLElement=HTMLElement>(name:string)=>host.querySelector<T>('#studio-arrange-'+name)!;
   const text=el<HTMLTextAreaElement>('text'),list=el('list'),status=el('status'),apply=el<HTMLButtonElement>('apply');
   const report=(message:string,error=false)=>{status.textContent=message;status.classList.toggle('error',error);};
@@ -21,7 +21,7 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
     cards.forEach((card,i)=>{
       const button=document.createElement('button');button.type='button';button.className='studio-arrange-item';button.dataset.index=String(i);button.draggable=card.movable;
       button.setAttribute('aria-pressed',String(i===selected));button.setAttribute('role','listitem');
-      const meta=document.createElement('span'),label=document.createElement('strong');meta.textContent=(card.movable?'☰  ':'🔒  ')+(card.info||card.kind)+' · 行 '+card.line;label.textContent=card.label;
+      const meta=document.createElement('span'),label=document.createElement('strong');const kinds:Record<string,string>={heading_open:'标题',paragraph_open:'正文',bullet_list_open:'清单',ordered_list_open:'编号列表',blockquote_open:'引用',table_open:'表格',fence:'代码 / 富组件',hr:'分隔线'};meta.textContent=(card.movable?'☰  ':'🔒  ')+(card.info||kinds[card.kind]||card.kind)+' · 行 '+card.line;label.textContent=card.label;
       button.append(meta,label);
       button.addEventListener('click',()=>{if(i===selected||!guard())return;selected=i;select();});
       button.addEventListener('dragstart',event=>{if(!card.movable||!guard()){event.preventDefault();return;}drag=i;event.dataTransfer?.setData('text/plain','studio-block');if(event.dataTransfer)event.dataTransfer.effectAllowed='move';});
@@ -59,7 +59,7 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
   }
   const add=(snippet:string)=>change({type:'insert',index:cards[selected]?.movable?selected:null,snippet});
   for(const template of BLOCK_TEMPLATES){const button=document.createElement('button');button.type='button';button.textContent='＋ '+template.name;button.addEventListener('click',()=>add(template.body));el('library').append(button);}
-  for(const template of DOCUMENT_TEMPLATES){const button=document.createElement('button');button.type='button';button.textContent=template.name;button.title=template.description;button.addEventListener('click',()=>add(template.body));el('templates').append(button);}
+  for(const template of DOCUMENT_TEMPLATES){const button=document.createElement('button');button.type='button';const title=document.createElement('strong'),desc=document.createElement('small');title.textContent=template.name;desc.textContent=template.description;button.append(title,desc);button.classList.add('studio-template-card');button.title=template.description;button.addEventListener('click',()=>add(template.body));el('templates').append(button);}
   el('up').addEventListener('click',()=>change({type:'move',index:selected,to:selected-1}));
   el('down').addEventListener('click',()=>change({type:'move',index:selected,to:selected+1}));
   el('remove').addEventListener('click',()=>change({type:'delete',index:selected}));
@@ -80,5 +80,5 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
     }catch(error){if(!disposed&&started===revision)report(String(error),true);}
   });
   apply.addEventListener('click',()=>{if(disposed||!guard())return;try{options.apply(draft);}catch(error){report(String(error),true);}});
-  refresh();return ()=>{disposed=true;clearPreview();};
+  refresh();queueMicrotask(()=>{if(!disposed)el<HTMLButtonElement>('preview').click();});return ()=>{disposed=true;clearPreview();};
 }
