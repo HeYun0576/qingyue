@@ -111,7 +111,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
           <button class="icon-button" id="export-button" title="导出文档" aria-label="导出文档">${icons.export}</button>
           <button class="icon-button" id="insert-button" title="插入图片、音频或附件" aria-label="插入附件">${icons.attach}</button>
           <button class="icon-button" id="assets-button" title="文档图片资源" aria-label="图片资源">${icons.image}</button>
-          ${__STUDIO__ ? '<button class="icon-button" id="studio-arrange-button" title="文档编排与模板" aria-label="文档编排与模板"><i class="codicon codicon-layout"></i></button>' : ''}
+          ${__STUDIO__ ? '<button class="icon-button" id="studio-arrange-button" title="模板中心" aria-label="模板中心"><i class="codicon codicon-layout"></i></button>' : ''}
           ${__STUDIO__ ? '<button class="icon-button studio-primary-tool" id="studio-button" title="富文档创作" aria-label="富文档创作"><i class="codicon codicon-graph"></i><span>创作</span></button>' : ''}
           ${__LITE__ ? '' : '<button class="icon-button" id="creative-button" title="白板、思维导图与图片工具" aria-label="创作工具"><i class="codicon codicon-symbol-color"></i></button>'}
         </div>
@@ -1881,9 +1881,9 @@ async function saveOffice(saveAs=false):Promise<boolean>{
  finally{savingTabs.delete(tab.id);}
 }
 
-function startStudioDocument(){
+function startStudioDocument(content='# 未命名文档\n\n',name='未命名.md'){
   if(!__STUDIO__||!flushStudioVisualDraft()||!leaveStudioWorkspace())return;
-  const tab=setDocument('未命名.md',null,'# 未命名文档\n\n','utf8');
+  const tab=setDocument(name,null,content,'utf8');
   if(activeTab()!==tab)return;setDirty(true);pendingStudioFocus={tab,key:'heading:1',offset:-1};setStudioVisualMode(true);
 }
 function newFile() {
@@ -2477,6 +2477,32 @@ async function decorateStudioRichBlocks(generation:number){
   }
 }
 
+
+async function showStudioTemplateStudio(){
+  if(!__STUDIO__||!flushStudioVisualDraft())return;
+  try{
+    const {mountTemplateStudio}=await import('./studio/template-studio');
+    const content=showStudioWorkspace('模板中心','arrange');
+    utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
+    activeUtilityCleanup=mountTemplateStudio(content,{
+      theme:()=>appShell.dataset.theme||'light',
+      parse:source=>md.parse(source,{references:embeddedReferences(activeTab()?.embeddedAssets)}),
+      render:source=>DOMPurify.sanitize(md.render(source,{references:embeddedReferences(activeTab()?.embeddedAssets)}),{RETURN_DOM_FRAGMENT:true,FORBID_TAGS:['audio','video','source','iframe','object','embed'],FORBID_ATTR:['src','srcset','href','data-local-path','data-qy-native-image']}) as DocumentFragment,
+      createDocument:template=>{
+        activeStudioExit=()=> 'clean';
+        const stem=template.name.replaceAll('/','-').replaceAll('\\\\','-').replace(/[<>:"|?*]/g,'-').trim()||'新建文档';
+        startStudioDocument(template.body,stem.toLowerCase().endsWith('.md')?stem:stem+'.md');
+      },
+      currentDocument:()=>{
+        const tab=activeTab();
+        if(!tab?.model||!markdownDocument||currentDocumentKind!=='text')return null;
+        return {name:tab.name||'当前文档.md',body:tab.model.getValue()};
+      },
+      openDocumentArranger:()=>showStudioDocumentDesigner(),
+      registerExit:guard=>{activeStudioExit=guard;},
+    });
+  }catch(error){showToast(String(error),'error');}
+}
 
 async function showStudioDocumentDesigner(){
   if(!__STUDIO__||!flushStudioVisualDraft())return;
@@ -4058,7 +4084,7 @@ document.querySelector('#export-button')!.addEventListener('click', showExportMe
 document.querySelector('#insert-button')!.addEventListener('click', () => void insertAttachment());
 document.querySelector('#assets-button')!.addEventListener('click', showEmbeddedAssets);
 document.querySelector('#creative-button')?.addEventListener('click', showCreativeMenu);
-if (__STUDIO__) {mountStudioShellActions();document.querySelector('#studio-button')?.addEventListener('click',()=>void showStudioComposer());document.querySelector('#studio-arrange-button')?.addEventListener('click',()=>void showStudioDocumentDesigner());
+if (__STUDIO__) {mountStudioShellActions();document.querySelector('#studio-button')?.addEventListener('click',()=>void showStudioComposer());document.querySelector('#studio-arrange-button')?.addEventListener('click',()=>void showStudioTemplateStudio());
   document.querySelector('#studio-visual-button')?.addEventListener('click',()=>setStudioVisualMode(!studioVisualEnabled));
   document.querySelector('#studio-visual-add-heading')?.addEventListener('click',()=>void appendStudioVisualText('## 新章节'));
   document.querySelector('#studio-visual-add-paragraph')?.addEventListener('click',()=>void appendStudioVisualText('新段落'));
