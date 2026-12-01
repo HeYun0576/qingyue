@@ -3177,7 +3177,7 @@ async function showStudioAssetLibrary(){
   const content=showStudioWorkspace('素材库','assets');
   utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
   try{
-    const {mountStudioAssetLibrary}=await import('./studio/asset-library');
+    const {mountStudioAssetLibrary}=await import('./studio/asset-library.ts');
     activeStudioExit=()=> 'clean';
     activeUtilityCleanup=mountStudioAssetLibrary(content,{
       listUserAssets:()=>window.qingyue.listStudioAssets(),
@@ -4237,7 +4237,7 @@ document.querySelector('#validate-button')?.addEventListener('click', () => vali
 document.querySelector('#diff-button')?.addEventListener('click', compareCurrent);
 document.querySelector('#export-button')!.addEventListener('click', showExportMenu);
 document.querySelector('#insert-button')!.addEventListener('click', () => void insertAttachment());
-document.querySelector('#assets-button')!.addEventListener('click',()=>void showStudioAssetLibrary());
+document.querySelector('#assets-button')!.addEventListener('click',()=>{if(__STUDIO__)void showStudioAssetLibrary();else showEmbeddedAssets();});
 document.querySelector('#creative-button')?.addEventListener('click', showCreativeMenu);
 if (__STUDIO__) {mountStudioMarkdownToolbar();mountStudioShellActions();document.querySelector('#studio-button')?.addEventListener('click',()=>void showStudioComposer());document.querySelector('#studio-arrange-button')?.addEventListener('click',()=>void showStudioTemplateStudio());
   document.querySelector('#studio-visual-button')?.addEventListener('click',()=>setStudioVisualMode(!studioVisualEnabled));
