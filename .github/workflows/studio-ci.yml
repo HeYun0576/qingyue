@@ -56,14 +56,19 @@ jobs:
           }
       - run: pnpm run typecheck
       - run: pnpm run test
-      - run: pnpm run build:studio
+      - id: studio_build
+        run: pnpm run build:studio
       - name: Studio navigation, IPC and export safety smoke
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
         run: pnpm exec electron tests/security-smoke.cjs
       - name: Studio component creation smoke
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
         run: pnpm exec electron tests/studio-smoke.cjs
       - name: Studio template embedded-image roundtrip
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
         run: pnpm exec electron tests/studio-template-assets-smoke.cjs
       - name: Studio asset library persistence and portable documents
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
         run: pnpm exec electron tests/studio-asset-library-smoke.cjs
       - name: Upload asset library evidence
         if: always()
@@ -73,8 +78,10 @@ jobs:
           path: release/studio-asset-library-audit/
           if-no-files-found: warn
       - name: Studio editable whiteboard and mindmap scene smoke
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
         run: pnpm exec electron tests/studio-scenes-smoke.cjs
       - name: Studio custom whiteboard library across application restarts
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
         run: node tests/whiteboard-library-smoke.cjs
       - name: Upload custom whiteboard library evidence
         if: always()
@@ -84,14 +91,19 @@ jobs:
           path: release/studio-whiteboard-library-audit/
           if-no-files-found: warn
       - name: Legacy rich mindmap safe conversion smoke
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
         run: pnpm exec electron tests/mindmap-security-smoke.cjs
       - name: Studio advanced chart and topology design smoke
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
         run: pnpm exec electron tests/studio-advanced-smoke.cjs
       - name: Studio visual Markdown editing smoke
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
         run: pnpm exec electron tests/studio-visual-smoke.cjs
       - name: Studio external file conflict smoke
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
         run: pnpm exec electron tests/file-conflict-smoke.cjs
       - name: Studio performance and hidden-preview regression
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
         run: pnpm exec electron tests/studio-performance-smoke.cjs
       - name: Upload performance evidence
         if: always()
@@ -101,8 +113,10 @@ jobs:
           path: release/studio-performance/
           if-no-files-found: warn
       - name: Studio professional publication smoke (HTML, PDF, DOCX)
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
         run: pnpm exec electron tests/studio-publication-smoke.cjs
       - name: Studio actual UI layout and interaction regression
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
         run: pnpm exec electron tests/studio-ui-audit.cjs
       - name: Upload actual Studio UI evidence
         if: always()

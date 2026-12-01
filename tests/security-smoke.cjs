@@ -24,9 +24,10 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   assert.equal(await run("window.qingyue.readFile("+JSON.stringify(projectDoc)+").then(file=>file.content)"),'project fixture');
   assert.equal(await run("window.qingyue.writeFile({path:"+JSON.stringify(projectDoc)+",content:'changed',encoding:'utf8'}).then(()=>false,()=>true)"),true,'Reading through a folder grant must not authorize writes');
   assert.equal(fs.readFileSync(projectDoc,'utf8'),'project fixture');
+  const [canonical,canonicalProject]=await Promise.all([fs.promises.realpath(linkedDoc),fs.promises.realpath(projectDoc)]);
   const grants=JSON.parse(fs.readFileSync(path.join(app.getPath('userData'),'file-grants.json'),'utf8'));
-  assert.ok(!grants.files.some(file=>file.path===projectDoc&&file.writable),'Project read must not persist a write grant');
-  const linkedPayload={documentPath:doc,path:path.join(linkedAlias,'linked.md')},canonical=fs.realpathSync(linkedDoc);
+  assert.ok(!grants.files.some(file=>file.path===canonicalProject&&file.writable),'Project read must not persist a write grant');
+  const linkedPayload={documentPath:doc,path:path.join(linkedAlias,'linked.md')};
   let linkPrompts=0;
   confirmLink=options=>{linkPrompts++;assert.equal(options.detail,canonical,'Linked-file confirmation must display the real destination');return {response:1};};
   assert.equal(await run('window.qingyue.openLinkedFile('+JSON.stringify(linkedPayload)+')'),null);
@@ -36,7 +37,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   assert.equal(linkPrompts,2);
   confirmLink=()=>{throw Error('Already authorized destinations must not prompt again');};
   assert.equal(await run('window.qingyue.openLinkedFile('+JSON.stringify(linkedPayload)+')'),canonical);
-  assert.equal(await run('window.qingyue.openLinkedFile('+JSON.stringify({documentPath:doc,path:projectDoc})+')'),fs.realpathSync(projectDoc));
+  assert.equal(await run('window.qingyue.openLinkedFile('+JSON.stringify({documentPath:doc,path:projectDoc})+')'),canonicalProject);
   assert.equal(await run('window.qingyue.readFile('+JSON.stringify(projectDoc)+').then(file=>file.content)'),'project fixture');
   assert.equal(await run('window.qingyue.writeFile({path:'+JSON.stringify(projectDoc)+',content:"changed",encoding:"utf8"}).then(()=>false,()=>true)'),true,'Following an authorized project link must not upgrade folder authority');
   const originalUrl=win.webContents.getURL();
