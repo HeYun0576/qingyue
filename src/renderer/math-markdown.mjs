@@ -47,7 +47,7 @@ function render(md,source,display){
  try{
   // Only standard KaTeX HTML+MathML, no trusted \href/\html or external loads,
   // bounded macro expansion and size; no shared mutable macro dictionary.
-  const html=katex.renderToString(source,{displayMode:display,throwOnError:true,trust:false,strict:'error',maxExpand:500,maxSize:12,output:'htmlAndMathml',macros:Object.create(null)});
+  const html=katex.renderToString(source,{displayMode:display,throwOnError:true,trust:false,strict:'error',maxExpand:500,maxSize:12,output:'htmlAndMathml',macros:{}});
   return display?'<div class="math-block">'+html+'</div>\n':html;
  }catch{return '<code class="math-error">'+md.utils.escapeHtml((display?'$$':'$')+source+(display?'$$':'$'))+'</code>';}
 }

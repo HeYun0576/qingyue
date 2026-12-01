@@ -16,3 +16,9 @@ test('untrusted math cannot create live link or resource markup',async()=>{
  }
  assert.doesNotMatch(md.render('$'+'x'.repeat(8300)+'$'),/class="katex"/);
 });
+
+test('formula-local macro definitions cannot leak into a later formula',async()=>{
+ const md=await load();
+ assert.match(md.render('$\\def\\qytest{3}\\qytest$'),/class="katex"/);
+ assert.doesNotMatch(md.render('$\\qytest$'),/class="katex"/);
+});
