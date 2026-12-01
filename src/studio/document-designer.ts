@@ -32,11 +32,10 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
       list.append(button);
     });
     if(!cards.length)list.textContent='空白文档，选择组件或报告模板开始创作。';
-    select();apply.disabled=draft===options.source.replace(/\r\n?/g,'\n');
+    select();void preview();apply.disabled=draft===options.source.replace(/\r\n?/g,'\n');
     el<HTMLButtonElement>('undo').disabled=!history.length;
   }
   function select(){
-    clearPreview();
     const card=cards[selected];
     list.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.index)===selected)));
     text.value=card?.raw||'';text.disabled=!card?.movable;
@@ -66,10 +65,9 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
   el('remove').addEventListener('click',()=>change({type:'delete',index:selected}));
   el('replace').addEventListener('click',()=>change({type:'replace',index:selected,snippet:text.value}));
   el('discard').addEventListener('click',()=>select());
-  text.addEventListener('input',()=>{const hasPending=pending();el<HTMLButtonElement>('discard').disabled=!hasPending;apply.disabled=hasPending||draft===options.source.replace(/\r\n?/g,'\n');clearPreview();if(hasPending)report('块内修改尚未应用；点击“更新此块”后再编排。');});
+  text.addEventListener('input',()=>{const hasPending=pending();el<HTMLButtonElement>('discard').disabled=!hasPending;apply.disabled=hasPending||draft===options.source.replace(/\r\n?/g,'\n');if(hasPending)report('块内修改尚未应用；预览保留当前文档草稿。点击“更新此块”后再编排。');});
   el('undo').addEventListener('click',()=>{if(!guard())return;const previous=history.pop();if(previous){draft=previous.source;selected=previous.selected;refresh();}});
-  el('preview').addEventListener('click',async()=>{
-    if(!guard())return;
+  async function preview(){
     clearPreview();const started=revision;
     try{
       if(!cards.length)return;
@@ -79,7 +77,8 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
       if(disposed||started!==revision){disposeRichBlocks(target);return;}
       if(target.querySelector('.qy-rich-error'))report('该组件配置存在渲染错误，请修正后预览。',true);
     }catch(error){if(!disposed&&started===revision)report(String(error),true);}
-  });
+  }
+  el('preview').addEventListener('click',()=>{if(guard())void preview();});
   apply.addEventListener('click',()=>{if(disposed||!guard())return;try{options.apply(draft);}catch(error){report(String(error),true);}});
-  refresh();queueMicrotask(()=>{if(!disposed)el<HTMLButtonElement>('preview').click();});return ()=>{disposed=true;clearPreview();};
+  refresh();return ()=>{disposed=true;clearPreview();};
 }

@@ -13,5 +13,8 @@ test('native grants distinguish selected files, project folders and save targets
   const target=path.join(project,'out.md');await assert.rejects(a.write(target));await a.saveSelection(target);await fs.writeFile(await a.write(target),'output');await a.written(target,true);
   const b=createFileAccess(()=>profile);await b.restore();assert.equal(await b.read(doc),await fs.realpath(doc));assert.equal(await b.write(target),await fs.realpath(target));await assert.rejects(b.read(secret));
   await b.selectedFolder(project);const newFile=path.join(project,'new.md');await fs.writeFile(newFile,'new');assert.equal(await b.read(newFile),await fs.realpath(newFile));await assert.rejects(b.write(newFile));await assert.rejects(b.read(secret));
+  await b.opened(newFile);await assert.rejects(b.write(newFile),'Reading a project file must not grant writes');
+  const c=createFileAccess(()=>profile);await c.restore();assert.equal(await c.read(newFile),await fs.realpath(newFile));await assert.rejects(c.write(newFile),'Project reads must stay read-only after restart');
+  await c.selectedFile(newFile);await c.opened(newFile);assert.equal(await c.write(newFile),await fs.realpath(newFile),'Explicitly selecting the same file still allows editing');
  }finally{await fs.rm(root,{recursive:true,force:true});}
 });

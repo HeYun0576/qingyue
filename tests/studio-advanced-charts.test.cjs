@@ -22,8 +22,8 @@ test('invalid, duplicate, cyclic or misleading input is rejected',async()=>{
 });
 test('advanced chart column errors explain the required and actual data shape',async()=>{
   const {createAdvancedChart}=await load(),{parseTable}=await data();
-  assert.throws(()=>createAdvancedChart(parseTable('指标,数值\\nA,1'),{type:'radar',title:''}),/雷达对比图需要 3 或 4/);
-  assert.throws(()=>createAdvancedChart(parseTable('阶段,数量,备注\\nA,1,x'),{type:'funnel',title:''}),/漏斗图需要 2 列数据，当前检测到 3 列/);
+  assert.throws(()=>createAdvancedChart(parseTable('指标,数值\nA,1'),{type:'radar',title:''}),/雷达对比图需要 3 或 4/);
+  assert.throws(()=>createAdvancedChart(parseTable('阶段,数量,备注\nA,1,x'),{type:'funnel',title:''}),/漏斗图需要 2 列数据，当前检测到 3 列/);
 });
 test('topology tables validate references and roundtrip simple graphs without dropping advanced config',async()=>{
   const {createTopology,topologyTables,TOPOLOGY_SAMPLE}=await load(),{chartOption}=await import('../src/renderer/rich-spec.mjs');

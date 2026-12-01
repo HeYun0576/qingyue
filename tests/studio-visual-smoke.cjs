@@ -40,6 +40,19 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
     await run("document.querySelector('#save-button').click()");
     for(let i=0;i<100&&!fs.readFileSync(fixture,'utf8').includes('Changed title');i++)await new Promise(r=>setTimeout(r,100));
     const saved=fs.readFileSync(fixture,'utf8');assert.ok(saved.includes('# Changed title'));assert.ok(saved.includes('Edited **bold** content.'));assert.ok(saved.includes('- Changed item'));assert.ok(saved.includes('| Alpha | 99 |'));assert.ok(saved.includes('[Protected link](https://example.com)'));assert.ok(!saved.includes('Cancelled title'));
+    // Exercise the actual shortcut and renderer together: display math needs
+    // two dollar delimiters even when the expression occupies several lines.
+    await run("document.querySelector('#new-tab').click();document.querySelector('[data-mode=split]').click()");
+    await wait("document.querySelector('#studio-markdown-toolbar')?.hidden===false");
+    await run("document.querySelector('.monaco-editor textarea.inputarea').focus()");
+    win.webContents.sendInputEvent({type:'keyDown',keyCode:'End',modifiers:['control']});
+    win.webContents.sendInputEvent({type:'keyUp',keyCode:'End',modifiers:['control']});
+    await win.webContents.insertText('\n\n已知公式：，继续说明');
+    for(let i=0;i<5;i++){win.webContents.sendInputEvent({type:'keyDown',keyCode:'Left'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Left'});}
+    await run("document.querySelector('[data-md-action=math]').click()");
+    await wait("!!document.querySelector('#preview .katex-display')");
+    assert.match(await run("document.querySelector('#preview .katex-display').textContent"),/x/);
+    assert.match(await run("document.querySelector('#preview').textContent"),/已知公式：[\s\S]*继续说明/);
     clearTimeout(timer);finish();
   }catch(error){clearTimeout(timer);finish(error);}
 }));

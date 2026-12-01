@@ -17,16 +17,18 @@ export function mountStudioAssetLibrary(host:HTMLElement,options:Options):()=>vo
  host.innerHTML='<div class="studio-asset-library"><header class="studio-asset-library-header"><div><h2>素材库</h2><p>集中管理常用图片、插画和图解。内置素材与我的素材可以跨文档复用；插入时会复制到当前文档，文档本身不依赖素材库路径。</p></div><button type="button" class="button primary" id="studio-asset-import">导入图片</button></header><div class="studio-asset-library-toolbar"><div class="studio-asset-tabs" role="tablist"><button type="button" data-asset-tab="builtin" aria-pressed="true">内置素材</button><button type="button" data-asset-tab="mine" aria-pressed="false">我的素材</button><button type="button" data-asset-tab="document" aria-pressed="false">当前文档图片</button></div><div class="studio-asset-filters"><input id="studio-asset-search" type="search" placeholder="搜索素材名称、用途或标签" aria-label="搜索素材"><select id="studio-asset-category" aria-label="素材分类"></select></div></div><div class="studio-asset-library-body"><main class="studio-asset-grid-wrap"><div class="studio-asset-grid" id="studio-asset-grid"></div><div class="studio-asset-status" id="studio-asset-status" role="status"></div></main><aside class="studio-asset-detail" id="studio-asset-detail"><div class="studio-asset-detail-empty"><span class="studio-asset-detail-icon">✦</span><strong>选择一项素材</strong><p>查看预览和用途，然后插入到当前 Markdown 文档。</p></div></aside></div><footer class="studio-asset-library-footer"><strong>资源关系：</strong>内置素材 / 我的素材是可复用原件；当前文档图片是已嵌入 .md 的副本；白板素材是白板中的可编辑矢量模块。</footer></div>';
  const $=<T extends HTMLElement=HTMLElement>(id:string)=>host.querySelector<T>('#studio-asset-'+id)!;
  const formatSize=(n:number)=>n<1024?n+' B':n<1024*1024?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB';
- let tab:'builtin'|'mine'|'document'='builtin',category='全部',users:UserAsset[]=[],selected:Choice|null=null,disposed=false,request=0,thumbObserver:IntersectionObserver|null=null;
+ let tab:'builtin'|'mine'|'document'='builtin',category='全部',users:UserAsset[]=[],selected:Choice|null=null,disposed=false,request=0,userRequest=0,thumbObserver:IntersectionObserver|null=null;
  const cache=new Map<string,string>();
- const status=(message:string,error=false)=>{$('status').textContent=message;$('status').classList.toggle('error',error);};
+ const status=(message:string,error=false)=>{if(disposed)return;$('status').textContent=message;$('status').classList.toggle('error',error);};
  function setTab(next:'builtin'|'mine'|'document'){
+  if(disposed)return;request+=1;
   tab=next;selected=null;host.querySelectorAll<HTMLButtonElement>('[data-asset-tab]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.assetTab===next)));
-  $('search').value='';$('category').hidden=next!=='builtin';$('search').placeholder=next==='document'?'当前文档资源管理':'搜索素材名称、用途或标签';
+  $<HTMLInputElement>('search').value='';$('category').hidden=next!=='builtin';$<HTMLInputElement>('search').placeholder=next==='document'?'当前文档资源管理':'搜索素材名称、用途或标签';
   $('detail').innerHTML='<div class="studio-asset-detail-empty"><span class="studio-asset-detail-icon">✦</span><strong>选择一项素材</strong><p>查看预览和用途，然后插入到当前 Markdown 文档。</p></div>';renderGrid();
  }
- async function loadThumbnail(asset:UserAsset,image:HTMLImageElement){try{let uri=cache.get(asset.id);if(!uri){const file=await options.readUserAsset(asset.id);uri=(await prepareImage(file.bytes,file.name,'balanced')).uri;cache.set(asset.id,uri);}if(!disposed&&image.isConnected)image.src=uri;}catch(error){if(!disposed&&image.isConnected)image.alt='预览不可用';}}
+ async function loadThumbnail(asset:UserAsset,image:HTMLImageElement){try{let uri=cache.get(asset.id);if(!uri){const file=await options.readUserAsset(asset.id);if(disposed)return;uri=(await prepareImage(file.bytes,file.name,'balanced')).uri;if(disposed||!users.some(item=>item.id===asset.id))return;cache.set(asset.id,uri);}if(!disposed&&image.isConnected)image.src=uri;}catch(error){if(!disposed&&image.isConnected)image.alt='预览不可用';}}
  function renderGrid(){
+  if(disposed)return;
   thumbObserver?.disconnect();thumbObserver=null;
   const root=$('grid');root.replaceChildren();
   if(tab==='document'){
@@ -67,29 +69,40 @@ export function mountStudioAssetLibrary(host:HTMLElement,options:Options):()=>vo
   if(!root.children.length&&tab==='builtin'){const empty=document.createElement('div');empty.className='studio-asset-empty';empty.textContent='没有找到匹配素材，试试其他关键词或分类。';root.append(empty);}
  }
  async function selectAsset(choice:Choice){
+  if(disposed)return;
   selected=choice;renderGrid();const version=++request,detail=$('detail');detail.replaceChildren();
+  const isCurrent=()=>!disposed&&version===request;
   const image=document.createElement('img');image.className='studio-asset-detail-image';image.alt=choice.asset.name;
   const title=document.createElement('h3');title.textContent=choice.asset.name;
-  const description=document.createElement('p');description.className='studio-asset-detail-description';description.textContent=choice.asset.description||'用户导入的图片素材';
+  const description=document.createElement('p');description.className='studio-asset-detail-description';description.textContent=choice.kind==='builtin'?choice.asset.description:'用户导入的图片素材';
   const meta=document.createElement('p');meta.className='studio-asset-detail-meta';
   const insert=document.createElement('button');insert.type='button';insert.className='button primary';insert.textContent='插入到当前文档';insert.disabled=!options.hasDocument();insert.title=options.hasDocument()?'插入时会复制到当前文档':'请先打开一份 Markdown 文档';
-  insert.addEventListener('click',async()=>{try{insert.disabled=true;await options.insertDocument(choice);status('已插入当前文档；素材库原件仍可继续复用。');}catch(error){status(String(error),true);}finally{insert.disabled=!options.hasDocument();}});
+  insert.addEventListener('click',async()=>{if(!isCurrent())return;try{insert.disabled=true;await options.insertDocument(choice);if(isCurrent())status('已插入当前文档；素材库原件仍可继续复用。');}catch(error){if(isCurrent())status(String(error),true);}finally{if(isCurrent())insert.disabled=!options.hasDocument();}});
   detail.append(image,title,description,meta,insert);
   if(choice.kind==='builtin'){image.src=assetSvgDataUri(choice.asset);meta.textContent=choice.asset.category+' · SVG 矢量素材';}
   else{
    meta.textContent=formatSize(choice.asset.size)+' · '+choice.asset.mimeType;
-   try{let uri=cache.get(choice.asset.id);if(!uri){const file=await options.readUserAsset(choice.asset.id);uri=(await prepareImage(file.bytes,file.name,'balanced')).uri;cache.set(choice.asset.id,uri);}if(!disposed&&version===request)image.src=uri;}
-   catch(error){if(!disposed&&version===request)status('图片预览失败：'+String(error),true);}
    const remove=document.createElement('button');remove.type='button';remove.className='button ghost danger';remove.textContent='从我的素材中删除';
-   remove.addEventListener('click',async()=>{if(!window.confirm('删除这张素材原件？已经插入文档的副本不会受影响。'))return;try{await options.deleteAsset(choice.asset.id);users=users.filter(item=>item.id!==choice.asset.id);cache.delete(choice.asset.id);selected=null;renderGrid();detail.innerHTML='<div class="studio-asset-detail-empty"><strong>素材已删除</strong><p>已嵌入文档的图片副本不会受到影响。</p></div>';}catch(error){status(String(error),true);}});
+   remove.addEventListener('click',async()=>{
+    if(!isCurrent()||!window.confirm('删除这张素材原件？已经插入文档的副本不会受影响。'))return;
+    try{
+     remove.disabled=true;await options.deleteAsset(choice.asset.id);if(disposed)return;
+     userRequest+=1;users=users.filter(item=>item.id!==choice.asset.id);cache.delete(choice.asset.id);
+     if(selected?.kind==='user'&&selected.asset.id===choice.asset.id){selected=null;request+=1;detail.innerHTML='<div class="studio-asset-detail-empty"><strong>素材已删除</strong><p>已嵌入文档的图片副本不会受到影响。</p></div>';}
+     renderGrid();
+    }catch(error){if(isCurrent())status(String(error),true);}finally{if(isCurrent())remove.disabled=false;}
+   });
    detail.append(remove);
+   try{let uri=cache.get(choice.asset.id);if(!uri){const file=await options.readUserAsset(choice.asset.id);if(!isCurrent())return;uri=(await prepareImage(file.bytes,file.name,'balanced')).uri;if(!isCurrent())return;cache.set(choice.asset.id,uri);}if(isCurrent())image.src=uri;}
+   catch(error){if(isCurrent())status('图片预览失败：'+String(error),true);}
   }
  }
- async function loadUsers(){try{users=await options.listUserAssets();if(!disposed)renderGrid();}catch(error){status('读取我的素材失败：'+String(error),true);}}
- $('import').addEventListener('click',async()=>{try{const item=await options.importAsset();if(!item)return;await loadUsers();setTab('mine');const found=users.find(asset=>asset.id===item.id);if(found)selectAsset({kind:'user',asset:found});status('已导入 '+item.name+'；可在不同文档中重复使用。');}catch(error){status(String(error),true);}});
+ async function loadUsers(){const version=++userRequest;try{const items=await options.listUserAssets();if(disposed||version!==userRequest)return false;users=items;renderGrid();return true;}catch(error){if(!disposed&&version===userRequest)status('读取我的素材失败：'+String(error),true);return false;}}
+ const importButton=$<HTMLButtonElement>('import');
+ importButton.addEventListener('click',async()=>{if(disposed||importButton.disabled)return;importButton.disabled=true;try{const item=await options.importAsset();if(disposed||!item)return;if(!await loadUsers()||disposed)return;setTab('mine');const found=users.find(asset=>asset.id===item.id);if(found)void selectAsset({kind:'user',asset:found});status('已导入 '+item.name+'；可在不同文档中重复使用。');}catch(error){status(String(error),true);}finally{if(!disposed)importButton.disabled=false;}});
  $('search').addEventListener('input',renderGrid);$('category').replaceChildren(...ASSET_CATEGORIES.map(value=>{const option=document.createElement('option');option.value=value;option.textContent=value;return option;}));
  $('category').addEventListener('change',()=>{category=$<HTMLSelectElement>('category').value;renderGrid();});
  host.querySelectorAll<HTMLButtonElement>('[data-asset-tab]').forEach(button=>button.addEventListener('click',()=>setTab(button.dataset.assetTab as 'builtin'|'mine'|'document')));
  renderGrid();void loadUsers();
- return ()=>{disposed=true;request+=1;thumbObserver?.disconnect();thumbObserver=null;cache.clear();};
+ return ()=>{disposed=true;request+=1;userRequest+=1;thumbObserver?.disconnect();thumbObserver=null;cache.clear();};
 }

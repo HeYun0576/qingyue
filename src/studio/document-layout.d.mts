@@ -4,5 +4,9 @@ export type DocumentCard={start:number;end:number;raw:string;kind:string;info:st
 export type LayoutOperation={type:'move';index:number;to:number}|{type:'replace';index:number;snippet:string}|{type:'delete';index:number}|{type:'insert';index:number|null;snippet:string};
 export function scanDocument(source:string,parse:ParseDocument):DocumentCard[];
 export function arrangeDocument(source:string,parse:ParseDocument,operation:LayoutOperation):{source:string;selected:number};
-export const DOCUMENT_TEMPLATES:readonly {id:string;name:string;description:string;body:string}[];
-export const BLOCK_TEMPLATES:readonly {name:string;body:string}[];
+export function composeTemplateBlocks(blocks:readonly {body:string}[]):string;
+export type DocumentTemplate={id:string;name:string;category:string;description:string;body:string;structure?:string[];tags?:string[]};
+export type BlockTemplate={id:string;name:string;category:string;description:string;body:string};
+export const TEMPLATE_CATEGORIES:readonly string[];
+export const DOCUMENT_TEMPLATES:readonly DocumentTemplate[];
+export const BLOCK_TEMPLATES:readonly BlockTemplate[];

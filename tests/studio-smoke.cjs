@@ -6,8 +6,8 @@ process.env.QINGYUE_EDITION='studio';
 const fixture=path.join(profile,'studio.md');fs.writeFileSync(fixture,'# Studio fixture\n\nRead and create.\n');
 process.argv.splice(1,process.argv.length-1,fixture);
 let finished=false;
-function finish(error){if(finished)return;finished=true;if(error)console.error(error);else console.log('Studio smoke passed: component creation, inline edit, multi-parameter calculator, document reorder, save and source preservation');app.exit(error?1:0);}
-const timer=setTimeout(()=>finish(new Error('Studio smoke timeout')),150000);
+function finish(error){if(finished)return;finished=true;if(error)console.error(error);else console.log('Studio smoke passed: component creation, template drag/drop and draft guards, full-document previews, inline edit, multi-parameter calculator, document reorder, save and source preservation');app.exit(error?1:0);}
+const timer=setTimeout(()=>finish(new Error('Studio smoke timeout')),200000);
 app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-load',async()=>{
   try {
     const run=async js=>{try{return await win.webContents.executeJavaScript(js);}catch(error){throw new Error('Renderer script failed: '+js+'\n'+String(error));}};
@@ -41,11 +41,38 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     assert.equal(await run("document.querySelectorAll('#preview .qy-rich-error').length"),0);
     await wait("document.querySelectorAll('#preview .qy-calculator-input input').length===3");
     await run("document.querySelector('#studio-arrange-button').click()");
+    await wait("!!document.querySelector('#studio-template-arranger')&&!document.querySelector('#utility-modal').hidden");
+    assert.ok(await run("document.querySelectorAll('.studio-template-card').length>=9&&document.querySelector('#studio-template-preview').textContent.includes('行动清单')"));
+    await run("(()=>{document.querySelector('[data-template-tab=build]').click();window.qyTemplateCount=document.querySelectorAll('.studio-template-block-card').length;const transfer=new DataTransfer();transfer.setData('application/x-qy-template-module','code');document.querySelectorAll('.studio-template-block-card')[1].dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}))})()");
+    assert.equal(await run("document.querySelectorAll('.studio-template-block-card').length-window.qyTemplateCount"),1,'one drop inserts one module');
+    assert.equal(await run("document.querySelectorAll('.studio-template-block-card')[1].querySelector('strong').textContent"),'代码示例','drop keeps target position');
+    await run("(()=>{window.qyTemplateMoved=document.querySelectorAll('.studio-template-block-card')[1].dataset.blockId;const transfer=new DataTransfer();transfer.setData('application/x-qy-template-block',window.qyTemplateMoved);document.querySelector('.studio-template-block-card').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}))})()");
+    assert.ok(await run("document.querySelector('.studio-template-block-card').dataset.blockId===window.qyTemplateMoved&&document.querySelectorAll('.studio-template-block-card').length===window.qyTemplateCount+1"),'move is not repeated by the parent drop target');
+    await run("(()=>{window.qyTemplateConfirm=window.confirm;window.qyTemplatePrompts=0;window.confirm=()=>{window.qyTemplatePrompts++;return false};const name=document.querySelector('#studio-template-name');name.value='模板回归草稿';name.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#studio-template-from-current').click()})()");
+    assert.ok(await run("window.qyTemplatePrompts===1&&document.querySelector('#studio-template-name').value==='模板回归草稿'"),'cancel import preserves unsaved template');
+    await run("(()=>{const body=document.querySelector('#studio-template-block-editor textarea');body.value='    const sample = 1;';body.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await wait("document.querySelector('#studio-template-builder-document pre code')?.textContent.includes('const sample = 1;')");
+    await run("(()=>{document.querySelector('#studio-template-save').click()})()");
+    assert.ok(await run("JSON.parse(localStorage.getItem('qingyue-studio-custom-templates-v1')).some(item=>item.name==='模板回归草稿'&&item.body.startsWith('    const sample = 1;'))"),'saving preserves indented Markdown code');
+    await run("(()=>{document.querySelector('[data-template-tab=build]').click();const name=document.querySelector('#studio-template-name');name.value='尚未保存的新名字';name.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-template-tab=use]').click();const card=[...document.querySelectorAll('.studio-template-card')].find(item=>item.querySelector('h3').textContent==='模板回归草稿');[...card.querySelectorAll('button')].find(button=>button.textContent==='编辑').click()})()");
+    assert.ok(await run("window.qyTemplatePrompts===2&&document.querySelector('#studio-template-name').value==='尚未保存的新名字'"),'cancel loading another template preserves draft');
+    await run("document.querySelector('#studio-template-use').click()");
+    assert.ok(await run("window.qyTemplatePrompts===3&&document.querySelector('#studio-template-name').value==='尚未保存的新名字'"),'cancel using the previewed template preserves draft');
+    await run("(()=>{const card=document.querySelector('.studio-template-card');[...card.querySelectorAll('button')].find(button=>button.textContent==='直接套用').click()})()");
+    assert.ok(await run("window.qyTemplatePrompts===4&&document.querySelector('#studio-template-name').value==='尚未保存的新名字'"),'cancel using a gallery card preserves draft');
+    await run("(()=>{window.confirm=()=>true;document.querySelector('[data-template-tab=build]').click();document.querySelector('#studio-template-from-current').click()})()");
+    await wait("document.querySelector('#studio-template-builder-document').textContent.includes('Read and create.')&&!!document.querySelector('#studio-template-builder-document .qy-chart-canvas svg')");
+    await run("(()=>{document.querySelector('#utility-close').click();window.confirm=window.qyTemplateConfirm;document.querySelector('#studio-arrange-button').click()})()");
+    await wait("!!document.querySelector('#studio-template-arranger')&&!document.querySelector('#utility-modal').hidden");
+    await run("(()=>{document.querySelector('#studio-template-arranger').click()})()");
     await wait("!!document.querySelector('#studio-arrange-apply')&&!document.querySelector('#utility-modal').hidden");
+    await wait("document.querySelector('#studio-arrange-render').textContent.includes('Read and create.')&&!!document.querySelector('#studio-arrange-render .qy-chart-canvas svg')");
     await run("document.querySelector('#studio-arrange-list [data-index=\"1\"]').click();const text=document.querySelector('#studio-arrange-text');text.value='Unapplied edit';text.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#studio-arrange-down').click()");
     assert.equal(await run("document.querySelector('#studio-arrange-apply').disabled"),true);
+    assert.ok(await run("document.querySelector('#studio-arrange-render').textContent.includes('Read and create.')&&!!document.querySelector('#studio-arrange-render .qy-chart-canvas svg')"),'selection and pending text keep the committed full draft visible');
     await run("document.querySelector('#studio-arrange-discard').click();document.querySelector('#studio-arrange-down').click()");
     await wait("document.querySelector('#studio-arrange-apply')?.disabled===false");
+    await wait("(()=>{const preview=document.querySelector('#studio-arrange-render'),text=preview.textContent;return text.includes('Read and create.')&&text.indexOf('Updated chart')<text.indexOf('Read and create.')&&!!preview.querySelector('.qy-chart-canvas svg')})()");
     await run("document.querySelector('#studio-arrange-apply').click()");
     await wait("document.querySelector('#utility-modal').hidden");
     await run("document.querySelector('#save-button').click()");

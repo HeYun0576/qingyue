@@ -2445,7 +2445,7 @@ function applyStudioMarkdownAction(action:string){
   }else if(action==='mermaid'){
     insertStudioMarkdown(fence+'mermaid\nflowchart TD\n  A[开始] --> B[处理任务]\n  B --> C{是否完成？}\n  C -->|是| D[结束]\n  C -->|否| B\n'+fence);
   }else if(action==='math'){
-    const value=selected||'在这里输入公式';insertStudioMarkdown('$\n'+value+'\n$',selected?'':value);
+    const value=selected||'x^2 + y^2 = z^2';insertStudioMarkdown('\n\n$$\n'+value+'\n$$\n\n',selected?'':value);
   }else if(action==='divider'){
     insertStudioMarkdown('\n\n---\n\n');
   }else if(action==='image'){
@@ -2459,7 +2459,7 @@ function applyStudioMarkdownAction(action:string){
 function mountStudioMarkdownToolbar(){
   if(!__STUDIO__)return;
   const pane=document.querySelector<HTMLElement>('.editor-pane');if(!pane||pane.querySelector('#studio-markdown-toolbar'))return;
-  const markup='<div class="studio-markdown-toolbar" id="studio-markdown-toolbar" hidden aria-label="Markdown 快速插入工具"><span class="studio-markdown-toolbar-label">快速插入</span><button type="button" data-md-action="heading">标题</button><button type="button" data-md-action="bold">加粗</button><button type="button" data-md-action="italic">斜体</button><button type="button" data-md-action="quote">引用</button><button type="button" data-md-action="list">列表</button><button type="button" data-md-action="task">任务</button><button type="button" data-md-action="table">表格</button><button type="button" data-md-action="link">链接</button><button type="button" data-md-action="image">图片</button><details class="studio-md-tool-menu"><summary>更多 ▾</summary><div class="studio-md-tool-popover"><button type="button" data-md-action="ordered">编号列表</button><button type="button" data-md-action="code">代码块</button><button type="button" data-md-action="mermaid">流程图</button><button type="button" data-md-action="math">数学公式</button><button type="button" data-md-action="divider">分隔线</button><button type="button" data-md-action="component">富组件</button><button type="button" data-md-action="assets">素材库</button></div></details><details class="studio-md-tool-menu studio-md-help"><summary>语法速查</summary><div class="studio-md-help-content"><div><code># 标题</code><span>用 # 数量控制层级</span></div><div><code>**文字**</code><span>加粗强调</span></div><div><code>*文字*</code><span>斜体强调</span></div><div><code>&gt; 引用</code><span>引用原话或提示</span></div><div><code>- 项目</code><span>无序列表</span></div><div><code>1. 项目</code><span>有序列表</span></div><div><code>- [ ] 任务</code><span>可勾选任务</span></div><div><code>| A | B |</code><span>表格</span></div><div><code>[文字](链接)</code><span>超链接</span></div><div><code>&#96;&#96;&#96;</code><span>代码块</span></div><div><code>$ 公式 $</code><span>数学公式</span></div><div><code>&#96;&#96;&#96;mermaid</code><span>流程图与时序图</span></div></div></details></div>';
+  const markup='<div class="studio-markdown-toolbar" id="studio-markdown-toolbar" hidden aria-label="Markdown 快速插入工具"><span class="studio-markdown-toolbar-label">快速插入</span><button type="button" data-md-action="heading">标题</button><button type="button" data-md-action="bold">加粗</button><button type="button" data-md-action="italic">斜体</button><button type="button" data-md-action="quote">引用</button><button type="button" data-md-action="list">列表</button><button type="button" data-md-action="task">任务</button><button type="button" data-md-action="table">表格</button><button type="button" data-md-action="link">链接</button><button type="button" data-md-action="image">图片</button><details class="studio-md-tool-menu"><summary>更多 ▾</summary><div class="studio-md-tool-popover"><button type="button" data-md-action="ordered">编号列表</button><button type="button" data-md-action="code">代码块</button><button type="button" data-md-action="mermaid">流程图</button><button type="button" data-md-action="math">数学公式</button><button type="button" data-md-action="divider">分隔线</button><button type="button" data-md-action="component">富组件</button><button type="button" data-md-action="assets">素材库</button></div></details><details class="studio-md-tool-menu studio-md-help"><summary>语法速查</summary><div class="studio-md-help-content"><div><code># 标题</code><span>用 # 数量控制层级</span></div><div><code>**文字**</code><span>加粗强调</span></div><div><code>*文字*</code><span>斜体强调</span></div><div><code>&gt; 引用</code><span>引用原话或提示</span></div><div><code>- 项目</code><span>无序列表</span></div><div><code>1. 项目</code><span>有序列表</span></div><div><code>- [ ] 任务</code><span>可勾选任务</span></div><div><code>| A | B |</code><span>表格</span></div><div><code>[文字](链接)</code><span>超链接</span></div><div><code>&#96;&#96;&#96;</code><span>代码块</span></div><div><code>$x^2$ 或 $$x^2$$</code><span>数学公式</span></div><div><code>&#96;&#96;&#96;mermaid</code><span>流程图与时序图</span></div></div></details></div>';
   pane.insertAdjacentHTML('afterbegin',markup);
   pane.querySelectorAll<HTMLButtonElement>('[data-md-action]').forEach(button=>button.addEventListener('click',()=>{
     applyStudioMarkdownAction(button.dataset.mdAction||'');
@@ -2565,7 +2565,7 @@ async function showStudioTemplateStudio(){
       currentDocument:()=>{
         const tab=activeTab();
         if(!tab?.model||!markdownDocument||currentDocumentKind!=='text')return null;
-        return {name:tab.name||'当前文档.md',body:tab.model.getValue()};
+        return {name:tab.name||'当前文档.md',body:textWithAssets(tab)};
       },
       openDocumentArranger:()=>showStudioDocumentDesigner(),
       registerExit:guard=>{activeStudioExit=guard;},
@@ -2717,9 +2717,10 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     content.innerHTML = `<div class="creative-toolbar"><span>本地离线白板</span><label class="whiteboard-tool-lock"><input id="whiteboard-tool-lock" type="checkbox" checked disabled> 连续使用当前工具</label><button class="button ghost" id="whiteboard-new" disabled>清空</button>${__STUDIO__&&studioTab?'<button class="button ghost" id="studio-whiteboard-insert" disabled>'+(binding?'更新文档中的白板':'插入可编辑白板')+'</button><label class="whiteboard-tool-lock">背景 <input type="color" id="studio-whiteboard-background" value="#ffffff" disabled aria-label="白板背景颜色"></label>'+(binding?'':'<button class="button ghost" id="studio-whiteboard-snapshot" disabled>仅插入快照</button>'):''}<button class="button primary" id="whiteboard-save" disabled><i class="codicon codicon-save"></i> 保存白板</button></div><div class="creative-host excalidraw-host" id="whiteboard-host"><div class="creative-loading">正在载入白板组件…</div></div>`;
     const host = content.querySelector<HTMLElement>('#whiteboard-host')!;
     host.dataset.sceneReady='false';
-    if(__STUDIO__){
+    const sidebar=__STUDIO__?document.createElement('aside'):null;
+    if(sidebar){
       const layout=document.createElement('div');layout.className='studio-scene-layout';
-      const sidebar=document.createElement('aside');sidebar.className='studio-scene-properties';
+      sidebar.className='studio-scene-properties';
       sidebar.innerHTML='<div class="studio-board-tabs"><button type="button" data-board-tab="properties" aria-pressed="true">画布属性</button><button type="button" data-board-tab="library" aria-pressed="false">素材库</button></div><section id="studio-board-properties"><h3><i class="codicon codicon-settings"></i> 画布属性</h3><div class="studio-scene-summary"><span>元素数量</span><strong id="studio-board-count">0</strong><span>当前选中</span><strong id="studio-board-selection">未选择</strong></div><h4>画布设置</h4><div id="studio-board-options"></div><p class="studio-hint">本地离线白板。使用画布原生工具编辑形状、文字、连线及样式；可保存源文件或插入可编辑场景。</p></section><section id="studio-board-library" hidden><div class="studio-board-library-head"><h3>白板模块库</h3><p>选择一个标准结构添加到画布，所有形状和文字都可以继续编辑。</p><input id="studio-board-library-search" type="search" placeholder="搜索流程、分析、教学、拓扑等素材" aria-label="搜索白板素材"></div><div id="studio-board-library-list" class="studio-board-library-list"></div></section>';
       host.before(layout);layout.append(host,sidebar);
       const options=sidebar.querySelector('#studio-board-options')!;
@@ -2741,13 +2742,14 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     const ReactModule: any = await import('react');
     const ReactDomModule: any = await import('react-dom/client');
     const ExcalidrawModule: any = await import('@excalidraw/excalidraw');
-    const whiteboardAssets = await import('./studio/whiteboard-assets.mjs');
+    const whiteboardAssets = __STUDIO__?await import('./studio/whiteboard-assets.mjs'):null;
     if(!host.isConnected||utilityModal.hidden)return;
     if(binding&&(activeTab()!==studioTab||studioTab?.model?.getVersionId()!==boundVersion))throw Error('文档已变化，请重新打开源白板');
     const root = ReactDomModule.createRoot(host);
     let currentScene = scene;
     let api: any = null;
 
+    if(sidebar&&whiteboardAssets){
     const setBoardTab=(tab:string)=>{
       sidebar.querySelectorAll<HTMLButtonElement>('[data-board-tab]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.boardTab===tab)));
       const properties=sidebar.querySelector<HTMLElement>('#studio-board-properties'),library=sidebar.querySelector<HTMLElement>('#studio-board-library');
@@ -2783,6 +2785,7 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     };
     sidebar.querySelector<HTMLInputElement>('#studio-board-library-search')?.addEventListener('input',renderBoardLibrary);
     renderBoardLibrary();
+    }
 
     let sceneReady=false,disposed=false,readyFrame=0;
     const sceneFingerprint=()=>JSON.stringify([api?.getSceneElements()?.map((e:any)=>[e.id,e.version,e.versionNonce,e.isDeleted]),api?.getAppState()?.viewBackgroundColor,Object.keys(api?.getFiles?.()||{}).sort()]);let savedFingerprint='';
@@ -3191,9 +3194,10 @@ async function showStudioAssetLibrary(){
       insertDocument:async(choice)=>{
         const tab=activeTab(),model=tab?.model;
         if(!tab||!model||!markdownDocument||currentDocumentKind!=='text'||tab.largeMode)throw Error('请先打开一份普通 Markdown 文档');
+        const version=model.getVersionId(),libraryCleanup=activeUtilityCleanup;
         const bytes=choice.kind==='builtin'?new TextEncoder().encode(choice.asset.svg):(await window.qingyue.readStudioAsset(choice.asset.id)).bytes;
-        const prepared=await prepareImage(bytes,choice.asset.name,'balanced');
-        if(activeTab()!==tab||editor.getModel()!==model)throw Error('当前文档已切换，请重新选择插入位置');
+        const prepared=await prepareImage(bytes,choice.kind==='builtin'?choice.asset.name+'.svg':choice.asset.name,'balanced');
+        if(activeTab()!==tab||editor.getModel()!==model||model.getVersionId()!==version||activeUtilityCleanup!==libraryCleanup||utilityModal.hidden)throw Error('文档或素材库已变化，请重新选择插入位置');
         const range=editor.getSelection()||new monaco.Range(1,1,1,1);
         const start=model.getOffsetAt(range.getStartPosition()),end=model.getOffsetAt(range.getEndPosition()),body=model.getValue();
         const prefix=body.slice(0,start).trim()?'\n\n':'';
@@ -3201,9 +3205,10 @@ async function showStudioAssetLibrary(){
         const alt=assetAlt(choice.asset.name);
         const markdown=prefix+'!['+alt+']['+prepared.id+']'+suffix;
         const assets=new Map(tab.embeddedAssets||[]);
-        addEmbeddedAsset(assets,prepared.id,prepared.uri);tab.embeddedAssets=assets;
+        addEmbeddedAsset(assets,prepared.id,prepared.uri);
         editor.pushUndoStop();
         if(!editor.executeEdits('studio-insert-library-asset',[{range,text:markdown,forceMoveMarkers:true}]))throw Error('图片插入失败');
+        tab.embeddedAssets=assets;
         editor.pushUndoStop();setDirty(true);renderMarkdown();
       },
     });

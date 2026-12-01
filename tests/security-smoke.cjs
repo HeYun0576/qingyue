@@ -2,6 +2,7 @@ const {app,dialog}=require('electron'),fs=require('node:fs'),os=require('node:os
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'qy-security-'));app.setPath('userData',profile);process.env.QINGYUE_EDITION='studio';
 const doc=path.join(profile,'source.md'),fixture='# Original\n\nProtected source.\n';fs.writeFileSync(doc,fixture);process.argv.splice(1,process.argv.length-1,doc);
 let saveSelection=doc;const secret=path.join(profile,'unselected.md');fs.writeFileSync(secret,'private fixture');
+const project=path.join(profile,'project'),projectDoc=path.join(project,'read-only.md');fs.mkdirSync(project);fs.writeFileSync(projectDoc,'project fixture');
 let done=false;function finish(e){if(done)return;done=true;clearTimeout(timer);if(e)console.error(e);else console.log('Security smoke passed: trusted IPC, blocked top-level navigation, source export guard, static PDF');app.exit(e?1:0);}
 const timer=setTimeout(()=>finish(Error('security smoke timeout')),120000);
 app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load',async()=>{
@@ -16,6 +17,12 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   }
   assert.equal(await run("window.qingyue.writeFile({path:"+JSON.stringify(secret)+",content:'changed',encoding:'utf8'}).then(()=>false,()=>true)"),true);
   assert.equal(fs.readFileSync(secret,'utf8'),'private fixture');
+  await run("window.qingyue.openFolderDialog()");
+  assert.equal(await run("window.qingyue.readFile("+JSON.stringify(projectDoc)+").then(file=>file.content)"),'project fixture');
+  assert.equal(await run("window.qingyue.writeFile({path:"+JSON.stringify(projectDoc)+",content:'changed',encoding:'utf8'}).then(()=>false,()=>true)"),true,'Reading through a folder grant must not authorize writes');
+  assert.equal(fs.readFileSync(projectDoc,'utf8'),'project fixture');
+  const grants=JSON.parse(fs.readFileSync(path.join(app.getPath('userData'),'file-grants.json'),'utf8'));
+  assert.ok(!grants.files.some(file=>file.path===projectDoc&&file.writable),'Project read must not persist a write grant');
   const originalUrl=win.webContents.getURL();
   const destination=path.join(profile,'blocked-navigation.html');fs.writeFileSync(destination,'<!doctype html><h1>Blocked navigation</h1>');
   const localUrl=require('node:url').pathToFileURL(destination).href;
@@ -33,3 +40,4 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
  }catch(e){finish(e);}
 }));
 require('../electron/main.cjs');dialog.showSaveDialog=async()=>({canceled:false,filePath:saveSelection});
+dialog.showOpenDialog=async()=>({canceled:false,filePaths:[project]});

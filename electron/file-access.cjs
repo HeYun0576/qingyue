@@ -45,7 +45,13 @@ function createFileAccess(dataPath){
  async function folder(p){const actual=await realFolder(p);if(!folders.has(key(actual)))throw Error('请先选择文件夹');return actual;}
  async function saveSelection(p){const actual=await targetPath(p);outputs.set(key(actual),actual);while(outputs.size>200)outputs.delete(outputs.keys().next().value);return actual;}
  async function write(p){const actual=await targetPath(p);if(!outputs.has(key(actual))&&!files.get(key(actual))?.writable)throw Error('写入目标未授权，请先通过保存对话框选择');return actual;}
- async function opened(p){const actual=await read(p);if(grantFile(actual,true))await persist();return actual;}
+ async function opened(p){
+  const actual=await read(p);
+  // Reading a project descendant must not turn a folder's read grant into a
+  // persistent write grant. Only individually selected files become editable.
+  if(files.has(key(actual))&&grantFile(actual,true))await persist();
+  return actual;
+ }
  async function written(p,editable=true){const actual=await realFile(p);outputs.delete(key(actual));if(editable&&grantFile(actual,true))await persist();return actual;}
  async function recover(session,onMedia){
   if(!session||typeof session!=='object')return session;

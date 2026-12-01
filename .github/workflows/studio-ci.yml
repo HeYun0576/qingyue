@@ -61,6 +61,17 @@ jobs:
         run: pnpm exec electron tests/security-smoke.cjs
       - name: Studio component creation smoke
         run: pnpm exec electron tests/studio-smoke.cjs
+      - name: Studio template embedded-image roundtrip
+        run: pnpm exec electron tests/studio-template-assets-smoke.cjs
+      - name: Studio asset library persistence and portable documents
+        run: pnpm exec electron tests/studio-asset-library-smoke.cjs
+      - name: Upload asset library evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Studio-0.9-asset-library
+          path: release/studio-asset-library-audit/
+          if-no-files-found: warn
       - name: Studio editable whiteboard and mindmap scene smoke
         run: pnpm exec electron tests/studio-scenes-smoke.cjs
       - name: Legacy rich mindmap safe conversion smoke

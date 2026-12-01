@@ -22,7 +22,9 @@ function openCommand(executablePath) {
 }
 
 function applicationExecutableName(executablePath) {
-  return path.basename(path.resolve(executablePath)) || APP_EXE;
+  // Registry entries always contain Windows paths, including when generated
+  // or validated on a different host platform.
+  return path.win32.basename(path.win32.resolve(executablePath)) || APP_EXE;
 }
 
 function registryOperations(executablePath) {
@@ -61,7 +63,7 @@ function regString(value) {
 }
 
 function registrationFile(executablePath) {
-  const executable = path.resolve(executablePath);
+  const executable = path.win32.resolve(executablePath);
   const applicationExe = applicationExecutableName(executable);
   const command = openCommand(executable);
   const lines = ['Windows Registry Editor Version 5.00', ''];
@@ -134,7 +136,7 @@ async function importRegistry(content) {
 async function registerFileAssociations(executablePath) {
   await importRegistry(registrationFile(executablePath));
   await registerMarkdownShellNew();
-  return { registered: true, executablePath: path.resolve(executablePath) };
+  return { registered: true, executablePath: path.win32.resolve(executablePath) };
 }
 
 function markdownShellNewFile(setDefault = false) {
@@ -169,10 +171,10 @@ async function unregisterFileAssociations(executablePath = APP_EXE) {
 async function getAssociationStatus(executablePath) {
   try {
     const { stdout } = await runReg(['query', `${CLASSES}\\${PROG_ID}\\shell\\open\\command`, '/ve']);
-    const expected = path.resolve(executablePath).toLowerCase();
-    return { registered: stdout.toLowerCase().includes(expected), executablePath: path.resolve(executablePath) };
+    const expected = path.win32.resolve(executablePath).toLowerCase();
+    return { registered: stdout.toLowerCase().includes(expected), executablePath: path.win32.resolve(executablePath) };
   } catch {
-    return { registered: false, executablePath: path.resolve(executablePath) };
+    return { registered: false, executablePath: path.win32.resolve(executablePath) };
   }
 }
 

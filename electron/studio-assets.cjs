@@ -1,9 +1,43 @@
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const crypto=require('node:crypto');
+const {SaxesParser}=require('saxes');
 const MAX_IMAGE_BYTES=24*1024*1024;
 const ID=/^[a-f0-9]{64}$/;
 const MIME={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.bmp':'image/bmp','.svg':'image/svg+xml'};
+const SVG_NAMESPACE='http://www.w3.org/2000/svg';
+// Only static vector content is supported. Parse XML before checking values so
+// numeric entities, namespaces and malformed markup cannot evade these rules.
+const SVG_ELEMENTS=new Set(['svg','g','defs','desc','title','symbol','switch','path','rect','circle','ellipse','line','polyline','polygon','text','tspan','linearGradient','radialGradient','stop','clipPath','mask','pattern','marker']);
+const SVG_ATTRIBUTES=new Set(('id class role aria-label aria-labelledby aria-hidden x y x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio d points transform opacity fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset clip-rule clip-path mask marker marker-start marker-mid marker-end display visibility overflow color color-interpolation vector-effect paint-order shape-rendering text-rendering font-family font-size font-weight font-style font-variant font-stretch letter-spacing word-spacing text-anchor dominant-baseline alignment-baseline baseline-shift text-decoration textLength lengthAdjust dx dy rotate gradientUnits gradientTransform spreadMethod offset stop-color stop-opacity fx fy fr clipPathUnits maskUnits maskContentUnits patternUnits patternContentUnits patternTransform markerWidth markerHeight markerUnits refX refY orient').split(' '));
+const LOCAL_PAINT_URL=/^url\(\s*#[\w.-]+\s*\)$/i;
+function validStaticSvg(bytes){
+ try{
+  const source=new TextDecoder('utf-8',{fatal:true}).decode(bytes),parser=new SaxesParser({xmlns:true});
+  let depth=0,elements=0;
+  const reject=()=>{throw new Error('Unsupported SVG content');};
+  parser.on('error',reject);
+  parser.on('doctype',reject);
+  parser.on('processinginstruction',reject);
+  parser.on('xmldecl',declaration=>{if(declaration.version!=='1.0'||declaration.encoding&&!/^(?:utf-8|us-ascii)$/i.test(declaration.encoding))reject();});
+  parser.on('opentag',element=>{
+   depth+=1;elements+=1;
+   if(depth>64||elements>50000||depth===1&&element.local!=='svg'||!SVG_ELEMENTS.has(element.local)||element.uri!==''&&element.uri!==SVG_NAMESPACE)reject();
+   for(const attribute of Object.values(element.attributes)){
+    if(attribute.uri==='http://www.w3.org/2000/xmlns/')continue;
+    if(attribute.uri==='http://www.w3.org/XML/1998/namespace'&&['lang','space'].includes(attribute.local))continue;
+    if(attribute.uri||!SVG_ATTRIBUTES.has(attribute.name))reject();
+    const value=attribute.value.trim();
+    // Backslashes introduce CSS escapes; the supported static subset does not
+    // need them. Local paint servers remain available for gradients and masks.
+    if(value.includes('\\')||/url\s*\(/i.test(value)&&!LOCAL_PAINT_URL.test(value))reject();
+   }
+  });
+  parser.on('closetag',()=>{depth-=1;});
+  parser.write(source).close();
+  return elements>0&&depth===0;
+ }catch{return false;}
+}
 function safeName(value){return path.basename(String(value||'image')).replace(/[\x00-\x1f<>:"|?*]/g,'_').replace(/[\\/]/g,'_').trim().slice(0,96)||'image';}
 function validateImage(bytes,name){
  const ext=path.extname(name).toLowerCase(),mime=MIME[ext];
@@ -15,14 +49,13 @@ function validateImage(bytes,name){
  else if(mime==='image/gif')valid=['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString('ascii'));
  else if(mime==='image/webp')valid=bytes.length>=12&&bytes.subarray(0,4).toString('ascii')==='RIFF'&&bytes.subarray(8,12).toString('ascii')==='WEBP';
  else if(mime==='image/bmp')valid=bytes.subarray(0,2).toString('ascii')==='BM';
- else if(mime==='image/svg+xml'){
-  const source=bytes.toString('utf8');
-  valid=/<svg\b/i.test(source)&&!/<script\b|<style\b|<foreignObject\b|<iframe\b|javascript:|\son[a-z]+\s*=|style\s*=|(?:href|xlink:href)\s*=|url\s*\(/i.test(source);
- }
+ else if(mime==='image/svg+xml')valid=validStaticSvg(bytes);
  if(!valid)throw new Error('图片内容与文件扩展名不匹配，或 SVG 含有不安全内容');
  return mime;
 }
 function createStudioAssetStore(getUserDataDirectory,fileAccess){
+ let mutation=Promise.resolve();
+ function serialize(operation){const result=mutation.then(operation);mutation=result.catch(()=>{});return result;}
  const root=()=>path.join(getUserDataDirectory(),'studio-assets');
  const indexPath=()=>path.join(root(),'index.json');
  async function ensure(){await fs.mkdir(root(),{recursive:true});}
@@ -66,6 +99,6 @@ function createStudioAssetStore(getUserDataDirectory,fileAccess){
   const target=path.join(root(),id.slice(0,2),id+record.extension);
   await fs.rm(target,{force:true});await writeIndex(items.filter(item=>item.id!==id));return true;
  }
- return {list,importFile,read,remove};
+ return {list,importFile:source=>serialize(()=>importFile(source)),read,remove:id=>serialize(()=>remove(id))};
 }
 module.exports={createStudioAssetStore,validateImage,MAX_IMAGE_BYTES};

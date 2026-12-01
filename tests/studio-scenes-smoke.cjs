@@ -35,6 +35,12 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
     }
     await openCreative();
     await wait("document.querySelector('#whiteboard-host')?.dataset.sceneReady==='true'&&document.querySelector('#studio-whiteboard-insert')?.disabled===false&&!!document.querySelector('#whiteboard-host canvas')");
+    await run("document.querySelector('[data-board-tab=library]').click();const search=document.querySelector('#studio-board-library-search');search.value='三步标准流程';search.dispatchEvent(new Event('input',{bubbles:true}));");
+    assert.equal(await run("document.querySelector('#studio-board-library').hidden"),false);
+    assert.equal(await run("document.querySelectorAll('.studio-board-asset-card').length"),1);
+    await run("document.querySelector('.studio-board-asset-card').click()");
+    await wait("Number(document.querySelector('#studio-board-count')?.textContent)>1");
+    await run("document.querySelector('[data-board-tab=properties]').click()");
     // A genuine fixture is rendered by Excalidraw, not an injected snapshot.
     await run("document.querySelector('#studio-whiteboard-insert').click()");
     await wait("document.querySelector('#utility-modal').hidden&&!!document.querySelector('#preview img')");
@@ -73,6 +79,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
     const md=new(require('markdown-it'))({html:false}),parsed=splitEmbeddedAssets(output),bindings=sceneBindings(parsed.body,md.parse(parsed.body,{references:embeddedReferences(parsed.assets)}));
     assert.equal(bindings.length,2);assert.equal(bindings.find(b=>b.kind==='whiteboard').source.elements[0].id,'box1');assert.equal(bindings.find(b=>b.kind==='whiteboard').source.appState.viewBackgroundColor,'#f3d9a5');assert.equal(bindings.find(b=>b.kind==='mindmap').source.children[0].data.text,'Updated child');assert.equal(bindings.find(b=>b.kind==='mindmap').source.data.fontSize,20);
     assert.ok(parsed.assets.size>=1);assert.equal((output.match(/^\[qy-studio-scene-/gm)||[]).length,2);
+    assert.ok(bindings.find(b=>b.kind==='whiteboard').source.elements.some(e=>e.type==='text'&&e.text==='处理中'),'Library shapes must persist as editable Excalidraw elements');
     fs.mkdirSync(evidence,{recursive:true});fs.writeFileSync(path.join(evidence,'creative.md'),output);
     fs.writeFileSync(path.join(evidence,'preview.png'),(await win.webContents.capturePage()).toPNG());
     fs.writeFileSync(path.join(evidence,'README.txt'),'Synthetic Studio-created whiteboard and mind map, with standard Markdown snapshots and bounded editable source definitions. No production data.\n');

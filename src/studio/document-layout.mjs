@@ -1,10 +1,21 @@
 import {sceneCandidates} from './scenes.mjs';
+import {splitEmbeddedAssets,serializeEmbeddedAssets,addEmbeddedAsset} from '../../electron/embedded-assets.mjs';
 // The draft is a reversible source transformation, not an HTML-to-Markdown converter.
 const editable=new Set(['heading_open','paragraph_open','bullet_list_open','ordered_list_open','blockquote_open','table_open','fence','code_block','hr']);
 const rich=new Set(['echarts','graph','dashboard','qingyue-ui','svg']);
 const normal=s=>s.replace(/\r\n?/g,'\n');
 const stripTail=s=>s.replace(/(?:\n[ \t]*)+$/,'');
 const MAX_SOURCE=1024*1024,MAX_BLOCKS=500;
+export function composeTemplateBlocks(blocks){
+  const assets=new Map();
+  const bodies=blocks.map(block=>{
+    const parsed=splitEmbeddedAssets(block.body);
+    for(const [id,uri] of parsed.assets)addEmbeddedAsset(assets,id,uri);
+    // Leading indentation can be Markdown code; remove only blank separator lines.
+    return normal(parsed.body).replace(/^(?:[ \t]*\n)+/,'').replace(/(?:\n[ \t]*)+$/,'');
+  }).filter(body=>body.trim());
+  return serializeEmbeddedAssets(bodies.join('\n\n')+'\n',assets);
+}
 function validateSize(source){if(new TextEncoder().encode(source).length>MAX_SOURCE)throw Error('文档编排最多支持 1 MiB 正文');}
 function closedFence(raw){
   const lines=raw.split('\n'),a=lines[0].match(/^ {0,3}(\x60{3,}|~{3,})/),b=lines.at(-1).match(/^ {0,3}(\x60{3,}|~{3,})[ \t]*$/);
@@ -98,7 +109,6 @@ export function arrangeDocument(source,parse,operation){
   return {source:check(candidate,parse,expected),selected};
 }
 
-const fence=(kind,json)=>String.fromCharCode(96).repeat(3)+kind+'\n'+JSON.stringify(json,null,2)+'\n'+String.fromCharCode(96).repeat(3);
 const fence=String.fromCharCode(96).repeat(3);
 const doc=(id,name,category,description,structure,body,tags=[])=>({id,name,category,description,structure,tags,body:body.trim()+'\n'});
 export const TEMPLATE_CATEGORIES=['全部','项目管理','产品研发','数据分析','教学研究','会议协作','个人知识'];
