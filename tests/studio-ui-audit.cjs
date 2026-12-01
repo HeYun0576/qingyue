@@ -52,6 +52,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   await capture('06-composer-preview','生成图表预览，寻找插入操作','#studio-insert-button');
   win.setContentSize(920,650);await delay(450);
   await capture('07-composer-compact','小屏幕工作台与操作可达性','#studio-insert-button');
+  if(!await run("(()=>{const p=document.querySelector('#studio-preview'),s=p?.querySelector('.qy-chart-canvas svg');if(!p||!s)return false;const a=p.getBoundingClientRect(),b=s.getBoundingClientRect();return Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>=120&&document.querySelector('#studio-existing-select').getBoundingClientRect().width>0})()"))throw Error('Compact chart preview itself must remain visible and existing components selectable');
   await close();win.setContentSize(1440,900);await delay(300);
   await click('#studio-arrange-button');await wait("!!document.querySelector('#studio-arrange-apply')");
   await capture('08-arrange','文档编排、块模板与预览','#studio-arrange-apply');
@@ -60,6 +61,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   await capture('09-publisher-default','出版参数配置，观察默认预览和主操作','#studio-pub-preview');
   await click('#studio-pub-preview');await wait("!!document.querySelector('#studio-pub-frame').srcdoc&&!document.querySelector('[data-pub-format=pdf]').disabled");
   await capture('10-publisher-preview','完成出版预览与导出选择','[data-pub-format=pdf]');
+  if(!await run("(()=>{const a=document.querySelector('#studio-pub-viewport').getBoundingClientRect(),b=document.querySelector('#studio-pub-page-stage').getBoundingClientRect();return b.width<=a.width&&b.height<=a.height&&document.querySelector('#studio-pub-zoom').textContent.includes('%')})()"))throw Error('Fit-page publication preview exceeds its viewport');
   await close();
   await click('#creative-button');await capture('11-creative-menu','白板、导图等创作入口');
   await close();

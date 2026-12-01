@@ -78,7 +78,7 @@ function exportButton(root: HTMLElement, label: string, callback: () => Promise<
   button.type='button';button.addEventListener('click',()=>{button.disabled=true;void callback().catch(e=>{button.title=String(e);button.textContent='导出失败';}).finally(()=>button.disabled=false);});root.append(button);
 }
 function svgUri(source: string) { return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(source); }
-async function renderBlock(root: HTMLElement, host: HTMLElement, kind: string, source: string, theme: string, width: number) {
+async function renderBlock(root: HTMLElement, host: HTMLElement, kind: string, source: string, theme: string, width: number, previewViewport?:HTMLElement) {
   if (kind==='svg') {
     if (source.length>512*1024) throw new Error('SVG 超过 512 KiB');
     const uri=svgUri(safeSvg(source)), image=node('img');image.src=uri;image.alt='SVG 矢量图';image.loading='lazy';host.append(image);
@@ -91,16 +91,24 @@ async function renderBlock(root: HTMLElement, host: HTMLElement, kind: string, s
   const echarts=await echartsModule;
   if (!host.isConnected || !root.contains(host)) return;
   const canvas=node('div',undefined,'qy-chart-canvas'); host.append(canvas);
-  const chart=echarts.init(canvas,theme==='dark'?'dark':undefined,{renderer:'svg',width:Math.max(300,host.clientWidth||width),height:360});
-  let frame=0,lastWidth=Math.max(300,host.clientWidth||width);
+  // A Studio workbench may explicitly provide its fixed-height preview
+  // viewport. Reading and publication retain the original 360px height.
+  const desiredHeight=()=>previewViewport?Math.max(148,Math.min(360,previewViewport.clientHeight-22)):360;
+  let lastHeight=desiredHeight(),lastWidth=Math.max(300,host.clientWidth||width);
+  if(previewViewport){canvas.style.minHeight=lastHeight+'px';canvas.style.height=lastHeight+'px';}
+  const chart=echarts.init(canvas,theme==='dark'?'dark':undefined,{renderer:'svg',width:lastWidth,height:lastHeight});
+  let frame=0;
   const resize=new ResizeObserver(()=>{
     if(frame)return;
     frame=requestAnimationFrame(()=>{
-      frame=0;const next=canvas.clientWidth;
-      if(next>0&&next!==lastWidth&&!chart.isDisposed()){lastWidth=next;chart.resize({width:next,height:360});}
+      frame=0;const next=canvas.clientWidth,height=desiredHeight();
+      if(next>0&&(next!==lastWidth||height!==lastHeight)&&!chart.isDisposed()){
+        lastWidth=next;lastHeight=height;if(previewViewport){canvas.style.minHeight=height+'px';canvas.style.height=height+'px';}
+        chart.resize({width:next,height});
+      }
     });
   });
-  try {chart.setOption(options as EChartsOption,{notMerge:true,lazyUpdate:false});resize.observe(canvas);}
+  try {chart.setOption(options as EChartsOption,{notMerge:true,lazyUpdate:false});resize.observe(canvas);if(previewViewport)resize.observe(previewViewport);}
   catch(error){resize.disconnect();if(frame)cancelAnimationFrame(frame);chart.dispose();throw error;}
   register(root,()=>{resize.disconnect();if(frame)cancelAnimationFrame(frame);if(!chart.isDisposed())chart.dispose();});
   const imageUri=()=>chart.getDataURL({type:'svg',excludeComponents:['toolbox']});
@@ -112,7 +120,7 @@ async function renderBlock(root: HTMLElement, host: HTMLElement, kind: string, s
     await saveImage(bitmap.toDataURL('image/png'),'png');
   });
 }
-export async function renderRichBlocks(root: HTMLElement, theme: string) {
+export async function renderRichBlocks(root: HTMLElement, theme: string,previewViewport?:HTMLElement) {
   const blocks=[...root.querySelectorAll<HTMLElement>(kinds.map(k=>'pre code.language-'+k).join(','))];
   const pending: Promise<void>[]=[];
   for(const [index,code] of blocks.entries()) {
@@ -125,7 +133,7 @@ export async function renderRichBlocks(root: HTMLElement, theme: string) {
     if(index>=32){attachError(host,new Error('每篇文档最多渲染 32 个富图表'),source);pre.replaceWith(host);continue;}
     pre.replaceWith(host);
     const width=Math.max(320,root.clientWidth||720);
-    const task=renderBlock(root,host,kind,source,theme,width).catch(error=>{if(root.contains(host))attachError(host,error,source);});
+    const task=renderBlock(root,host,kind,source,theme,width,previewViewport).catch(error=>{if(root.contains(host))attachError(host,error,source);});
     pending.push(task);
   }
   await Promise.all(pending);

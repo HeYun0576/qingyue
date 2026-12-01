@@ -2212,7 +2212,7 @@ function showShortcutManager() {
   });
 }
 
-type StudioBlockContext={kind:string;line:number;summary:string;editing?:boolean;action?:HTMLButtonElement};
+type StudioBlockContext={kind:string;line:number;summary:string;editing?:boolean;format?:boolean;action?:HTMLButtonElement};
 let studioInspectorOpen=true,studioBlockContext:StudioBlockContext|null=null;
 function setStudioHome(open:boolean){
  if(!__STUDIO__)return;
@@ -2239,6 +2239,7 @@ function showStudioBlock(block:StudioBlockContext|null){
  q('kind').textContent=block?block.kind+' · 第 '+block.line+' 行':'文档';
  q('summary').textContent=block?.summary||'双击正文，或选择图表、导图以编辑当前内容。';
  q('text-actions').hidden=!block?.editing;
+ for(const button of q('text-actions').querySelectorAll<HTMLButtonElement>('button[data-studio-inspector-action]'))if(!['apply','cancel'].includes(button.dataset.studioInspectorAction||''))button.disabled=block?.format===false;
  q('component').hidden=!block?.action;
  q('source').hidden=!block;
 }
@@ -2317,7 +2318,7 @@ async function decorateStudioVisual(generation:number){
     const parse=(value:string)=>md.parse(value,{references:embeddedReferences(tab.embeddedAssets)});
     studioVisualController=mountStudioVisualEditor(preview,{
       source,parse,isCurrent:()=>studioVisualEnabled&&activeTab()===tab&&editor.getModel()===model&&model.getVersionId()===version,
-      selected:target=>showStudioBlock(target?{kind:({heading:'标题',paragraph:'正文',list:'列表项',cell:'表格单元格',image:'图片说明'} as const)[target.kind],line:target.line,summary:target.runs.map(r=>r.text).join('').slice(0,180),editing:true}:null),
+      selected:target=>showStudioBlock(target?{kind:({heading:'标题',paragraph:'正文',list:'列表项',cell:'表格单元格',image:'图片说明'} as const)[target.kind],line:target.line,summary:target.runs.map(r=>r.text).join('').slice(0,180),editing:true,format:target.kind!=='image'}:null),
       apply:(target,runs)=>{
         if(activeTab()!==tab||editor.getModel()!==model||model.getVersionId()!==version)throw Error('文档已变化，未覆盖原文；请取消后重新编辑');
         const edit=applyVisualTextEdit(source,parse,target,runs);if(edit.source===source)return;

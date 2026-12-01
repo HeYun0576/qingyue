@@ -144,3 +144,35 @@
  .studio-scene-layout{grid-template-columns:minmax(0,1fr) 174px;gap:6px}
  .studio-scene-properties{padding:9px}
 }
+
+/* Screenshot-driven polish: keep the shared shell legible beneath the
+   workbench, with modal input isolation still enforced. */
+.app-shell[data-studio="true"] #utility-modal[data-studio-workbench]:not([hidden]){background:color-mix(in srgb,var(--surface-soft) 16%,transparent)}
+.app-shell[data-studio="true"]:has(#utility-modal[data-studio-workbench]:not([hidden])) [data-studio-nav="document"].active{background:transparent;color:var(--text-secondary);font-weight:400}
+.app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] #studio-preview .qy-rich-block{margin:0;padding:8px;box-sizing:border-box;background:var(--surface)}
+.app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] #studio-preview>.studio-rendered{padding:0!important;margin:0!important}
+.app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] #studio-preview .qy-rich-export{display:none!important}
+.studio-compact-existing{display:none!important}
+.app-shell[data-studio="true"] #utility-title:focus{outline:none}
+@media(max-width:1100px){
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-layout{grid-template-rows:auto minmax(0,1fr)}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-library{display:flex;flex-wrap:nowrap;gap:8px;align-items:center;max-height:none;min-height:42px;padding:5px 7px;overflow:hidden}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-library>h3,
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-library-search,
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-component-list,
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-chart-gallery{display:none!important}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-library-actions{display:flex;flex:1 1 0;flex-wrap:nowrap;gap:5px;min-width:0;max-height:44px;overflow:auto;margin:0;align-items:center}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-library-actions button{font-size:11px;white-space:nowrap;flex:none;padding:6px}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-compact-existing{display:flex!important;flex:0 0 180px;min-width:0;align-items:center;gap:6px;font-size:11px;white-space:nowrap}
+ .studio-compact-existing select{height:30px;padding:2px 5px!important;font-size:11px!important;min-width:0}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-preview-section{padding:8px;gap:4px;overflow:hidden}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-preview-section .studio-panel-heading{min-height:24px;margin:0}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-preview-section .studio-style-presets{flex:0 0 auto;margin:0;padding:5px 0 0}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-style-presets h3{display:none}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-palette-list{display:flex;gap:4px;flex-wrap:nowrap;overflow:auto}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-palette-list button{min-width:58px;padding:4px;gap:1px}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-palette-list button>span{height:16px}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-palette-list button>span i{height:8px}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-palette-list button>span i:nth-child(2){height:12px}
+ .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="composer"] .studio-palette-list button>span i:nth-child(3){height:16px}
+}
