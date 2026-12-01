@@ -1,0 +1,37 @@
+name: Studio dependency lock refresh (isolated)
+on:
+  push:
+    branches: ['studio/0.9-security-deps']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+      - name: Validate frozen resolution without running package scripts
+        run: pnpm install --frozen-lockfile --lockfile-only --ignore-scripts
+      - name: Emit resolved lock for review
+        run: |
+          node -e "const fs=require('fs'),s=fs.readFileSync('pnpm-lock.yaml','utf8');console.log('QY_LOCK_SIZE '+s.length);for(let i=0;i<s.length;i+=1800)console.log('QY_LOCK_PART '+i+' '+JSON.stringify(s.slice(i,i+1800)))"
+      - name: Audit resolved dependency graph
+        run: |
+          mkdir -p release/audit
+          pnpm audit --json > release/audit/after.json || true
+          node -e "const a=require('./release/audit/after.json');console.log('QY_AUDIT '+JSON.stringify(a.metadata||a.error||{}));for(const v of Object.values(a.advisories||{})){if(['high','critical'].includes(v.severity))console.log('QY_ADVISORY '+JSON.stringify({severity:v.severity,module:v.module_name,title:v.title,paths:v.findings?.flatMap(f=>f.paths||[]).slice(0,8),patched:v.patched_versions}))}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resolved-security-lock
+          path: |
+            package.json
+            pnpm-workspace.yaml
+            pnpm-lock.yaml
+            release/audit/after.json
