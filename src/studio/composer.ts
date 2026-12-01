@@ -117,10 +117,12 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     el('import-status').textContent=sheet.name+(sheet.truncated?'（已达到原 Excel 读取上限，仅导入已加载数据）':'（已导入）');
   }
 
+  function maySwitch(){return !changed||window.confirm('当前组件还有未应用的修改，是否放弃草稿并切换组件？');}
   function newKind(kind:string){
+    if(!maySwitch())return false;
     target=undefined;el('new-section').hidden=false;el('edit-section').hidden=true;
     set('kind',kind);insert.textContent='插入文档末尾';refreshKind();
-    componentList.querySelectorAll('button').forEach(b=>b.classList.remove('active'));existingSelect.value='';
+    componentList.querySelectorAll('button').forEach(b=>b.classList.remove('active'));existingSelect.value='';changed=false;return true;
   }
   function syncExistingFields(){
     if(!target)return;
@@ -137,11 +139,13 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     }catch{set('edit-title','');set('edit-colors','');set('edit-legend','keep');}
   }
   function chooseExisting(component:EditableComponent){
+    if(target===component)return;
+    if(!maySwitch()){existingSelect.value=target?String(target.startLine):'';return;}
     target=component;el('new-section').hidden=true;el('edit-section').hidden=false;existingSelect.value=String(component.startLine);syncGallery();
     el('edit-label').textContent=component.label+' · 第 '+component.startLine+'–'+component.endLine+' 行';
     set('edit-source',component.source);syncExistingFields();insert.textContent='更新原位置';
     componentList.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.classList.toggle('active',Number(b.dataset.line)===component.startLine));
-    invalidate();
+    invalidate();changed=false;
   }
   for(const component of options.components){
     const button=document.createElement('button');button.type='button';button.dataset.line=String(component.startLine);
@@ -149,7 +153,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     button.addEventListener('click',()=>chooseExisting(component));componentList.append(button);
   }
   for(const component of options.components)existingSelect.append(new Option(component.label+' · 第 '+component.startLine+' 行',String(component.startLine)));
-  existingSelect.addEventListener('change',()=>{const choice=options.components.find(item=>String(item.startLine)===existingSelect.value);if(choice)chooseExisting(choice);else newKind(val('kind'));});
+  existingSelect.addEventListener('change',()=>{const choice=options.components.find(item=>String(item.startLine)===existingSelect.value);if(choice)chooseExisting(choice);else if(!newKind(val('kind')))existingSelect.value=target?String(target.startLine):'';});
   if(!options.components.length)componentList.textContent='当前文档暂无可编辑富组件';
   function syncGallery(){
     const kind=val('kind'),chart=val('chart-type');
@@ -159,7 +163,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
   }
   host.querySelectorAll<HTMLButtonElement>('[data-new-kind]').forEach(button=>button.addEventListener('click',()=>newKind(button.dataset.newKind!)));
   host.querySelectorAll<HTMLButtonElement>('[data-studio-chart]').forEach(button=>button.addEventListener('click',()=>{
-    if(target||val('kind')!=='chart')newKind('chart');
+    if((target||val('kind')!=='chart')&&!newKind('chart'))return;
     set('chart-type',button.dataset.studioChart!);syncGallery();invalidate();el<HTMLButtonElement>('preview-button').click();
   }));
   host.querySelectorAll<HTMLButtonElement>('[data-studio-palette]').forEach(button=>button.addEventListener('click',()=>{

@@ -93,7 +93,7 @@ export function mountStudioVisualEditor(root:HTMLElement,options:{source:string;
     }
     host.classList.add('studio-visual-active');host.append(wrap);active={host,wrap,field,status,original,trigger,target};options.selected?.(target);field.focus({preventScroll:true});
     const selection=window.getSelection();if(selection){const range=document.createRange();range.selectNodeContents(field);range.collapse(false);
-      if(offset!==undefined){const walker=document.createTreeWalker(field,NodeFilter.SHOW_TEXT);let remaining=Math.max(0,offset),text:Node|null;while((text=walker.nextNode())){const n=text.textContent?.length||0;if(remaining<=n){range.setStart(text,remaining);range.collapse(true);break;}remaining-=n;}}
+      if(offset!==undefined&&offset<0){range.selectNodeContents(field);}else if(offset!==undefined){const walker=document.createTreeWalker(field,NodeFilter.SHOW_TEXT);let remaining=Math.max(0,offset),text:Node|null;while((text=walker.nextNode())){const n=text.textContent?.length||0;if(remaining<=n){range.setStart(text,remaining);range.collapse(true);break;}remaining-=n;}}
       selection.removeAllRanges();selection.addRange(range);
     }
   }

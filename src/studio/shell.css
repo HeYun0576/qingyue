@@ -225,3 +225,24 @@
 .app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-palette-list button{min-width:60px;padding:4px;gap:2px}
 .app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-palette-list button>span{height:16px;overflow:hidden}
 .app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-card .studio-status{font-size:11px}
+
+/* One command, one home. File operations occupy the top; navigation is
+   exclusively in the activity rail; secondary commands are on demand. */
+.app-shell[data-studio="true"] .topbar{grid-template-columns:max-content minmax(0,1fr) max-content}
+.app-shell[data-studio="true"] .top-actions{gap:8px;overflow:visible}
+.app-shell[data-studio="true"] .studio-command-menu{position:relative;color:var(--text-secondary);font-size:12px;z-index:60}
+.studio-command-menu summary{display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;border:1px solid var(--border);border-radius:6px;padding:6px 9px;background:var(--surface);white-space:nowrap;min-height:32px}
+.studio-command-menu summary::-webkit-details-marker{display:none}
+.studio-command-menu[open] summary{border-color:var(--blue);color:var(--blue)}
+.studio-command-list{position:absolute;top:calc(100% + 7px);right:0;width:174px;max-height:calc(100vh - 110px);overflow:auto;display:flex;flex-direction:column;gap:2px;padding:5px;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 6px 22px var(--shadow-color)}
+.studio-command-item{display:flex;align-items:center;gap:8px;border:0;border-radius:5px;background:transparent;color:var(--text);cursor:pointer;text-align:left;padding:8px;font-size:12px;min-height:32px;white-space:nowrap}
+.studio-command-item:hover{background:var(--surface-hover)}
+.studio-command-item:disabled{opacity:.4;cursor:not-allowed}
+.studio-command-item svg{width:17px;height:17px;flex:none}
+.studio-command-item kbd{margin-left:auto;color:var(--text-secondary);font-size:10px}
+.app-shell[data-studio="true"] .viewbar-right{gap:4px}
+.app-shell[data-studio="true"] .viewbar .text-button{min-width:34px}
+.app-shell[data-studio="true"] .studio-rail .studio-rail-item{width:100%;padding:4px 2px}
+.app-shell[data-studio="true"] .studio-rail-item[data-studio-nav="publish"]{color:var(--blue)}
+.app-shell[data-studio="true"] .studio-inspector #studio-inspector-component{margin-top:10px}
+@media(max-width:1100px){.app-shell[data-studio="true"] .viewbar-right .text-button span{display:none}.app-shell[data-studio="true"] .studio-command-menu summary span{display:none}}

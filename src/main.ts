@@ -886,7 +886,7 @@ function activateTab(id: string) {
   const tab = tabs.find((item) => item.id === id);
   if (!tab) return;
   appShell.dataset.empty = 'false';
-  activeTabId = id;
+  activeTabId = id;if(__STUDIO__)setStudioHome(false);
   loadingContent = true;
   if (tab.kind === 'text') applyTextTab(tab); else applyOfficeTab(tab);
   loadingContent = false;
@@ -1362,6 +1362,7 @@ function setEditorRatio(value: number, persist = true) {
 }
 
 function setOutlineOpen(open: boolean) {
+  if(__STUDIO__&&open&&projectPanel.classList.contains('open'))setProjectOpen(false);
   outlinePanel.classList.toggle('open', open);
   workspaceElement.classList.toggle('outline-open', open);
   outlinePanel.setAttribute('aria-hidden', String(!open));
@@ -1880,6 +1881,11 @@ async function saveOffice(saveAs=false):Promise<boolean>{
  finally{savingTabs.delete(tab.id);}
 }
 
+function startStudioDocument(){
+  if(!__STUDIO__||!flushStudioVisualDraft()||!leaveStudioWorkspace())return;
+  const tab=setDocument('未命名.md',null,'# 未命名文档\n\n','utf8');
+  if(activeTab()!==tab)return;setDirty(true);pendingStudioFocus={tab,key:'heading:1',offset:-1};setStudioVisualMode(true);
+}
 function newFile() {
   if(__STUDIO__&&(!flushStudioVisualDraft()||!leaveStudioWorkspace()))return;
   setDocument('未命名.md', null, '', 'utf8');
@@ -2043,7 +2049,7 @@ function leaveStudioWorkspace(){
  activeUtilityCleanup?.();activeUtilityCleanup=null;activeStudioExit=null;utilityModal.hidden=true;syncStudioWorkspace();return true;
 }
 function showStudioWorkspace(title:string,kind:string){
- const content=showUtility(title);utilityModal.dataset.studioWorkbench=kind;syncStudioWorkspace();return content;
+ const content=showUtility(title);setStudioHome(false);utilityModal.dataset.studioWorkbench=kind;syncStudioWorkspace();return content;
 }
 function showUtility(title: string) {
   if(__STUDIO__&&!leaveStudioWorkspace())throw Error('当前工作区有未完成的操作');
@@ -2185,7 +2191,7 @@ function runShortcutCommand(id: string) {
   if (id === 'open') void openFile();
   else if (id === 'save') void saveCurrent(false);
   else if (id === 'saveAs') void saveCurrent(true);
-  else if (id === 'new') void newFile();
+  else if (id === 'new') {if(__STUDIO__)startStudioDocument();else newFile();}
   else if (id === 'bookmark') toggleBookmarkAtCurrentLine();
   else if (id === 'annotation') startQuickAnnotation();
   else if (id === 'diff') void compareCurrent();
@@ -2269,23 +2275,46 @@ function showStudioBlock(block:StudioBlockContext|null){
 }
 function mountStudioShellActions(){
  const click=(id:string,fn:()=>void)=>document.querySelector('#'+id)?.addEventListener('click',fn);
- const openDoc=()=>{setStudioHome(false);if(!activeTab()){newFile();if(studioSnapshotTarget())setStudioVisualMode(true);}else if(studioSnapshotTarget())setStudioVisualMode(true);};
+ // Relocate the original controls instead of cloning them. Every command
+ // keeps one DOM identity, one handler, and one keyboard command mapping.
+ const navigation:Record<string,string>={composer:'studio-button',arrange:'studio-arrange-button',creative:'creative-button',assets:'assets-button',publish:'studio-shell-publish',settings:'settings-button',help:'help-button'};
+ for(const placeholder of document.querySelectorAll<HTMLButtonElement>('#studio-rail [data-studio-nav]')){
+  const key=placeholder.dataset.studioNav!,id=navigation[key];
+  if(!id)continue;
+  const button=document.querySelector<HTMLButtonElement>('#'+id);if(!button)continue;
+  button.className='studio-rail-item';button.dataset.studioNav=key;
+  button.title=placeholder.title;button.setAttribute('aria-label',placeholder.textContent?.trim()||placeholder.title);
+  button.replaceChildren(...Array.from(placeholder.childNodes));placeholder.replaceWith(button);
+  if(key==='publish')button.id='studio-publish-button';
+ }
+ document.querySelector('#studio-shell-new')?.remove();
+ const top=document.querySelector<HTMLElement>('.top-actions')!;
+ const more=document.createElement('details');more.className='studio-command-menu';more.id='studio-command-menu';
+ more.innerHTML='<summary aria-label="更多文档工具" title="更多文档工具"><i class="codicon codicon-ellipsis"></i><span>更多</span></summary><div class="studio-command-list" role="group" aria-label="其他文档工具"></div>';
+ const commands=more.querySelector<HTMLElement>('.studio-command-list')!;
+ const secondary:Record<string,string>={'format-button':'格式化源码','validate-button':'结构校验','diff-button':'文件对比','export-button':'快速导出','bookmark-button':'书签','annotation-button':'批注','history-button':'历史版本','speech-button':'朗读','fullscreen-button':'全屏阅读'};
+ for(const [id,label] of Object.entries(secondary)){
+  const button=document.querySelector<HTMLButtonElement>('#'+id);if(!button)continue;
+  button.className='studio-command-item';button.setAttribute('aria-label',label);
+  const span=button.querySelector<HTMLElement>('span');
+  if(span)span.textContent=label;
+  else{const text=document.createElement('span');text.textContent=label;button.append(text);}
+  button.addEventListener('click',()=>{more.open=false;});
+  commands.append(button);
+ }
+ top.append(more);
+ const attachment=document.querySelector<HTMLButtonElement>('#insert-button');
+ if(attachment){attachment.className='text-button';attachment.setAttribute('aria-label','插入附件');const label=document.createElement('span');label.textContent='附件';attachment.append(label);document.querySelector('.viewbar-right')?.prepend(attachment);}
+ // Remove empty groups/dividers left behind by relocation.
+ for(const group of [...top.querySelectorAll<HTMLElement>('.toolbar-group')])if(!group.children.length)group.remove();
+ for(const divider of [...top.querySelectorAll<HTMLElement>('.toolbar-divider')])divider.remove();
+ document.addEventListener('click',event=>{if(event.target instanceof Node&&!more.contains(event.target))more.open=false;});
+ const openDoc=()=>{setStudioHome(false);if(!activeTab()){startStudioDocument();return;}if(studioSnapshotTarget()&&!studioVisualEnabled)setStudioVisualMode(true);};
  const requireDoc=(fn:()=>void)=>{if(!studioSnapshotTarget()){showToast('请先创建或打开 Markdown 文档');return;}setStudioHome(false);fn();};
- click('studio-shell-new',()=>{newFile();if(studioSnapshotTarget())setStudioVisualMode(true);});
- click('studio-shell-publish',()=>requireDoc(()=>void showStudioPublisher()));
- for(const b of document.querySelectorAll<HTMLButtonElement>('#studio-rail [data-studio-nav]'))b.addEventListener('click',()=>{
-  if(!flushStudioVisualDraft())return;
-  switch(b.dataset.studioNav){
-   case 'home':setStudioHome(true);break;
-   case 'document':openDoc();break;
-   case 'composer':requireDoc(()=>void showStudioComposer());break;
-   case 'arrange':requireDoc(()=>void showStudioDocumentDesigner());break;
-   case 'creative':showCreativeMenu();break;
-   case 'assets':requireDoc(showEmbeddedAssets);break;
-   case 'publish':requireDoc(()=>void showStudioPublisher());break;
-   case 'settings':void showSettings();break;
-   case 'help':showHelp();break;
-  }
+ click('studio-publish-button',()=>requireDoc(()=>void showStudioPublisher()));
+ for(const button of document.querySelectorAll<HTMLButtonElement>('#studio-rail [data-studio-nav="home"],#studio-rail [data-studio-nav="document"]'))button.addEventListener('click',()=>{
+  if(!flushStudioVisualDraft()||!leaveStudioWorkspace())return;
+  if(button.dataset.studioNav==='home')setStudioHome(true);else openDoc();
  });
  click('studio-shell-properties',()=>{studioInspectorOpen=!studioInspectorOpen;syncStudioInspector();});
  click('studio-inspector-close',()=>{studioInspectorOpen=false;syncStudioInspector();document.querySelector<HTMLButtonElement>('#studio-shell-properties')?.focus();});
@@ -3598,7 +3627,6 @@ function showExportMenu() {
   content.innerHTML = '<p>按当前内容选择格式。PDF / HTML / Word 保留排版，Markdown / TXT / RTF 便于继续编辑；Excel 还可导出当前工作表为 CSV。</p><div class="export-grid" id="export-grid"></div>';
   const grid = content.querySelector<HTMLElement>('#export-grid')!;
   if (__LITE__) content.querySelector('p')!.textContent = '轻量版支持 PDF、HTML、Markdown、TXT、RTF。文件在本地生成，无需联网。';
-  if(__STUDIO__){const button=document.createElement('button');button.className='export-choice';button.id='studio-publish-button';button.innerHTML='<i class="codicon codicon-book"></i><strong>专业出版中心</strong><span>封面、目录、章节编号、PDF / Word / HTML</span>';button.addEventListener('click',()=>void showStudioPublisher());grid.append(button);}
   exportFormatOptions.forEach((format) => {
     if (__LITE__ && ['docx', 'csv'].includes(format.id)) return;
     const button = document.createElement('button'); button.className = 'export-choice';
@@ -3630,6 +3658,7 @@ async function loadProject(root: string) {
 }
 
 function setProjectOpen(open: boolean) {
+  if(__STUDIO__&&open&&outlinePanel.classList.contains('open'))setOutlineOpen(false);
   projectPanel.classList.toggle('open', open);
   workspaceElement.classList.toggle('project-open', open);
   projectPanel.setAttribute('aria-hidden', String(!open));
@@ -4015,10 +4044,10 @@ officeScroll.addEventListener('wheel', (event) => {
 document.querySelector('#zoom-out')!.addEventListener('click', () => setActiveZoom(-.1));
 document.querySelector('#zoom-in')!.addEventListener('click', () => setActiveZoom(.1));
 
-document.querySelector('#empty-new')!.addEventListener('click',()=>{newFile();if(__STUDIO__&&studioSnapshotTarget())setStudioVisualMode(true);});
+document.querySelector('#empty-new')!.addEventListener('click',()=>{if(__STUDIO__)startStudioDocument();else newFile();});
 document.querySelector('#empty-open')!.addEventListener('click', () => openFile());
 document.querySelector('#empty-recover')!.addEventListener('click', () => void restorePreviousSession());
-document.querySelector('#new-tab')!.addEventListener('click', newFile);
+document.querySelector('#new-tab')!.addEventListener('click',()=>{if(__STUDIO__)startStudioDocument();else newFile();});
 document.querySelector('#open-button')!.addEventListener('click', () => openFile());
 document.querySelector('#save-button')!.addEventListener('click', () => saveCurrent());
 formatButton?.addEventListener('click', formatDocument);
@@ -4206,7 +4235,15 @@ splitter.addEventListener('pointerdown', (event) => {
 window.addEventListener('keydown', (event) => {
   if ((event.target as HTMLElement)?.classList?.contains('shortcut-capture')) return;
   if(__STUDIO__&&studioWorkspaceActive()&&utilityModal.contains(event.target as Node)){
-    if(event.key==='Escape'&&!event.isComposing&&!(event.target instanceof HTMLElement&&event.target.isContentEditable)){event.preventDefault();leaveStudioWorkspace();}return;
+    if(event.isComposing)return;
+    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){
+      event.preventDefault();
+      const kind=utilityModal.dataset.studioWorkbench,selector=kind==='composer'?'#studio-insert-button':kind==='arrange'?'#studio-arrange-apply':kind==='whiteboard'?'#whiteboard-save':kind==='mindmap'?'#mindmap-save':'';
+      const button=selector?utilityContent.querySelector<HTMLButtonElement>(selector):null;
+      if(button&&!button.disabled)button.click();else showToast('请完成当前编辑或选择对应的应用、导出操作');
+      return;
+    }
+    if(event.key==='Escape'&&!(event.target instanceof HTMLElement&&event.target.isContentEditable)){event.preventDefault();leaveStudioWorkspace();}return;
   }
   if(__STUDIO__&&studioVisualController?.contains(event.target as Node))return;
   if(__STUDIO__&&studioVisualEnabled&&(event.ctrlKey||event.metaKey)&&!event.altKey&&['z','y'].includes(event.key.toLowerCase())&&utilityModal.hidden&&settingsModal.hidden){event.preventDefault();if(flushStudioVisualDraft())editor.trigger('studio-visual',event.key.toLowerCase()==='y'||event.shiftKey?'redo':'undo',null);return;}

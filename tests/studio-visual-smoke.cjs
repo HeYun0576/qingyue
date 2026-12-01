@@ -26,8 +26,12 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
     assert.equal(await run("!!document.querySelector('.studio-visual-field')"),true);
     await run("document.querySelector('.studio-visual-cancel').click()");
     assert.ok(fs.readFileSync(fixture,'utf8').includes('# Visual title'));
-    await edit('heading:1','Changed title');
-    await edit('paragraph:3','Edited <strong>bold</strong> content.');
+    await run("document.querySelector('#preview h1[data-studio-visual-target]').click()");
+    await wait("!!document.querySelector('#preview h1 .studio-visual-field')&&!!document.querySelector('#studio-inline-actions .studio-visual-apply')");
+    await run("document.querySelector('.studio-visual-field').textContent='Changed title';document.querySelector('#preview [data-studio-visual-target=\\\"paragraph:3\\\"]').click()");
+    await wait("!!document.querySelector('[data-studio-visual-target=\\\"paragraph:3\\\"] .studio-visual-field')");
+    await run("document.querySelector('.studio-visual-field').innerHTML='Edited <strong>bold</strong> content.';document.querySelector('.studio-visual-apply').click()");
+    await wait("!document.querySelector('.studio-visual-field')");await new Promise(r=>setTimeout(r,350));
     await edit('list:5','Changed item');
     await edit('cell:8:1:1','99');
     await edit('heading:1','Cancelled title',false);

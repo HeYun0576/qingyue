@@ -13,7 +13,7 @@ app.on('browser-window-created',(_e,win)=>{if(win.webContents.getURL()||win===un
     const run=async js=>{try{return await win.webContents.executeJavaScript(js);}catch(e){throw Error('Renderer script failed: '+js+'\n'+e);}};
     async function wait(js){for(let i=0;i<240;i++){if(await run(js))return;await new Promise(r=>setTimeout(r,250));}throw Error('Timed out: '+js);}
     await wait("document.querySelector('.app-shell')?.dataset.ready==='true'");
-    await run("document.querySelector('#export-button').click();document.querySelector('#studio-publish-button').click()");
+    await run("document.querySelector('#studio-publish-button').click()");
     await wait("!!document.querySelector('#studio-pub-preview')");
     await run("document.querySelector('#studio-pub-title').value='Studio test publication';document.querySelector('#studio-pub-header').value='Publication header';document.querySelector('#studio-pub-footer').value='Publication footer';document.querySelector('#studio-pub-watermark').value='DEMO';document.querySelector('#studio-pub-logo').click()");
     await wait("document.querySelector('#studio-pub-logo-status')?.textContent.includes('demo-logo.png')");
@@ -37,7 +37,7 @@ app.on('browser-window-created',(_e,win)=>{if(win.webContents.getURL()||win===un
     assert.ok(await run("document.querySelector('#studio-pub-check')?.textContent.includes('远程图片')"));
     await run("document.querySelector('#utility-close').click()");openSelection=invalidFixture;
     await run("document.querySelector('#open-button').click()");await wait("document.querySelector('#filename')?.textContent==='invalid.md'");
-    await run("document.querySelector('#export-button').click();document.querySelector('#studio-publish-button').click()");await wait("!!document.querySelector('#studio-pub-preview')");
+    await run("document.querySelector('#studio-publish-button').click()");await wait("!!document.querySelector('#studio-pub-preview')");
     await run("document.querySelector('#studio-pub-preview').click()");await wait("!!document.querySelector('#studio-pub-frame')?.srcdoc && !document.querySelector('#studio-pub-override-label')?.hidden");
     assert.equal(await run("document.querySelector('[data-pub-format=pdf]').disabled"),true);
     await run("document.querySelector('#studio-pub-override').click()");assert.equal(await run("document.querySelector('[data-pub-format=pdf]').disabled"),false);
