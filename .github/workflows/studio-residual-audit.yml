@@ -1,0 +1,57 @@
+name: Studio residual dependency assessment
+on:
+  push:
+    branches: ['studio/0.9-audit-inventory']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pnpm install --frozen-lockfile --lockfile-only --ignore-scripts
+      - name: Full JavaScript advisory inventory with dependency paths
+        run: |
+          mkdir -p release/audit
+          pnpm audit --json > release/audit/pnpm-full.json || true
+          pnpm audit --prod --json > release/audit/pnpm-production.json || true
+          node -e "for(const n of ['full','production']){const a=require('./release/audit/pnpm-'+n+'.json');console.log('QY_SUMMARY '+n+' '+JSON.stringify(a.metadata||a.error||{}));for(const v of Object.values(a.advisories||{}))console.log('QY_ADVISORY '+n+' '+JSON.stringify({id:v.id,module:v.module_name,severity:v.severity,title:v.title,affected:v.vulnerable_versions,patched:v.patched_versions,paths:v.findings?.flatMap(f=>f.paths||[]).slice(0,10)}));if(!a.metadata?.vulnerabilities)process.exitCode=1}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Studio-residual-js-audit
+          path: release/audit/
+  rust-inventory:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@cargo-audit
+      - name: Resolve actual Windows Rust dependencies and inspect RustSec database
+        shell: pwsh
+        run: |
+          cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Rust lock resolution failed' }
+          New-Item -ItemType Directory -Force release/audit | Out-Null
+          cargo audit --file src-tauri/Cargo.lock --json 2> release/audit/cargo-audit-stderr.txt | Out-File -Encoding utf8 release/audit/cargo-audit.json
+          $code=$LASTEXITCODE
+          Write-Host "RustSec audit exit: $code"
+          $a=Get-Content release/audit/cargo-audit.json -Raw | ConvertFrom-Json
+          if ($null -eq $a.vulnerabilities) { throw 'RustSec result unavailable' }
+          Write-Host ("RustSec vulnerabilities: " + ($a.vulnerabilities | ConvertTo-Json -Compress -Depth 12))
+          Write-Host ("RustSec warnings: " + ($a.warnings | ConvertTo-Json -Compress -Depth 12))
+          Copy-Item src-tauri/Cargo.lock release/audit/Cargo.lock
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Studio-residual-rust-audit
+          path: release/audit/
