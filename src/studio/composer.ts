@@ -76,7 +76,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
   const report=(message:string,error=false)=>{status.textContent=message;status.classList.toggle('error',error);};
   const placeholder=preview.firstElementChild!.cloneNode(true);
   const clear=()=>{revision++;current=null;insert.disabled=true;if(root){disposeRichBlocks(root);root=null;}preview.replaceChildren();if(!disposed)preview.append(placeholder.cloneNode(true));};
-  let changed=false,initialized=false,previewTimer=0;
+  let changed=false,initialized=false,previewTimer=0,dataCustomized=false;
   const queuePreview=()=>{window.clearTimeout(previewTimer);if(initialized&&!disposed&&!target)previewTimer=window.setTimeout(()=>{if(!disposed)el<HTMLButtonElement>('preview-button').click();},450);};
   const invalidate=()=>{if(initialized)changed=true;clear();report(target?'参数已更新，请重新生成预览。':'参数已更新，正在准备预览…');queuePreview();};
   options.registerExit?.(()=>changed?'dirty':'clean');
@@ -102,10 +102,17 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     el('table').replaceChildren(grid);el('data-summary').textContent=table.rows.length+' 行 × '+table.columns.length+' 列，预览前 8 行';
   }
   function readData(){const table=parseTable(val('data'),val('format'));setFields(table);return table;}
+  function loadSampleForKind(){
+    const kind=val('kind');
+    const sample=kind==='dashboard'?dashboardSample:kind==='special'?specialPreset().sample:chartSample;
+    resetExcel();set('data',sample);set('format','csv');dataCustomized=false;
+    try{setFields(parseTable(sample,'csv'));}catch(error){report('示例数据加载失败：'+String(error),true);}
+  }
   function refreshKind(){
     const kind=val('kind');
     syncGallery();
     el('data-section').hidden=kind==='calculator'||kind==='graph';el('chart-section').hidden=kind!=='chart';el('dashboard-section').hidden=kind!=='dashboard';el('calculator-section').hidden=kind!=='calculator';el('special-section').hidden=kind!=='special';el('graph-section').hidden=kind!=='graph';
+    if(!dataCustomized&&['chart','special','dashboard'].includes(kind))loadSampleForKind();
     invalidate();
   }
   const inputHost=el('advanced-inputs'),outputHost=el('advanced-outputs');
@@ -151,7 +158,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
   function fillSheet(index:number){
     const sheet=excel[index];if(!sheet)throw new Error('工作表不存在');
     const table=tableFromRows(sheet.rows.map(row=>row.map(cell=>cell.value)));
-    set('data',JSON.stringify([table.columns,...table.rows]));set('format','json');setFields(table);
+    dataCustomized=true;set('data',JSON.stringify([table.columns,...table.rows]));set('format','json');setFields(table);
     el('import-status').textContent=sheet.name+(sheet.truncated?'（已达到原 Excel 读取上限，仅导入已加载数据）':'（已导入）');
   }
 
@@ -159,7 +166,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
   function newKind(kind:string){
     if(!maySwitch())return false;
     target=undefined;el('new-section').hidden=false;el('edit-section').hidden=true;
-    set('kind',kind);insert.textContent='插入文档末尾';refreshKind();
+    set('kind',kind);insert.textContent='插入到文档';refreshKind();
     componentList.querySelectorAll('button').forEach(b=>b.classList.remove('active'));existingSelect.value='';changed=false;syncCanvas(true);return true;
   }
   function syncExistingFields(){
@@ -241,13 +248,13 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     try{const original=topologyTables(val('edit-source'));if(!original)throw Error('复杂拓扑不能转换为节点表');const block=createTopology({title:val('edit-title')||original.title,layout:val('edit-graph-layout'),nodes:val('edit-graph-nodes'),links:val('edit-graph-links')});set('edit-source',block.source);syncExistingFields();invalidate();report('节点与连线已应用，请预览后更新。');}catch(error){report(String(error),true);}
   });
   el('graph-sample').addEventListener('click',()=>{set('graph-nodes',TOPOLOGY_SAMPLE.nodes);set('graph-links',TOPOLOGY_SAMPLE.links);invalidate();});
-  el('special-type').addEventListener('change',updateSpecialHint);
+  el('special-type').addEventListener('change',()=>{updateSpecialHint();if(!dataCustomized&&val('kind')==='special')loadSampleForKind();invalidate();});
   el('kind').addEventListener('change',refreshKind);
   for(const input of host.querySelectorAll<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>('input,textarea,select')){
     if(input.id==='studio-kind'||input.id==='studio-sheet'||input.id==='studio-library-query'||input.id==='studio-existing-select')continue;
-    input.addEventListener('input',()=>{if(input.id==='studio-data'||input.id==='studio-format'){el('table').replaceChildren();el('data-summary').textContent='请重新读取数据。';}if(input.id==='studio-edit-source')syncExistingFields();invalidate();});
+    input.addEventListener('input',()=>{if(input.id==='studio-data'||input.id==='studio-format'){dataCustomized=true;el('table').replaceChildren();el('data-summary').textContent='请重新读取数据。';}if(input.id==='studio-edit-source')syncExistingFields();invalidate();});
   }
-  el('sample').addEventListener('click',()=>{resetExcel();set('data',val('kind')==='dashboard'?dashboardSample:val('kind')==='special'?specialPreset().sample:chartSample);set('format','csv');invalidate();try{readData();}catch(error){report(String(error),true);}});
+  el('sample').addEventListener('click',()=>{loadSampleForKind();invalidate();try{readData();report('已载入与当前组件类型匹配的示例数据。');}catch(error){report(String(error),true);}});
   el('read-data').addEventListener('click',()=>{invalidate();try{readData();report('数据已读取，请设置组件并生成预览。');}catch(error){report(String(error),true);}});
   el('sheet').addEventListener('change',()=>{invalidate();try{fillSheet(Number(val('sheet')));}catch(error){report(String(error),true);}});
   el('import').addEventListener('click',async()=>{
@@ -266,7 +273,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
       }else{
         if(stat.size>MAX_SOURCE)throw new Error('数据文本超过 1 MiB');
         const file=await window.qingyue.readFile(path);if(disposed||started!==revision)return;
-        const table=parseTable(file.content,ext);resetExcel();set('data',file.content);set('format',ext!);invalidate();setFields(table);el('import-status').textContent=file.name+'（已导入）';
+        const table=parseTable(file.content,ext);resetExcel();dataCustomized=true;set('data',file.content);set('format',ext!);invalidate();setFields(table);el('import-status').textContent=file.name+'（已导入）';
       }
       report('数据已导入，请生成预览。');
     }catch(error){if(!disposed&&started===revision)report(String(error),true);}
