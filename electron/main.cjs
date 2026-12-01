@@ -10,6 +10,8 @@ const { createMediaAccess, inside } = require('./media-access.cjs');
 const mediaAccess = createMediaAccess();
 const {createFileAccess}=require('./file-access.cjs');
 const fileAccess=createFileAccess(()=>app.getPath('userData'));
+const {createStudioAssetStore}=require('./studio-assets.cjs');
+const studioAssets=createStudioAssetStore(()=>app.getPath('userData'),fileAccess);
 const crypto = require('node:crypto');
 const { digest, writeVersioned } = require('./file-revision.cjs');
 const {trustedSender,staticPrintHtml}=require('./window-security.cjs');
@@ -295,7 +297,26 @@ handleMain('dialog:open', async () => {
   });
   if(result.canceled||!result.filePaths[0])return null;
   const selected=await fileAccess.selectedFile(result.filePaths[0]);await mediaAccess.allowMedia(selected);return selected;
+
 });
+
+handleMain('dialog:open-image', async () => {
+  if(!isStudio)throw Error('素材库仅在 Studio 中可用');
+  const result=await dialog.showOpenDialog(mainWindow,{
+    title:'选择图片素材',
+    properties:['openFile'],
+    filters:[{name:'图片文件',extensions:['png','jpg','jpeg','webp','gif','bmp','svg']}],
+  });
+  if(result.canceled||!result.filePaths[0])return null;
+  const selected=await fileAccess.selectedFile(result.filePaths[0]);
+  await mediaAccess.allowMedia(selected);
+  return selected;
+});
+
+handleMain('studio-assets:list',()=>{if(!isStudio)throw Error('素材库仅在 Studio 中可用');return studioAssets.list();});
+handleMain('studio-assets:import',(_event,payload)=>{if(!isStudio)throw Error('素材库仅在 Studio 中可用');return studioAssets.importFile(payload?.path);});
+handleMain('studio-assets:read',(_event,payload)=>{if(!isStudio)throw Error('素材库仅在 Studio 中可用');return studioAssets.read(payload?.id);});
+handleMain('studio-assets:remove',(_event,payload)=>{if(!isStudio)throw Error('素材库仅在 Studio 中可用');return studioAssets.remove(payload?.id);});
 
 handleMain('dialog:open-folder', async () => {
   const result = await dialog.showOpenDialog(mainWindow, { title: '打开文件夹', properties: ['openDirectory'] });
