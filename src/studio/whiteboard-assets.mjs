@@ -12,8 +12,8 @@ const diamond=(x,y,width,height,label,color=palette.amber)=>[
  {type:'text',x:x+width*.18,y:y+height*.35,width:width*.64,height:height*.3,text:label,fontSize:15,fontFamily:1,textAlign:'center',verticalAlign:'middle',strokeColor:'#34445a',roughness:0}
 ];
 const text=(x,y,value,fontSize=16,color='#586a80')=>({type:'text',x,y,text:value,fontSize,fontFamily:1,strokeColor:color,roughness:0});
-const line=(x,y,dx,dy,color='#8298b2')=>({type:'line',x,y,width:Math.abs(dx),height:Math.abs(dy),points:[[0,0],[dx,dy]],strokeColor:color,strokeWidth:2,roughness:0});
-const arrow=(x,y,dx,dy,color='#8298b2')=>({type:'arrow',x,y,width:Math.abs(dx),height:Math.abs(dy),points:[[0,0],[dx,dy]],strokeColor:color,strokeWidth:2,roughness:0,endArrowhead:'triangle'});
+const line=(x,y,dx,dy,color='#8298b2')=>{const ox=Math.min(0,dx),oy=Math.min(0,dy);return {type:'line',x:x+ox,y:y+oy,width:Math.abs(dx),height:Math.abs(dy),points:[[-ox,-oy],[dx-ox,dy-oy]],strokeColor:color,strokeWidth:2,roughness:0};};
+const arrow=(x,y,dx,dy,color='#8298b2')=>{const ox=Math.min(0,dx),oy=Math.min(0,dy);return {type:'arrow',x:x+ox,y:y+oy,width:Math.abs(dx),height:Math.abs(dy),points:[[-ox,-oy],[dx-ox,dy-oy]],strokeColor:color,strokeWidth:2,roughness:0,endArrowhead:'triangle'};};
 const flat=(...items)=>items.flat();
 const make=(id,name,category,description,create)=>({id,name,category,description,create});
 export const WHITEBOARD_ASSETS=Object.freeze([
