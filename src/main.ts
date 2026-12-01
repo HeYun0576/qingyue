@@ -110,7 +110,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
           <button class="icon-button" id="insert-button" title="插入图片、音频或附件" aria-label="插入附件">${icons.attach}</button>
           <button class="icon-button" id="assets-button" title="文档图片资源" aria-label="图片资源">${icons.image}</button>
           ${__STUDIO__ ? '<button class="icon-button" id="studio-arrange-button" title="文档编排与模板" aria-label="文档编排与模板"><i class="codicon codicon-layout"></i></button>' : ''}
-          ${__STUDIO__ ? '<button class="icon-button" id="studio-button" title="富文档创作" aria-label="富文档创作"><i class="codicon codicon-graph"></i></button>' : ''}
+          ${__STUDIO__ ? '<button class="icon-button studio-primary-tool" id="studio-button" title="富文档创作" aria-label="富文档创作"><i class="codicon codicon-graph"></i><span>创作</span></button>' : ''}
           ${__LITE__ ? '' : '<button class="icon-button" id="creative-button" title="白板、思维导图与图片工具" aria-label="创作工具"><i class="codicon codicon-symbol-color"></i></button>'}
         </div>
         <span class="toolbar-divider" aria-hidden="true"></span>
@@ -158,7 +158,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <button type="button" id="file-conflict-reload" class="button ghost">重新读取磁盘</button>
         <button type="button" id="file-conflict-copy" class="button primary">另存副本</button>
       </div>
-      <section class="empty-workspace"><h1>${__STUDIO__ ? '轻阅 Studio' : __LITE__ ? '轻阅 Lite' : '轻阅'}</h1><p>打开文档，安心阅读。也可以将文件拖到这里。</p><div><button class="button primary" id="empty-open">打开文件</button><button class="button ghost" id="empty-new">新建 Markdown</button><button class="button ghost" id="empty-recover">恢复上次标签</button></div></section>
+      <section class="empty-workspace"><h1>${__STUDIO__ ? '轻阅 Studio' : __LITE__ ? '轻阅 Lite' : '轻阅'}</h1><p>${__STUDIO__?'简单创作，丰富表达。用 Markdown 制作可阅读、可编辑、可分享的富文档。':'打开文档，安心阅读。也可以将文件拖到这里。'}</p><div><button class="button ${__STUDIO__?'ghost':'primary'}" id="empty-open">打开文件</button><button class="button ${__STUDIO__?'primary':'ghost'}" id="empty-new">${__STUDIO__?'开始创作':'新建 Markdown'}</button><button class="button ghost" id="empty-recover">恢复上次标签</button></div>${__STUDIO__?'<p class="studio-hint">新建文档后，可插入数据图表、白板、导图，并专业出版。</p>':''}</section>
       <aside class="project-panel" id="project-panel" aria-hidden="true">
         <div class="project-header"><strong id="project-name">文件夹</strong><button id="project-close">${icons.close}</button></div>
         <button class="open-folder-button" id="open-folder-button">${icons.folder} 打开文件夹</button>
@@ -269,7 +269,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     </section>
   </div>
   <div class="modal-backdrop" id="utility-modal" hidden>
-    <section class="modal utility-card" role="dialog" aria-modal="true"><button class="modal-close" id="utility-close">${icons.close}</button><h2 id="utility-title"></h2><div id="utility-content"></div></section>
+    <section class="modal utility-card" role="dialog" aria-modal="true" aria-labelledby="utility-title"><button class="modal-close" id="utility-close" aria-label="关闭窗口" title="关闭窗口">${icons.close}</button><h2 id="utility-title" tabindex="-1"></h2><div id="utility-content"></div></section>
   </div>
   </div>
 `;
@@ -1943,7 +1943,7 @@ async function toggleFullscreen(force?: boolean) {
 async function showSettings() {
   const opening=settingsModal.hidden;
   settingsModal.hidden = false;
-  if(opening){setSettingsUpdateOpen(false);document.querySelector<HTMLElement>('#settings-scroll')!.scrollTop=0;}
+  if(opening){setSettingsUpdateOpen(false);document.querySelector<HTMLElement>('#settings-scroll')!.scrollTop=0;if(__STUDIO__)requestAnimationFrame(()=>{if(!settingsModal.hidden)document.querySelector<HTMLElement>('#settings-close')!.focus({preventScroll:true});});}
   document.querySelector<HTMLSelectElement>('#default-view-select')!.value = startupSettings.defaultView;
   document.querySelector<HTMLSelectElement>('#startup-mode-select')!.value = startupSettings.startupMode;
   document.querySelector<HTMLInputElement>('#remember-folder-check')!.checked = startupSettings.rememberFolder;
@@ -2021,6 +2021,7 @@ function showUtility(title: string) {
   utilityTitle.textContent = title;
   utilityContent.innerHTML = '';
   utilityModal.hidden = false;
+  if(__STUDIO__)requestAnimationFrame(()=>{if(!utilityModal.hidden)utilityTitle.focus({preventScroll:true});});
   return utilityContent;
 }
 
@@ -3976,6 +3977,16 @@ document.querySelector('#update-button')!.addEventListener('click', async () => 
   }
 });
 document.querySelector('#utility-close')!.addEventListener('click', () => { activeUtilityCleanup?.(); activeUtilityCleanup = null; utilityModal.hidden = true; });
+if(__STUDIO__){
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Tab'||event.isComposing)return;
+    const modal=[confirmModal,utilityModal,settingsModal].find(item=>!item.hidden);if(!modal)return;
+    const items=[...modal.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary,[tabindex]:not([tabindex="-1"]),[contenteditable=true]')].filter(item=>item.getClientRects().length>0&&!item.closest('[hidden]')&&getComputedStyle(item).visibility!=='hidden');
+    const first=items[0],last=items[items.length-1],focused=document.activeElement;
+    if(!first)return;
+    if(!modal.contains(focused)||event.shiftKey&&focused===first||!event.shiftKey&&focused===last){event.preventDefault();(event.shiftKey?last:first).focus();}
+  },true);
+}
 utilityModal.addEventListener('click', (event) => { if (event.target === utilityModal) { activeUtilityCleanup?.(); activeUtilityCleanup = null; utilityModal.hidden = true; } });
 document.querySelector<HTMLSelectElement>('#theme-select')!.addEventListener('change', (event) => { localStorage.setItem('qingyue-theme', (event.target as HTMLSelectElement).value); applyAppearance(); });
 document.querySelector<HTMLInputElement>('#font-size-range')!.addEventListener('input', (event) => { localStorage.setItem('qingyue-font-size', (event.target as HTMLInputElement).value); applyAppearance(); });
@@ -4074,7 +4085,8 @@ window.addEventListener('keydown', (event) => {
     if (!settingsModal.hidden) {
       if(!document.querySelector<HTMLElement>('#settings-update-popover')!.hidden)setSettingsUpdateOpen(false);
       else settingsModal.hidden=true;
-    } else if(!tabMenu.hidden)setTabMenuOpen(false);
+    } else if(__STUDIO__&&!utilityModal.hidden&&utilityModal.querySelector('.studio-card,.shortcut-card')){event.preventDefault();document.querySelector<HTMLButtonElement>('#utility-close')!.click();}
+    else if(!tabMenu.hidden)setTabMenuOpen(false);
     else if (!confirmModal.hidden) {
       confirmModal.hidden = true;
       confirmResolver?.('cancel');

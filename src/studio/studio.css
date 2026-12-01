@@ -25,9 +25,10 @@
 
 .utility-card.studio-card{width:min(1480px,calc(100vw - 32px));max-height:calc(100vh - 34px)}
 .studio-layout{grid-template-columns:minmax(155px,.55fr) minmax(300px,1.3fr) minmax(290px,1fr);grid-template-areas:"library preview controls";gap:12px}
-.studio-library{grid-area:library;min-width:0;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-panel)}
-.studio-preview-section{grid-area:preview;position:sticky;top:0}
-.studio-controls{grid-area:controls}
+.studio-library{min-width:0;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-panel)}
+.studio-composer .studio-library{grid-area:library}
+.studio-composer .studio-preview-section{grid-area:preview;position:sticky;top:0}
+.studio-composer .studio-controls{grid-area:controls}
 .studio-library h3,.studio-controls h3{font-size:13px;margin:0 0 12px}
 .studio-library-actions,.studio-component-list{display:grid;gap:6px;margin:0 0 18px}
 .studio-library button{padding:9px;text-align:left;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);cursor:pointer;overflow-wrap:anywhere}
@@ -39,7 +40,7 @@
 .studio-composer summary{cursor:pointer;color:var(--text-secondary);font-size:12px}
 .studio-checks{display:grid;gap:6px;margin:8px 0}
 .studio-checks input[type=checkbox]{width:auto;margin-right:5px}
-@media(max-width:1080px){.studio-layout{grid-template-columns:minmax(135px,.45fr) minmax(0,1fr);grid-template-areas:"library controls" "preview preview"}.studio-preview-section{position:static}}
+@media(max-width:1080px){.studio-layout{grid-template-columns:minmax(135px,.45fr) minmax(0,1fr);grid-template-areas:"library controls" "preview preview"}.studio-composer .studio-preview-section{position:static}}
 @media(max-width:700px){.studio-layout{grid-template-columns:minmax(0,1fr);grid-template-areas:"library" "controls" "preview"}}
 
 .studio-arranger{display:grid;gap:12px;color:var(--text)}
@@ -107,3 +108,55 @@
 
 /* Native controls remain disabled until the creative engine has restored its source. */
 .creative-toolbar button:disabled,.creative-toolbar input:disabled{cursor:wait;opacity:.55}
+
+/* Workbench layout: scoped grid areas, independent panel scrolling and
+   permanent action bar. Never reuse the composer's named grid areas in
+   arranger/publisher. Keep Lite's shell and settings unchanged. */
+.utility-card.studio-card{box-sizing:border-box;width:min(1480px,calc(100vw - 32px));height:calc(100dvh - 34px);max-height:calc(100dvh - 34px);display:flex;flex-direction:column;padding:22px;overflow:hidden}
+.utility-card.studio-card>h2{flex:0 0 auto;margin:0 36px 10px 0;font-size:19px}
+.utility-card.studio-card>#utility-content{display:flex;flex:1 1 0;min-width:0;min-height:0;overflow:hidden}
+.studio-card .studio-composer,.studio-card .studio-arranger,.studio-card .studio-publisher{display:flex;flex-direction:column;flex:1 1 0;min-width:0;min-height:0;gap:10px}
+.studio-card .studio-composer>p.studio-hint,.studio-card .studio-arranger>p.studio-hint,.studio-card .studio-publisher>p.studio-hint{flex:0 0 auto;line-height:1.5;margin:0}
+.studio-card .studio-layout,.studio-card .studio-arrange-grid,.studio-card .studio-publish-grid{flex:1 1 0;min-width:0;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch;overflow:hidden}
+.studio-card .studio-arrange-grid>.studio-library,.studio-card .studio-arrange-grid>.studio-controls,.studio-card .studio-publish-grid>.studio-controls{grid-area:auto}
+.studio-card .studio-layout>.studio-library,.studio-card .studio-layout>.studio-controls,.studio-card .studio-layout>.studio-preview-section,.studio-card .studio-arrange-grid>.studio-library,.studio-card .studio-arrange-grid>.studio-controls,.studio-card .studio-publish-grid>.studio-controls{min-height:0;max-height:100%;min-width:0;overflow:auto;box-sizing:border-box;position:static;scrollbar-gutter:stable}
+.studio-card .studio-layout>.studio-preview-section{display:flex;flex-direction:column}
+.studio-card .studio-layout>.studio-preview-section .studio-preview{flex:1;min-height:0;overflow:auto}
+.studio-card .studio-publish-grid{grid-template-columns:minmax(300px,.9fr) minmax(0,1.4fr)}
+.studio-card .studio-publish-preview{display:flex;flex-direction:column}
+.studio-card #studio-pub-frame{height:clamp(250px,50vh,560px);min-height:220px;flex:0 0 auto}
+.studio-card .studio-arrange-list{max-height:none}
+.studio-card .studio-arrange-grid{grid-template-columns:minmax(150px,.55fr) minmax(210px,.85fr) minmax(260px,1.2fr)}
+.studio-card .studio-status{flex:0 0 auto;min-height:1.4em;max-height:3.2em;overflow:auto;margin:0;line-height:1.5}
+.studio-card .modal-actions{flex:0 0 auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;margin:0;padding:12px 0 0;border-top:1px solid var(--border);background:var(--surface)}
+.studio-card .modal-actions .button{min-height:36px;padding-inline:14px}
+.studio-card :is(button,input,select,textarea,summary):focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.studio-card .studio-preview-placeholder{display:grid;place-content:center;text-align:center;gap:8px;min-height:180px;height:100%;padding:18px;border:1px dashed var(--border);border-radius:8px;color:var(--text-secondary);font-size:13px;line-height:1.6}
+.studio-card .studio-preview-placeholder strong{font-size:14px;color:var(--text-strong)}
+.studio-card .studio-preview-placeholder p{margin:0}
+.studio-card .studio-preview-placeholder .codicon{font-size:26px;color:var(--blue)}
+.studio-visual-trigger{opacity:.8;min-height:28px}
+.studio-visual-controls .studio-visual-format{min-width:28px;min-height:28px}
+.studio-visual-controls button:focus-visible,.studio-visual-trigger:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.app-shell[data-studio="true"] .studio-primary-tool{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:70px;padding:0 9px;color:var(--blue);background:var(--soft-blue);font-weight:600;font-size:12px;white-space:nowrap}
+.app-shell[data-studio="true"] .studio-primary-tool .codicon{font-size:16px}
+.app-shell[data-studio="true"] .studio-empty-quick{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:16px}
+.app-shell[data-studio="true"] .studio-empty-quick button{min-height:34px}
+@media(max-width:1100px){
+ .utility-card.studio-card{padding:15px;height:calc(100dvh - 24px);max-height:calc(100dvh - 24px)}
+ .studio-card .studio-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"library library" "controls preview";gap:8px}
+ .studio-card .studio-composer .studio-library{padding:8px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-height:116px;overflow:auto}
+ .studio-card .studio-composer .studio-library h3{margin:0;font-size:12px;flex:0 0 auto}
+ .studio-card .studio-composer .studio-library-actions,.studio-card .studio-composer .studio-component-list{display:flex;overflow:auto;gap:5px;margin:0;max-height:48px;flex:1 1 330px}
+ .studio-card .studio-composer .studio-library-actions button,.studio-card .studio-composer .studio-component-list button{white-space:nowrap;flex:none;padding:6px}
+ .studio-card .studio-composer .studio-library>p.studio-hint{display:none}
+ .studio-card .studio-arrange-grid{grid-template-columns:minmax(125px,.55fr) minmax(185px,.8fr) minmax(225px,1.2fr)}
+ .studio-card .studio-arrange-grid>section:last-child{grid-column:auto}
+ .studio-card .studio-publish-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .studio-card .studio-controls,.studio-card .studio-preview-section{padding:10px}
+ .studio-card .studio-field{grid-template-columns:90px minmax(0,1fr);gap:5px}
+ .studio-card .studio-publisher #studio-pub-frame{height:42vh;min-height:185px}
+}
+@media(max-width:999px){.app-shell[data-studio="true"] .studio-primary-tool{min-width:30px;width:30px;padding:0}.app-shell[data-studio="true"] .studio-primary-tool span{display:none}}
+
+.studio-card [hidden]{display:none!important}
