@@ -2037,6 +2037,8 @@ function syncStudioWorkspace(){
  if(active){card.setAttribute('role','region');card.removeAttribute('aria-modal');utilityModal.dataset.studioSurface=appShell.dataset.studioSurface;const back=document.querySelector<HTMLButtonElement>('#utility-close');if(back){back.setAttribute('aria-label','返回文档');back.title='返回文档';}}
  else{card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');delete utilityModal.dataset.studioSurface;const back=document.querySelector<HTMLButtonElement>('#utility-close');if(back){back.setAttribute('aria-label','关闭窗口');back.title='关闭窗口';}}
  workspaceElement.inert=active&&appShell.dataset.studioSurface==='page';
+ const route=active?(['whiteboard','mindmap','image','creative'].includes(utilityModal.dataset.studioWorkbench||'')?'creative':utilityModal.dataset.studioWorkbench):(appShell.dataset.studioHome==='true'||appShell.dataset.empty==='true'?'home':'document');
+ for(const button of document.querySelectorAll<HTMLButtonElement>('#studio-rail [data-studio-nav]')){const selected=button.dataset.studioNav===route;button.classList.toggle('active',selected);if(selected)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}
  if(!active){activeStudioExit=null;delete utilityModal.dataset.studioWorkbench;}
  requestAnimationFrame(()=>editor.layout());
 }
@@ -2409,10 +2411,13 @@ async function showStudioComposer(initialLine?:number) {
     const tokens=md.parse(source,{references:embeddedReferences(tab.embeddedAssets)}),bound=new Set(sceneCandidates(source,tokens).map(c=>c.startLine));
     const components=editableRichBlocks(source,tokens).filter(c=>!bound.has(c.startLine));
     if(initialLine!==undefined&&!components.some(c=>c.startLine===initialLine))return showToast('此组件位于嵌套或未闭合代码块中，请直接编辑源码');
+    if(previewStale||renderTimer){renderMarkdown();}
+    if(activeTab()!==tab||originalModel.getVersionId()!==version)return showToast('文档已变化，请重新选择组件');
     const content=showStudioWorkspace('组件编辑','composer');
     utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
     activeUtilityCleanup=mountStudioComposer(content,{
       theme:()=>appShell.dataset.theme||'light',components,initialLine,registerExit:guard=>activeStudioExit=guard,
+      canvas:{scroll:previewScroll,document:preview,docked:()=>appShell.dataset.studioSurface==='dock',locate:line=>preview.querySelector<HTMLElement>('.qy-rich-block[data-qy-line="'+line+'"]')},
       insert:(block,target)=>{
         const model=tab.model;
         if (!model || model!==originalModel || activeTab()!==tab || editor.getModel()!==model || !markdownDocument || tab.largeMode || model.getVersionId()!==version) throw new Error('文档内容已变化，请关闭工作台后重新打开，避免覆盖修改');
@@ -2567,7 +2572,7 @@ async function persistStudioScene(tab:TabState,version:number,kind:'whiteboard'|
 
 function showCreativeMenu() {
   if (__LITE__) return;
-  const content = showUtility('创作与媒体工具');
+  const content=__STUDIO__?showStudioWorkspace('画布与媒体','creative'):showUtility('创作与媒体工具');
   content.innerHTML = `<div class="creative-menu">
     <button id="creative-whiteboard"><i class="codicon codicon-edit"></i><strong>新建白板</strong><span>自由书写、形状、连线、便签和图片</span></button>
     <button id="creative-mindmap"><i class="codicon codicon-type-hierarchy"></i><strong>新建思维导图</strong><span>创建节点、拖动调整并保存本地导图</span></button>
@@ -2805,7 +2810,7 @@ async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
     if(__STUDIO__){
       const layout=document.createElement('div');layout.className='studio-scene-layout';
       const sidebar=document.createElement('aside');sidebar.className='studio-scene-properties';
-      sidebar.innerHTML='<h3><i class="codicon codicon-symbol-structure"></i> 节点属性</h3><div class="studio-scene-summary"><span>节点总数</span><strong id="studio-map-count">'+nodeCount+'</strong><span>当前选中</span><strong id="studio-map-selected">未选择</strong></div><h4>节点文字</h4><label for="studio-map-text" class="studio-hint">选择单个节点后修改</label><textarea id="studio-map-text" rows="3" disabled maxlength="4000"></textarea><button class="button primary" id="studio-map-apply" disabled>应用文字</button><h4>节点样式</h4><label class="studio-scene-field">填充色<input type="color" id="studio-map-fill" value="#dbeafe" disabled></label><label class="studio-scene-field">字号<select id="studio-map-size" disabled><option value="14">14 px</option><option value="16">16 px</option><option value="18">18 px</option><option value="20">20 px</option><option value="24">24 px</option></select></label><p class="studio-hint">安全纯文本节点，可保留受支持的样式与结构。双击直接编辑，插入后仍可从 Markdown 恢复。</p>';
+      sidebar.innerHTML='<h3><i class="codicon codicon-symbol-structure"></i> 节点属性</h3><div class="studio-scene-summary"><span>节点总数</span><strong id="studio-map-count">'+nodeCount+'</strong><span>当前选中</span><strong id="studio-map-selected">未选择</strong></div><h4>当前节点</h4><p id="studio-map-text" class="studio-selected-node">未选择节点</p><p class="studio-hint">双击画布节点，直接修改文字。</p><h4>节点样式</h4><label class="studio-scene-field">填充色<input type="color" id="studio-map-fill" value="#dbeafe" disabled></label><label class="studio-scene-field">字号<select id="studio-map-size" disabled><option value="14">14 px</option><option value="16">16 px</option><option value="18">18 px</option><option value="20">20 px</option><option value="24">24 px</option></select></label><p class="studio-hint">安全纯文本节点，可保留受支持的样式与结构。双击直接编辑，插入后仍可从 Markdown 恢复。</p>';
       host.before(layout);layout.append(host,sidebar);
     }
     const mapOptions={
@@ -2822,23 +2827,19 @@ async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
     const mapFingerprint=()=>JSON.stringify(mindMap.getData(),(key,value)=>['uid','isActive','inserting','smmVersion','needUpdate'].includes(key)?undefined:value);
     let savedMap=mapFingerprint();if(__STUDIO__)activeStudioExit=()=>mapFingerprint()===savedMap?'clean':'dirty';
     if(__STUDIO__){
-      const txt=content.querySelector<HTMLTextAreaElement>('#studio-map-text')!,apply=content.querySelector<HTMLButtonElement>('#studio-map-apply')!,fill=content.querySelector<HTMLInputElement>('#studio-map-fill')!,size=content.querySelector<HTMLSelectElement>('#studio-map-size')!;
+      const txt=content.querySelector<HTMLElement>('#studio-map-text')!,fill=content.querySelector<HTMLInputElement>('#studio-map-fill')!,size=content.querySelector<HTMLSelectElement>('#studio-map-size')!;
       let selectedNode:any=null;
       const refreshSelection=(_node:any,list:any[])=>{
         selectedNode=Array.isArray(list)&&list.length===1?list[0]:null;
-        txt.disabled=apply.disabled=fill.disabled=size.disabled=!selectedNode;
+        fill.disabled=size.disabled=!selectedNode;
         const selected=content.querySelector('#studio-map-selected')!;
         selected.textContent=selectedNode?'单个节点':list?.length?list.length+' 个节点':'未选择';
-        txt.value=selectedNode?String(selectedNode.getData('text')||''):'';
+        txt.textContent=selectedNode?String(selectedNode.getData('text')||''):'未选择节点';
         const color=selectedNode?.getData('fillColor');fill.value=typeof color==='string'&&/^#[\da-f]{6}$/i.test(color)?color:'#dbeafe';
         const font=String(selectedNode?.getData('fontSize')||'16');size.value=[...size.options].some(o=>o.value===font)?font:'16';
       };
       mindMap.on('node_active',refreshSelection);
       mindMap.on('data_change',()=>{const count=content.querySelector('#studio-map-count');if(count)count.textContent=String(countMindMapNodes(mindMap.getData()));});
-      apply.addEventListener('click',()=>{if(!selectedNode||!mindMap.renderer?.activeNodeList?.includes(selectedNode))return;
-        const text=txt.value.trim();if(!text||/[<>]|&(?:#\d+|#x[\da-f]+|lt|gt);/i.test(text)||/\b(?:https?:|file:|javascript:|vbscript:|data:|blob:)/i.test(text))return showToast('节点仅支持安全纯文本','error');
-        mindMap.execCommand('SET_NODE_TEXT',selectedNode,text,false);
-      });
       fill.addEventListener('change',()=>{if(selectedNode&&mindMap.renderer?.activeNodeList?.includes(selectedNode))mindMap.execCommand('SET_NODE_STYLE',selectedNode,'fillColor',fill.value);});
       size.addEventListener('change',()=>{if(selectedNode&&mindMap.renderer?.activeNodeList?.includes(selectedNode))mindMap.execCommand('SET_NODE_STYLE',selectedNode,'fontSize',Number(size.value));});
     }
@@ -2896,7 +2897,7 @@ async function showImageEditor(filePath: string) {
   try {
     const stat = await window.qingyue.statFile(filePath);
     if (stat.size > 48 * 1024 * 1024) throw new Error('图片超过 48 MB，已阻止加载以避免内存溢出。');
-    const content = showUtility(`图片工具 · ${stat.name}`);
+    const content=__STUDIO__?showStudioWorkspace(`图片工具 · ${stat.name}`,'image'):showUtility(`图片工具 · ${stat.name}`);
     utilityModal.querySelector('.utility-card')!.classList.add('wide', 'creative-card');
     content.innerHTML = `<div class="creative-toolbar image-toolbar"><button class="button ghost" data-image-action="rotate-left">↶ 左转</button><button class="button ghost" data-image-action="rotate-right">↷ 右转</button><button class="button ghost" data-image-action="flip-x">水平翻转</button><button class="button ghost" data-image-action="flip-y">垂直翻转</button><label>亮度 <input id="image-brightness" type="range" min="40" max="160" value="100"></label><label>对比度 <input id="image-contrast" type="range" min="40" max="160" value="100"></label><label>缩放 <input id="image-zoom" type="range" min="10" max="300" value="100"></label><button class="button ghost" data-image-action="reset">重置</button><button class="button primary" id="image-save">保存副本</button></div><div class="creative-host image-host"><canvas id="image-canvas"></canvas></div>`;
     const canvas = content.querySelector<HTMLCanvasElement>('#image-canvas')!; const context = canvas.getContext('2d')!;
@@ -4063,7 +4064,7 @@ if (__STUDIO__) {mountStudioShellActions();document.querySelector('#studio-butto
   document.querySelector('#studio-visual-add-paragraph')?.addEventListener('click',()=>void appendStudioVisualText('新段落'));
   document.querySelector('#studio-visual-undo')?.addEventListener('click',()=>{if(flushStudioVisualDraft())editor.trigger('studio-visual','undo',null);});
   document.querySelector('#studio-visual-redo')?.addEventListener('click',()=>{if(flushStudioVisualDraft())editor.trigger('studio-visual','redo',null);});
-  document.addEventListener('click',event=>{if(studioWorkspaceActive()&&event.target instanceof Element&&!utilityModal.contains(event.target)&&event.target.closest('.topbar,.studio-rail,.tab-strip,.viewbar,.workspace')&&event.target.closest('button,a,.studio-visual-editable,.qy-rich-block')&&!leaveStudioWorkspace()){event.preventDefault();event.stopImmediatePropagation();}},true);
+  document.addEventListener('click',event=>{if(studioWorkspaceActive()&&event.target instanceof Element&&!utilityModal.contains(event.target)&&!event.target.closest('.studio-canvas-draft')&&event.target.closest('.topbar,.studio-rail,.tab-strip,.viewbar,.workspace')&&event.target.closest('button,a,.studio-visual-editable,.qy-rich-block')&&!leaveStudioWorkspace()){event.preventDefault();event.stopImmediatePropagation();}},true);
   document.addEventListener('click',event=>{if(studioVisualController?.editing()&&!studioVisualController.contains(event.target as Node)&&!(event.target instanceof Element&&event.target.closest('.studio-visual-editable'))&&!flushStudioVisualDraft()){event.preventDefault();event.stopImmediatePropagation();}},true);
 }
 document.querySelector('#help-button')!.addEventListener('click', showHelp);

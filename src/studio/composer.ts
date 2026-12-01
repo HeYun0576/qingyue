@@ -6,7 +6,7 @@ import {ADVANCED_CHARTS,TOPOLOGY_SAMPLE,createAdvancedChart,createTopology,topol
 const chartSample='月份,流量,去年同期\n一月,12,10\n二月,18,13\n三月,25,20\n四月,22,19';
 const dashboardSample='名称,数值,单位,进度\n在线设备,132,台,\n利用率,68,%,68\n可用率,99.9,%,99.9';
 
-export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;components:EditableComponent[];initialLine?:number;registerExit?:(guard:()=>('clean'|'dirty'|'busy'))=>void;insert:(block:RichBlock,target?:EditableComponent)=>void}):()=>void {
+export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;components:EditableComponent[];initialLine?:number;registerExit?:(guard:()=>('clean'|'dirty'|'busy'))=>void;canvas?:{scroll:HTMLElement;document:HTMLElement;docked:()=>boolean;locate:(line:number)=>HTMLElement|null};insert:(block:RichBlock,target?:EditableComponent)=>void}):()=>void {
   host.innerHTML = '<div class="studio-composer"><p class="studio-hint">可视化创建富 Markdown 组件。预览与 Lite 使用相同渲染器；插入后仍是普通 .md 源码。</p>'+
     '<div class="studio-layout"><aside class="studio-library"><h3><i class="codicon codicon-library"></i> 组件库</h3><input class="studio-library-search" id="studio-library-query" type="search" placeholder="查找图表或组件" aria-label="查找图表或组件"><div class="studio-library-actions"><button type="button" data-new-kind="chart">＋ 数据图表</button><button type="button" data-new-kind="special">＋ 高级图形</button><button type="button" data-new-kind="graph">＋ 关系拓扑</button><button type="button" data-new-kind="dashboard">＋ 指标卡片</button><button type="button" data-new-kind="calculator">＋ 交互计算器</button></div><div class="studio-chart-gallery" id="studio-chart-gallery" aria-label="选择图表类型"><button type="button" data-studio-chart="bar" title="柱状图" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M5 21V12h5v9 M13 21V5h5v16 M21 21V9h5v12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg><span>柱状图</span></button><button type="button" data-studio-chart="line" title="折线图" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 20L10 12L17 16L26 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg><span>折线图</span></button><button type="button" data-studio-chart="area" title="面积图" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 20L10 12L17 16L26 5L26 21H3Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg><span>面积图</span></button><button type="button" data-studio-chart="pie" title="饼图" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M15 3A12 12 0 1 0 27 15H15Z M18 2V12H28A10 10 0 0 0 18 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg><span>饼图</span></button><button type="button" data-studio-chart="donut" title="环形图" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M15 3a12 12 0 1 0 0 24a12 12 0 1 0 0-24 M15 9a6 6 0 1 0 0 12a6 6 0 1 0 0-12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg><span>环形图</span></button><button type="button" data-studio-chart="scatter" title="散点图" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M5 20h1M10 14h1M15 18h1M19 8h1M26 5h1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg><span>散点图</span></button><button type="button" data-studio-chart="combo" title="柱线组合" aria-pressed="false"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M4 23V13h5v10 M13 23V9h5v14 M22 23V15h5v8 M3 9l8-4 8 3 8-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg><span>柱线组合</span></button></div><h3>当前文档组件</h3><div id="studio-components" class="studio-component-list"></div><label class="studio-compact-existing">已有组件<select id="studio-existing-select" aria-label="选择已有组件"><option value="">新建组件</option></select></label><p class="studio-hint">选择已有组件可在原位置更新；复杂配置不会被自动简化。</p></aside><section class="studio-controls"><h3><i class="codicon codicon-settings"></i> 数据与属性</h3><div id="studio-new-section">'+
     '<div class="studio-field"><label for="studio-kind">组件类型</label><select id="studio-kind"><option value="chart">数据图表</option><option value="special">高级图形</option><option value="graph">关系拓扑</option><option value="dashboard">指标卡片</option><option value="calculator">交互计算器</option></select></div>'+
@@ -24,13 +24,50 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     '<div id="studio-calculator-section" hidden><p class="studio-hint">支持最多 12 个输入及结果。用参数 ID 编写四则公式、括号、min(a,b)、max(a,b)；不会执行代码。</p><div id="studio-advanced-inputs"></div><button class="button ghost" id="studio-add-input">＋ 输入参数</button><div id="studio-advanced-outputs"></div><button class="button ghost" id="studio-add-output">＋ 计算结果</button><p class="studio-hint">除数为零等运行时无效结果显示为 —，请合理设置参数范围。</p></div>'+
     '</div><div id="studio-edit-section" hidden><p id="studio-edit-label" class="studio-hint"></p><div class="studio-field"><label for="studio-edit-title">标题</label><input id="studio-edit-title" maxlength="120"></div><div id="studio-edit-chart-style" hidden><label>颜色（逗号分隔 #RRGGBB）<input id="studio-edit-colors"></label><div class="studio-field"><label for="studio-edit-legend">图例</label><select id="studio-edit-legend"><option value="keep">保持原配置</option><option value="show">显示</option><option value="hide">隐藏</option></select></div></div><button class="button ghost" id="studio-apply-properties">应用属性到配置</button><div id="studio-edit-table-section" hidden><label for="studio-edit-table">数据表（JSON 二维表 / TSV / CSV，可粘贴数据，保留列名）</label><textarea id="studio-edit-table" rows="7" spellcheck="false"></textarea><button class="button ghost" id="studio-apply-data">应用数据到配置</button></div><div id="studio-edit-graph-section" hidden><div class="studio-field"><label for="studio-edit-graph-layout">拓扑布局</label><select id="studio-edit-graph-layout"><option value="force">力导向</option><option value="circular">环形</option></select></div><label for="studio-edit-graph-nodes">节点表</label><textarea id="studio-edit-graph-nodes" rows="7" spellcheck="false"></textarea><label for="studio-edit-graph-links">连线表（可留空）</label><textarea id="studio-edit-graph-links" rows="6" spellcheck="false"></textarea><button class="button ghost" id="studio-apply-graph">应用节点及连线到配置</button><p class="studio-hint">仅对可完整转换的简式 graph 启用；复杂拓扑继续使用完整配置编辑。</p></div><details open><summary>完整组件配置（保留高级属性）</summary><textarea id="studio-edit-source" rows="14" spellcheck="false" aria-label="组件配置 JSON"></textarea></details><p class="studio-hint">应用属性或数据后重新预览，确认更新才写入文档。</p></div></section><section class="studio-preview-section"><div class="studio-panel-heading"><h3><i class="codicon codicon-preview"></i> 效果预览</h3><span class="studio-panel-tag">与 Lite 同源</span></div><div id="studio-preview" aria-live="polite" class="studio-preview"><div class="studio-preview-placeholder"><i class="codicon codicon-graph" aria-hidden="true"></i><strong>在这里预览你的作品</strong><p>选择组件，导入或填写数据，然后生成预览。</p></div></div><section id="studio-style-presets" class="studio-style-presets"><h3>图表样式</h3><div class="studio-palette-list"><button type="button" data-studio-palette="#3267dc,#77a4ed,#18a999" title="现代简洁"><span aria-hidden="true"><i style="background:#3267dc"></i><i style="background:#77a4ed"></i><i style="background:#18a999"></i></span><small>现代简洁</small></button><button type="button" data-studio-palette="#244886,#647b9d,#b98a54" title="商务清晰"><span aria-hidden="true"><i style="background:#244886"></i><i style="background:#647b9d"></i><i style="background:#b98a54"></i></span><small>商务清晰</small></button><button type="button" data-studio-palette="#7167c9,#a896e6,#58a89d" title="柔和色彩"><span aria-hidden="true"><i style="background:#7167c9"></i><i style="background:#a896e6"></i><i style="background:#58a89d"></i></span><small>柔和色彩</small></button><button type="button" data-studio-palette="#2563eb,#e58b39,#0d9488" title="对比强调"><span aria-hidden="true"><i style="background:#2563eb"></i><i style="background:#e58b39"></i><i style="background:#0d9488"></i></span><small>对比强调</small></button></div></section></section></div>'+
     '<p id="studio-status" role="status" class="studio-status"></p><div class="modal-actions"><button class="button ghost" id="studio-preview-button">生成预览</button><button class="button primary" id="studio-insert-button" disabled>插入文档末尾</button></div></div>';
-  const el=<T extends HTMLElement=HTMLElement>(id:string)=>host.querySelector<T>('#studio-'+id)!;
+  let canvasDraft:HTMLElement|null=null;
+  const el=<T extends HTMLElement=HTMLElement>(id:string)=>(host.querySelector<T>('#studio-'+id)||canvasDraft?.querySelector<T>('#studio-'+id))!;
   const val=(id:string)=>el<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>(id).value;
   const set=(id:string,value:string)=>{el<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>(id).value=value;};
   const status=el('status'), preview=el('preview'), insert=el<HTMLButtonElement>('insert-button');
   let revision=0, disposed=false, current:RichBlock|null=null, root:HTMLElement|null=null;
   let excel:ExcelSheetData[]=[];
   let fields:string[]=[];let target:EditableComponent|undefined;
+  // One preview instance: wide layout moves the actual rendering into the
+  // document canvas; compact layout returns it to the same workbench.
+  // The temporary host never participates in Markdown source serialization.
+  const panel=preview.closest<HTMLElement>('.studio-preview-section')!;
+  const anchor=document.createComment('component-preview-home');panel.before(anchor);
+  const palette=el('style-presets'),paletteAnchor=document.createComment('component-style-home');palette.before(paletteAnchor);
+  const heading=panel.querySelector('h3')!,tag=panel.querySelector('.studio-panel-tag')!;
+  const originalHeading=heading.innerHTML,originalTag=tag.textContent||'';
+  const properties=host.querySelector<HTMLElement>('.studio-layout>.studio-controls')!;
+  let original:HTMLElement|null=null,originalHidden=false,portalFrame=0;
+  const showOriginal=()=>{if(original){original.hidden=originalHidden;delete original.dataset.studioDraftHidden;}original=null;};
+  function restoreCanvas(){
+    showOriginal();anchor.after(panel);paletteAnchor.after(palette);canvasDraft?.remove();canvasDraft=null;
+    heading.innerHTML=originalHeading;tag.textContent=originalTag;
+  }
+  function syncCanvas(reveal=false){
+    if(disposed)return;
+    if(!options.canvas?.docked()){if(canvasDraft)restoreCanvas();return;}
+    const desired=target?options.canvas.locate(target.startLine):null;
+    if(original!==desired){showOriginal();original=desired;if(original){originalHidden=original.hidden;original.hidden=true;original.dataset.studioDraftHidden='true';}}
+    if(!canvasDraft){
+      canvasDraft=document.createElement('section');canvasDraft.className='studio-canvas-draft qy-rich-export';canvasDraft.setAttribute('aria-label','未应用的组件草稿预览');
+      canvasDraft.append(panel);properties.append(palette);
+      heading.textContent='组件草稿预览';tag.textContent='未应用 · 不改动原文';
+    }
+    if(original){if(original.nextElementSibling!==canvasDraft)original.after(canvasDraft);}
+    else if(canvasDraft.parentElement!==options.canvas.scroll)options.canvas.scroll.append(canvasDraft);
+    if(reveal){
+      if(portalFrame)cancelAnimationFrame(portalFrame);
+      portalFrame=requestAnimationFrame(()=>{portalFrame=0;if(canvasDraft?.isConnected)canvasDraft.scrollIntoView({block:'center',behavior:'instant'});});
+    }
+  }
+  const resized=()=>requestAnimationFrame(()=>syncCanvas(false));
+  window.addEventListener('resize',resized);
+  const observer=options.canvas?new MutationObserver(()=>{if(options.canvas?.docked()&&(!canvasDraft?.isConnected||target&&(!original||!original.isConnected)))syncCanvas(false);}):null;
+  if(options.canvas)observer?.observe(options.canvas.document,{childList:true});
   const componentList=el('components'),existingSelect=el<HTMLSelectElement>('existing-select');
   el<HTMLSelectElement>('special-type').replaceChildren(...ADVANCED_CHARTS.map(p=>new Option(p.name,p.id)));
   const specialPreset=()=>ADVANCED_CHARTS.find(p=>p.id===val('special-type'))||ADVANCED_CHARTS[0];
@@ -123,7 +160,7 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     if(!maySwitch())return false;
     target=undefined;el('new-section').hidden=false;el('edit-section').hidden=true;
     set('kind',kind);insert.textContent='插入文档末尾';refreshKind();
-    componentList.querySelectorAll('button').forEach(b=>b.classList.remove('active'));existingSelect.value='';changed=false;return true;
+    componentList.querySelectorAll('button').forEach(b=>b.classList.remove('active'));existingSelect.value='';changed=false;syncCanvas(true);return true;
   }
   function syncExistingFields(){
     if(!target)return;
@@ -147,7 +184,8 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
     el('edit-label').textContent=component.label+' · 第 '+component.startLine+'–'+component.endLine+' 行';
     set('edit-source',component.source);syncExistingFields();insert.textContent='更新原位置';
     componentList.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.classList.toggle('active',Number(b.dataset.line)===component.startLine));
-    invalidate();changed=false;
+    invalidate();changed=false;syncCanvas(true);
+    if(initialized){window.clearTimeout(previewTimer);previewTimer=window.setTimeout(()=>{if(!disposed)el<HTMLButtonElement>('preview-button').click();},180);}
   }
   for(const component of options.components){
     const button=document.createElement('button');button.type='button';button.dataset.line=String(component.startLine);
@@ -249,6 +287,6 @@ export function mountStudioComposer(host:HTMLElement, options:{theme:()=>string;
   set('data',chartSample);set('format','csv');readData();
   const initial=options.components.find(c=>c.startLine===options.initialLine);if(initial)chooseExisting(initial);else {syncGallery();report('已载入示例数据，可替换为自己的数据并生成预览。');}
   initialized=true;changed=false;
-  if(!target)queuePreview();
-  return ()=>{disposed=true;window.clearTimeout(previewTimer);clear();};
+  syncCanvas(true);if(!target)queuePreview();else previewTimer=window.setTimeout(()=>{if(!disposed)el<HTMLButtonElement>('preview-button').click();},180);
+  return ()=>{disposed=true;window.clearTimeout(previewTimer);window.removeEventListener('resize',resized);observer?.disconnect();if(portalFrame)cancelAnimationFrame(portalFrame);restoreCanvas();clear();};
 }

@@ -246,3 +246,28 @@
 .app-shell[data-studio="true"] .studio-rail-item[data-studio-nav="publish"]{color:var(--blue)}
 .app-shell[data-studio="true"] .studio-inspector #studio-inspector-component{margin-top:10px}
 @media(max-width:1100px){.app-shell[data-studio="true"] .viewbar-right .text-button span{display:none}.app-shell[data-studio="true"] .studio-command-menu summary span{display:none}}
+
+/* In wide document creation, the actual chart is on the document canvas.
+   The right side is now a single continuous property editor. */
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-layout{grid-template-rows:auto minmax(0,1fr)!important;grid-template-areas:"library" "controls"!important}
+.studio-composer .studio-field:has(>#studio-kind){display:none}
+.studio-canvas-draft{margin:20px auto 28px;width:min(var(--reading-width),calc(100% - 32px));box-sizing:border-box;padding:16px;border:1px solid var(--blue);border-radius:9px;background:var(--surface);box-shadow:0 2px 12px var(--shadow-color);color:var(--text)}
+.markdown-body>.studio-canvas-draft{width:100%;margin:18px 0}
+.studio-canvas-draft .studio-preview-section{padding:0;border:0;background:transparent;position:static;min-width:0}
+.studio-canvas-draft .studio-panel-heading{margin-bottom:9px}
+.studio-canvas-draft .studio-panel-heading h3{font-size:14px;line-height:1.4;margin:0;color:var(--text-strong)}
+.studio-canvas-draft .studio-panel-tag{color:var(--blue);background:var(--soft-blue);font-size:11px}
+.studio-canvas-draft #studio-preview{height:clamp(300px,43vh,425px);min-width:0;overflow:auto;box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:7px}
+.studio-canvas-draft #studio-preview .studio-rendered{width:100%;max-width:none;margin:0;padding:0}
+.studio-canvas-draft #studio-preview .qy-rich-block{margin:0;border:0;padding:8px}
+.studio-canvas-draft #studio-preview .qy-rich-export{display:none!important}
+.studio-canvas-draft #studio-preview .studio-preview-placeholder{display:grid;height:100%;place-content:center;text-align:center;gap:8px;color:var(--text-secondary)}
+[data-studio-draft-hidden="true"]{display:none!important}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-controls .studio-style-presets{margin:12px 0 0;padding-top:10px}
+.app-shell[data-studio="true"] .studio-rail-item[data-studio-nav="publish"]:not(.active){color:var(--text-secondary)}
+.app-shell[data-studio="true"] .studio-rail-item.active{color:var(--blue);background:var(--soft-blue);font-weight:600}
+.app-shell[data-studio="true"] #utility-modal[data-studio-workbench="creative"] .utility-card{display:flex;flex-direction:column;padding:30px}
+.app-shell[data-studio="true"] #utility-modal[data-studio-workbench="creative"] #utility-content{flex:1;display:grid;align-content:center;justify-items:center}
+.app-shell[data-studio="true"] #utility-modal[data-studio-workbench="creative"] .creative-menu{width:min(760px,100%);grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.app-shell[data-studio="true"] #utility-modal[data-studio-workbench="creative"] .creative-menu button{min-height:94px}
+.studio-selected-node{margin:0;padding:10px;min-height:35px;border:1px solid var(--border);border-radius:7px;background:var(--surface);overflow-wrap:anywhere;font-size:13px;line-height:1.5}
