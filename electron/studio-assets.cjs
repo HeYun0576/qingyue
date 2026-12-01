@@ -17,7 +17,7 @@ function validateImage(bytes,name){
  else if(mime==='image/bmp')valid=bytes.subarray(0,2).toString('ascii')==='BM';
  else if(mime==='image/svg+xml'){
   const source=bytes.toString('utf8');
-  valid=/<svg\b/i.test(source)&&!/<script\b|<foreignObject\b|<iframe\b|javascript:|\son[a-z]+\s*=|(?:href|xlink:href)\s*=/i.test(source);
+  valid=/<svg\b/i.test(source)&&!/<script\b|<style\b|<foreignObject\b|<iframe\b|javascript:|\son[a-z]+\s*=|style\s*=|(?:href|xlink:href)\s*=|url\s*\(/i.test(source);
  }
  if(!valid)throw new Error('图片内容与文件扩展名不匹配，或 SVG 含有不安全内容');
  return mime;
