@@ -17,7 +17,7 @@ export function mountStudioAssetLibrary(host:HTMLElement,options:Options):()=>vo
  host.innerHTML='<div class="studio-asset-library"><header class="studio-asset-library-header"><div><h2>素材库</h2><p>集中管理常用图片、插画和图解。内置素材与我的素材可以跨文档复用；插入时会复制到当前文档，文档本身不依赖素材库路径。</p></div><button type="button" class="button primary" id="studio-asset-import">导入图片</button></header><div class="studio-asset-library-toolbar"><div class="studio-asset-tabs" role="tablist"><button type="button" data-asset-tab="builtin" aria-pressed="true">内置素材</button><button type="button" data-asset-tab="mine" aria-pressed="false">我的素材</button><button type="button" data-asset-tab="document" aria-pressed="false">当前文档图片</button></div><div class="studio-asset-filters"><input id="studio-asset-search" type="search" placeholder="搜索素材名称、用途或标签" aria-label="搜索素材"><select id="studio-asset-category" aria-label="素材分类"></select></div></div><div class="studio-asset-library-body"><main class="studio-asset-grid-wrap"><div class="studio-asset-grid" id="studio-asset-grid"></div><div class="studio-asset-status" id="studio-asset-status" role="status"></div></main><aside class="studio-asset-detail" id="studio-asset-detail"><div class="studio-asset-detail-empty"><span class="studio-asset-detail-icon">✦</span><strong>选择一项素材</strong><p>查看预览和用途，然后插入到当前 Markdown 文档。</p></div></aside></div><footer class="studio-asset-library-footer"><strong>资源关系：</strong>内置素材 / 我的素材是可复用原件；当前文档图片是已嵌入 .md 的副本；白板素材是白板中的可编辑矢量模块。</footer></div>';
  const $=<T extends HTMLElement=HTMLElement>(id:string)=>host.querySelector<T>('#studio-asset-'+id)!;
  const formatSize=(n:number)=>n<1024?n+' B':n<1024*1024?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB';
- let tab:'builtin'|'mine'|'document'='builtin',category='全部',users:UserAsset[]=[],selected:Choice|null=null,disposed=false,request=0;
+ let tab:'builtin'|'mine'|'document'='builtin',category='全部',users:UserAsset[]=[],selected:Choice|null=null,disposed=false,request=0,thumbObserver:IntersectionObserver|null=null;
  const cache=new Map<string,string>();
  const status=(message:string,error=false)=>{$('status').textContent=message;$('status').classList.toggle('error',error);};
  function setTab(next:'builtin'|'mine'|'document'){
@@ -25,7 +25,9 @@ export function mountStudioAssetLibrary(host:HTMLElement,options:Options):()=>vo
   $('search').value='';$('category').hidden=next!=='builtin';$('search').placeholder=next==='document'?'当前文档资源管理':'搜索素材名称、用途或标签';
   $('detail').innerHTML='<div class="studio-asset-detail-empty"><span class="studio-asset-detail-icon">✦</span><strong>选择一项素材</strong><p>查看预览和用途，然后插入到当前 Markdown 文档。</p></div>';renderGrid();
  }
+ async function loadThumbnail(asset:UserAsset,image:HTMLImageElement){try{let uri=cache.get(asset.id);if(!uri){const file=await options.readUserAsset(asset.id);uri=(await prepareImage(file.bytes,file.name,'balanced')).uri;cache.set(asset.id,uri);}if(!disposed&&image.isConnected)image.src=uri;}catch(error){if(!disposed&&image.isConnected)image.alt='预览不可用';}}
  function renderGrid(){
+  thumbObserver?.disconnect();thumbObserver=null;
   const root=$('grid');root.replaceChildren();
   if(tab==='document'){
    const count=options.documentAssetsCount(),panel=document.createElement('div');panel.className='studio-asset-document-panel';
@@ -51,11 +53,13 @@ export function mountStudioAssetLibrary(host:HTMLElement,options:Options):()=>vo
    const items=users.filter(asset=>(asset.name+' '+asset.mimeType).toLowerCase().includes(query));
    items.forEach(asset=>{
     const card=document.createElement('button');card.type='button';card.className='studio-asset-card'+(selected?.kind==='user'&&selected.asset.id===asset.id?' selected':'');
-    const thumb=document.createElement('span');thumb.className='studio-asset-user-thumb';thumb.textContent='▧';
+    const thumb=document.createElement('img');thumb.className='studio-asset-user-thumb';thumb.alt=asset.name;thumb.loading='lazy';
+    const cached=cache.get(asset.id);if(cached)thumb.src=cached;
     const text=document.createElement('span');text.className='studio-asset-card-text';
     const name=document.createElement('strong');name.textContent=asset.name;
     const meta=document.createElement('small');meta.textContent=formatSize(asset.size)+' · '+asset.mimeType.replace('image/','').toUpperCase();
     text.append(name,meta);card.append(thumb,text);card.addEventListener('click',()=>selectAsset({kind:'user',asset}));root.append(card);
+    if(!cached){if(typeof IntersectionObserver!=='undefined'){if(!thumbObserver)thumbObserver=new IntersectionObserver(entries=>{for(const entry of entries){if(!entry.isIntersecting)continue;const image=entry.target as HTMLImageElement;thumbObserver?.unobserve(image);const item=users.find(value=>value.id===image.dataset.assetId);if(item)void loadThumbnail(item,image);}},{root,rootMargin:'140px'});thumb.dataset.assetId=asset.id;thumbObserver.observe(thumb);}else void loadThumbnail(asset,thumb);}
    });
    status('我的素材 '+items.length+' 项 · 保存在本机应用数据目录，可跨文档复用。');
    if(!items.length){const empty=document.createElement('div');empty.className='studio-asset-empty';empty.textContent='还没有导入图片。点击右上角“导入图片”，将常用图片集中保存到素材库。';root.append(empty);}
@@ -87,5 +91,5 @@ export function mountStudioAssetLibrary(host:HTMLElement,options:Options):()=>vo
  $('category').addEventListener('change',()=>{category=$<HTMLSelectElement>('category').value;renderGrid();});
  host.querySelectorAll<HTMLButtonElement>('[data-asset-tab]').forEach(button=>button.addEventListener('click',()=>setTab(button.dataset.assetTab as 'builtin'|'mine'|'document')));
  renderGrid();void loadUsers();
- return ()=>{disposed=true;request+=1;cache.clear();};
+ return ()=>{disposed=true;request+=1;thumbObserver?.disconnect();thumbObserver=null;cache.clear();};
 }
