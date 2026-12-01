@@ -17,6 +17,7 @@ function createFileAccess(dataPath){
  let queue=Promise.resolve();
  const grantFile=(p,writable=false)=>{const old=files.get(key(p));if(old&&(!writable||old.writable))return false;files.set(key(p),{path:p,writable:!!writable});while(files.size>2000)files.delete(files.keys().next().value);return true;};
  const grantFolder=p=>{if(folders.has(key(p)))return false;folders.set(key(p),p);while(folders.size>100)folders.delete(folders.keys().next().value);return true;};
+ const canRead=p=>files.has(key(p))||[...folders.values()].some(root=>inside(root,p));
  const persist=()=>{
   const snapshot=JSON.stringify({version:1,files:[...files.values()],folders:[...folders.values()]});
   queue=queue.catch(()=>{}).then(async()=>{const root=dataPath();await fs.mkdir(root,{recursive:true});await writeVersioned(path.join(root,'file-grants.json'),Buffer.from(snapshot));});
@@ -36,10 +37,21 @@ function createFileAccess(dataPath){
   }catch{/* Missing grants are not authority. */}
  }
  async function selectedFile(p){const actual=await realFile(p);if(grantFile(actual))await persist();return actual;}
+ async function linkedFile(p,confirmCanonicalTarget){
+  const actual=await realFile(p);
+  if(canRead(actual))return actual;
+  if(await confirmCanonicalTarget(actual)!==true)return null;
+  // The user approved the displayed real target, not the possibly replaceable
+  // alias. Recheck that target itself before granting any new authority.
+  const confirmed=await realFile(actual);
+  if(!same(confirmed,actual))throw Error('链接目标在确认期间发生变化，请重新打开');
+  if(grantFile(confirmed))await persist();
+  return confirmed;
+ }
  async function selectedFolder(p){const actual=await realFolder(p);if(grantFolder(actual))await persist();return actual;}
  async function read(p){
   const actual=await realFile(p);
-  if(!files.has(key(actual))&&![...folders.values()].some(root=>inside(root,actual)))throw Error('文件未授权，请通过打开文件或文件夹选择');
+  if(!canRead(actual))throw Error('文件未授权，请通过打开文件或文件夹选择');
   return actual;
  }
  async function folder(p){const actual=await realFolder(p);if(!folders.has(key(actual)))throw Error('请先选择文件夹');return actual;}
@@ -70,6 +82,6 @@ function createFileAccess(dataPath){
   if(projectRoot){try{projectRoot=await folder(projectRoot);}catch{projectRoot=null;denied++;}}
   return {...session,tabs,projectRoot,projectOpen:projectRoot?session.projectOpen:false,fileGrantRecoveryWarning:denied};
  }
- return {restore,selectedFile,selectedFolder,read,folder,saveSelection,write,opened,written,recover};
+ return {restore,selectedFile,linkedFile,selectedFolder,read,folder,saveSelection,write,opened,written,recover};
 }
 module.exports={createFileAccess};

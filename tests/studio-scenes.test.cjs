@@ -38,6 +38,12 @@ test('whiteboard source keeps safe shapes and strips live app state',async()=>{
   assert.throws(()=>normalizeScene('mindmap',{data:{text:'Root',hyperlink:'https://example.invalid'},children:[]}));
   assert.throws(()=>normalizeScene('mindmap',{data:{text:'Root',richText:true},children:[]}));
 });
+test('offline whiteboard normalization budgets remain bounded and retain content validation',async()=>{
+  const {normalizeScene}=await load(),maxWhiteboardBytes=2*1024*1024;
+  for(const limit of [0,-1,1.5,NaN,Infinity,maxWhiteboardBytes+1])assert.throws(()=>normalizeScene('whiteboard',board,{maxWhiteboardBytes:limit}),/大小预算/);
+  assert.throws(()=>normalizeScene('mindmap',mindmap,{maxWhiteboardBytes}),/仅适用于白板/);
+  assert.throws(()=>normalizeScene('whiteboard',{...board,elements:[{...board.elements[0],link:'https://example.invalid/'}]},{maxWhiteboardBytes}),/外链|外部资源/);
+});
 test('document arranger locks bound snapshots and allows ordinary content after them',async()=>{
   const {encodeScene}=await load(),{mindMapSnapshot}=await import('../src/studio/studio-spec.mjs'),{scanDocument,arrangeDocument}=await import('../src/studio/document-layout.mjs');
   const source='# Report\n\n'+encodeScene('mindmap',id,mindmap,mindMapSnapshot(mindmap).markdown).snippet+'\n';

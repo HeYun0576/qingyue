@@ -3,6 +3,9 @@ const profile=fs.mkdtempSync(path.join(os.tmpdir(),'qy-security-'));app.setPath(
 const doc=path.join(profile,'source.md'),fixture='# Original\n\nProtected source.\n';fs.writeFileSync(doc,fixture);process.argv.splice(1,process.argv.length-1,doc);
 let saveSelection=doc;const secret=path.join(profile,'unselected.md');fs.writeFileSync(secret,'private fixture');
 const project=path.join(profile,'project'),projectDoc=path.join(project,'read-only.md');fs.mkdirSync(project);fs.writeFileSync(projectDoc,'project fixture');
+const linkedDir=path.join(profile,'linked-target'),linkedDoc=path.join(linkedDir,'linked.md'),linkedAlias=path.join(project,'friendly-folder');
+fs.mkdirSync(linkedDir);fs.writeFileSync(linkedDoc,'linked fixture');fs.symlinkSync(linkedDir,linkedAlias,process.platform==='win32'?'junction':'dir');
+let confirmLink=()=>{throw Error('Unexpected linked-file confirmation');};
 let done=false;function finish(e){if(done)return;done=true;clearTimeout(timer);if(e)console.error(e);else console.log('Security smoke passed: trusted IPC, blocked top-level navigation, source export guard, static PDF');app.exit(e?1:0);}
 const timer=setTimeout(()=>finish(Error('security smoke timeout')),120000);
 app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load',async()=>{
@@ -23,6 +26,19 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   assert.equal(fs.readFileSync(projectDoc,'utf8'),'project fixture');
   const grants=JSON.parse(fs.readFileSync(path.join(app.getPath('userData'),'file-grants.json'),'utf8'));
   assert.ok(!grants.files.some(file=>file.path===projectDoc&&file.writable),'Project read must not persist a write grant');
+  const linkedPayload={documentPath:doc,path:path.join(linkedAlias,'linked.md')},canonical=fs.realpathSync(linkedDoc);
+  let linkPrompts=0;
+  confirmLink=options=>{linkPrompts++;assert.equal(options.detail,canonical,'Linked-file confirmation must display the real destination');return {response:1};};
+  assert.equal(await run('window.qingyue.openLinkedFile('+JSON.stringify(linkedPayload)+')'),null);
+  assert.equal(await run('window.qingyue.readFile('+JSON.stringify(linkedDoc)+').then(()=>false,()=>true)'),true,'Cancelled link must remain unauthorized');
+  confirmLink=options=>{linkPrompts++;assert.equal(options.detail,canonical);return {response:0};};
+  assert.equal(await run('window.qingyue.openLinkedFile('+JSON.stringify(linkedPayload)+')'),canonical);
+  assert.equal(linkPrompts,2);
+  confirmLink=()=>{throw Error('Already authorized destinations must not prompt again');};
+  assert.equal(await run('window.qingyue.openLinkedFile('+JSON.stringify(linkedPayload)+')'),canonical);
+  assert.equal(await run('window.qingyue.openLinkedFile('+JSON.stringify({documentPath:doc,path:projectDoc})+')'),fs.realpathSync(projectDoc));
+  assert.equal(await run('window.qingyue.readFile('+JSON.stringify(projectDoc)+').then(file=>file.content)'),'project fixture');
+  assert.equal(await run('window.qingyue.writeFile({path:'+JSON.stringify(projectDoc)+',content:"changed",encoding:"utf8"}).then(()=>false,()=>true)'),true,'Following an authorized project link must not upgrade folder authority');
   const originalUrl=win.webContents.getURL();
   const destination=path.join(profile,'blocked-navigation.html');fs.writeFileSync(destination,'<!doctype html><h1>Blocked navigation</h1>');
   const localUrl=require('node:url').pathToFileURL(destination).href;
@@ -41,3 +57,4 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
 }));
 require('../electron/main.cjs');dialog.showSaveDialog=async()=>({canceled:false,filePath:saveSelection});
 dialog.showOpenDialog=async()=>({canceled:false,filePaths:[project]});
+dialog.showMessageBox=async(_window,options)=>confirmLink(options);

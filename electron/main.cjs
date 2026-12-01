@@ -553,10 +553,13 @@ handleMain('file:open-linked',async(_event,payload)=>{
  await fileAccess.read(payload.documentPath);
  const candidate=payload.path;
  if(typeof candidate!=='string'||!path.isAbsolute(candidate)||!isSupported(candidate))throw Error('不支持的链接文件');
- try{return await fileAccess.read(candidate);}catch{}
- const result=await dialog.showMessageBox(mainWindow,{type:'question',buttons:['打开文件','取消'],defaultId:1,cancelId:1,message:'允许打开链接指向的本地文件？',detail:path.resolve(candidate)});
- if(result.response!==0)return null;
- return fileAccess.selectedFile(candidate);
+ const selected=await fileAccess.linkedFile(candidate,async actual=>{
+  if(!isSupported(actual))throw Error('不支持的链接文件');
+  const result=await dialog.showMessageBox(mainWindow,{type:'question',buttons:['打开文件','取消'],defaultId:1,cancelId:1,message:'允许打开链接指向的本地文件？',detail:actual});
+  return result.response===0;
+ });
+ if(selected!==null&&!isSupported(selected))throw Error('不支持的链接文件');
+ return selected;
 });
 handleMain('shell:open-external', (_event, url) => {
   if (/^(https?:|mailto:)/i.test(url)) return shell.openExternal(url);

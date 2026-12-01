@@ -26,7 +26,7 @@ function normalizeItems(items){
   valid(elementCount<=MAX_ELEMENTS,'白板自定义素材库最多支持 5000 个元素');
   // Match the supported offline scene fields without rebuilding Excalidraw
   // elements: ids, grouping, binding data, ordering and geometry are retained.
-  const scene=normalizeScene('whiteboard',{elements:item.elements,appState:{},files:{}});
+  const scene=normalizeScene('whiteboard',{elements:item.elements,appState:{},files:{}},{maxWhiteboardBytes:MAX_WHITEBOARD_LIBRARY_BYTES});
   return {id:item.id,status:item.status,created:item.created,
    ...(item.name===undefined?{}:{name:item.name}),
    ...(item.error===undefined?{}:{error:item.error}),elements:scene.elements};

@@ -9,6 +9,7 @@ const RECORD=/^\[(qy-studio-scene-[a-f0-9]{32})\]: #qy-studio-scene-v1-([A-Za-z0
 const ID=/^qy-studio-scene-[a-f0-9]{32}$/;
 const IMAGE=/^!\[白板快照\]\[qy-image-[a-f0-9]{64}\]$/;
 const MAX_RECORD=192*1024,MAX_ENCODED=Math.ceil(MAX_RECORD/3)*4,MAX_DOCUMENT=1024*1024,MAX_SCENES=8;
+const MAX_WHITEBOARD_NORMALIZATION_BYTES=2*1024*1024;
 const utf8=new TextEncoder(), decoder=new TextDecoder('utf-8',{fatal:true});
 const normal=s=>s.replace(/\r\n?/g,'\n');
 const valid=(condition,message)=>{if(!condition)throw Error(message);};
@@ -16,9 +17,10 @@ const plainObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const forbidden=new Set(['__proto__','prototype','constructor']);
 const empty=v=>v==null||v===false||v===''||Array.isArray(v)&&v.length===0||plainObject(v)&&Object.keys(v).length===0;
 const remote=/\b(?:https?:|file:|javascript:|vbscript:|data:|blob:)|url\s*\(|@import|<\s*\/?\s*(?:script|iframe|object|embed|img|svg|link|style)\b/i;
-function cloneJson(input){
+function cloneJson(input,maxBytes=MAX_RECORD){
   const json=JSON.stringify(input);
-  valid(typeof json==='string'&&utf8.encode(json).length<=MAX_RECORD,'可编辑场景超过 192 KiB，请拆分，或仅插入展示快照');
+  const limit=maxBytes%(1024*1024)===0?maxBytes/(1024*1024)+' MiB':maxBytes+' 字节';
+  valid(typeof json==='string'&&utf8.encode(json).length<=maxBytes,maxBytes===MAX_RECORD?'可编辑场景超过 192 KiB，请拆分，或仅插入展示快照':'白板素材超过 '+limit+'，请减少素材或拆分复杂图形');
   return JSON.parse(json);
 }
 function validateTree(value,{mindmap=false}={}){
@@ -57,14 +59,18 @@ function pngFile(id,file){
   return {id,mimeType:'image/png',dataURL:file.dataURL,created:Number.isFinite(file.created)?file.created:0,...(Number.isFinite(file.lastRetrieved)?{lastRetrieved:file.lastRetrieved}:{})};
 }
 
-export function normalizeScene(kind,input){
+export function normalizeScene(kind,input,{maxWhiteboardBytes=MAX_RECORD}={}){
+  // Offline library items have a separate aggregate budget. Document bindings
+  // never pass this override and retain MAX_RECORD in normalization and encoding.
+  valid(Number.isSafeInteger(maxWhiteboardBytes)&&maxWhiteboardBytes>0&&maxWhiteboardBytes<=MAX_WHITEBOARD_NORMALIZATION_BYTES,'白板规范化大小预算须为不超过 2 MiB 的正整数');
+  valid(kind==='whiteboard'||maxWhiteboardBytes===MAX_RECORD,'自定义大小预算仅适用于白板素材');
   // Select explicitly supported source fields before JSON cloning. App state
   // may contain live collaborators, tool instances, and other runtime data.
   if(kind==='whiteboard'){
     valid(plainObject(input)&&Array.isArray(input.elements),'白板场景无效');
     const state=input.appState||{},appState={viewBackgroundColor:typeof state.viewBackgroundColor==='string'?state.viewBackgroundColor:'#ffffff'};
     for(const key of ['gridSize','gridStep','gridModeEnabled'])if(state[key]!==undefined)appState[key]=state[key];
-    const elements=cloneJson(input.elements.filter(e=>!e?.isDeleted));
+    const elements=cloneJson(input.elements.filter(e=>!e?.isDeleted),maxWhiteboardBytes);
     valid(elements.length>0&&elements.length<=500,'白板须包含 1–500 个可见元素');
     const types=new Set(['rectangle','ellipse','diamond','arrow','line','freedraw','text','image','frame']);
     const ids=new Set(),files=Object.create(null),fileIds=new Set();
@@ -77,7 +83,7 @@ export function normalizeScene(kind,input){
     }
     validateTree(elements);validateTree(appState);
     for(const id of fileIds){valid(Object.hasOwn(input.files||{},id),'白板缺少内嵌图片');files[id]=pngFile(id,input.files[id]);}
-    return cloneJson({type:'excalidraw',version:2,source:'qingyue',elements,appState,files});
+    return cloneJson({type:'excalidraw',version:2,source:'qingyue',elements,appState,files},maxWhiteboardBytes);
   }
   if(kind==='mindmap')return normalizePlainMindMap(input);
   throw Error('未知可编辑场景类型');

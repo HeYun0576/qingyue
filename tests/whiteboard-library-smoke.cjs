@@ -71,7 +71,9 @@ if(!process.versions.electron){
   const click=async selector=>{await wait('!!document.querySelector('+JSON.stringify(selector)+')');await run('document.querySelector('+JSON.stringify(selector)+').click()');};
   const stored=()=>run('JSON.parse(localStorage.getItem('+JSON.stringify(storageKey)+')||\'{"items":[]}\').items');
   const storedCount=count=>'JSON.parse(localStorage.getItem('+JSON.stringify(storageKey)+')||\'{"items":[]}\').items.length==='+count;
-  const realUnits="[...document.querySelectorAll('#whiteboard-host .library-unit--active')].filter(unit=>!unit.querySelector('.library-unit__adder'))";
+  // Excalidraw uses __active for populated cells and --selected for selection.
+  // Pending add cells are populated too, so exclude their visible add affordance.
+  const realUnits="[...document.querySelectorAll('#whiteboard-host .library-unit__active')].filter(unit=>!unit.querySelector('.library-unit__adder'))";
   async function openBoard(file){
    openSelection=file;
    await click('#creative-button');await click('#creative-open');

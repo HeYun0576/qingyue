@@ -31,6 +31,25 @@ test('adding after reopen preserves existing items, and deletion and clearing pe
  clearWhiteboardLibrary(storage);assert.deepEqual(loadWhiteboardLibrary(memoryStorage([...storage.values])),[]);
 });
 
+test('500 fully styled elements use the library budget while document scenes keep their 192 KiB limit',async()=>{
+ const {WHITEBOARD_LIBRARY_KEY,MAX_WHITEBOARD_LIBRARY_BYTES,loadWhiteboardLibrary,saveWhiteboardLibrary}=await load();
+ const {normalizeScene,encodeScene}=await import('../src/studio/scenes.mjs');
+ const elements=Array.from({length:500},(_,index)=>({...box('shape-'+index),x:index%25*140,y:Math.floor(index/25)*80,index:'b'+index.toString(36).padStart(2,'0')}));
+ const original={...item('large'),elements},scene={elements,appState:{},files:{}};
+ const bytes=Buffer.byteLength(JSON.stringify(scene),'utf8');
+ assert.ok(bytes>192*1024&&bytes<MAX_WHITEBOARD_LIBRARY_BYTES,'The actual styled geometry must exceed the document cap but fit the library');
+ assert.throws(()=>normalizeScene('whiteboard',scene),/192 KiB/);
+ assert.throws(()=>encodeScene('whiteboard','qy-studio-scene-'+'a'.repeat(32),scene,'![白板快照][qy-image-'+'b'.repeat(64)+']'),/192 KiB/);
+ const storage=memoryStorage();saveWhiteboardLibrary(storage,[original]);
+ const before=storage.getItem(WHITEBOARD_LIBRARY_KEY);
+ assert.ok(Buffer.byteLength(before,'utf8')<MAX_WHITEBOARD_LIBRARY_BYTES);
+ assert.deepEqual(loadWhiteboardLibrary(memoryStorage([...storage.values])),[original]);
+ const oversized=Array.from({length:10},(_,index)=>({...original,id:'large-'+index}));
+ assert.ok(Buffer.byteLength(JSON.stringify({version:1,items:oversized}),'utf8')>MAX_WHITEBOARD_LIBRARY_BYTES,'The aggregate fixture must exceed 2 MiB without exceeding 5000 elements');
+ assert.throws(()=>saveWhiteboardLibrary(storage,oversized),/2 MiB/);
+ assert.equal(storage.getItem(WHITEBOARD_LIBRARY_KEY),before,'A library exceeding the aggregate budget must leave the saved library intact');
+});
+
 test('corrupt and newer-version libraries cannot be overwritten by save or clear callbacks',async()=>{
  const {WHITEBOARD_LIBRARY_KEY,loadWhiteboardLibrary,saveWhiteboardLibrary,clearWhiteboardLibrary}=await load();
  for(const raw of ['{broken',JSON.stringify({version:2,items:[]}),JSON.stringify({version:1,items:[item(),item()]}),JSON.stringify({version:1,items:[{...item(),created:-1}]})]){
