@@ -271,3 +271,9 @@
 .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="creative"] .creative-menu{width:min(760px,100%);grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .app-shell[data-studio="true"] #utility-modal[data-studio-workbench="creative"] .creative-menu button{min-height:94px}
 .studio-selected-node{margin:0;padding:10px;min-height:35px;border:1px solid var(--border);border-radius:7px;background:var(--surface);overflow-wrap:anywhere;font-size:13px;line-height:1.5}
+
+/* Keep the topbar command popover above the Studio workbench and prevent clipping. */
+.app-shell[data-studio="true"]>.topbar{position:relative;z-index:80;overflow:visible}
+.app-shell[data-studio="true"]>.topbar .studio-command-menu{position:relative;z-index:90}
+.app-shell[data-studio="true"]>.topbar .studio-command-menu[open]{z-index:100}
+.app-shell[data-studio="true"]>.topbar .studio-command-list{z-index:110;max-height:calc(100vh - 88px);overflow:auto}
