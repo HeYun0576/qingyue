@@ -2407,7 +2407,8 @@ function syncStudioMarkdownToolbar(){
   const toolbar=document.querySelector<HTMLElement>('#studio-markdown-toolbar');
   if(!toolbar)return;
   const visible=!!__STUDIO__&&!!activeTab()?.model&&markdownDocument&&currentDocumentKind==='text'&&!studioVisualEnabled&&(currentView==='edit'||currentView==='split');
-  toolbar.hidden=!visible;
+  const changed=toolbar.hidden===visible;toolbar.hidden=!visible;
+  if(changed)requestAnimationFrame(()=>editor.layout());
 }
 function insertStudioMarkdown(value:string,placeholder=''){
   const model=editor?.getModel();if(!model)return;
@@ -2451,18 +2452,20 @@ function applyStudioMarkdownAction(action:string){
     document.querySelector<HTMLButtonElement>('#insert-button')?.click();
   }else if(action==='component'){
     void showStudioComposer();
+  }else if(action==='assets'){
+    void showStudioAssetLibrary();
   }
 }
 function mountStudioMarkdownToolbar(){
   if(!__STUDIO__)return;
   const pane=document.querySelector<HTMLElement>('.editor-pane');if(!pane||pane.querySelector('#studio-markdown-toolbar'))return;
-  const markup='<div class="studio-markdown-toolbar" id="studio-markdown-toolbar" hidden aria-label="Markdown 快速插入工具"><span class="studio-markdown-toolbar-label">快速插入</span><button type="button" data-md-action="heading">标题</button><button type="button" data-md-action="bold">加粗</button><button type="button" data-md-action="italic">斜体</button><button type="button" data-md-action="quote">引用</button><button type="button" data-md-action="list">列表</button><button type="button" data-md-action="task">任务</button><button type="button" data-md-action="table">表格</button><button type="button" data-md-action="link">链接</button><button type="button" data-md-action="image">图片</button><details class="studio-md-tool-menu"><summary>更多 ▾</summary><div class="studio-md-tool-popover"><button type="button" data-md-action="ordered">编号列表</button><button type="button" data-md-action="code">代码块</button><button type="button" data-md-action="mermaid">流程图</button><button type="button" data-md-action="math">数学公式</button><button type="button" data-md-action="divider">分隔线</button><button type="button" data-md-action="component">富组件</button></div></details><details class="studio-md-tool-menu studio-md-help"><summary>语法速查</summary><div class="studio-md-help-content"><div><code># 标题</code><span>用 # 数量控制层级</span></div><div><code>**文字**</code><span>加粗强调</span></div><div><code>*文字*</code><span>斜体强调</span></div><div><code>&gt; 引用</code><span>引用原话或提示</span></div><div><code>- 项目</code><span>无序列表</span></div><div><code>1. 项目</code><span>有序列表</span></div><div><code>- [ ] 任务</code><span>可勾选任务</span></div><div><code>| A | B |</code><span>表格</span></div><div><code>[文字](链接)</code><span>超链接</span></div><div><code>&#96;&#96;&#96;</code><span>代码块</span></div><div><code>$ 公式 $</code><span>数学公式</span></div><div><code>&#96;&#96;&#96;mermaid</code><span>流程图与时序图</span></div></div></details></div>';
+  const markup='<div class="studio-markdown-toolbar" id="studio-markdown-toolbar" hidden aria-label="Markdown 快速插入工具"><span class="studio-markdown-toolbar-label">快速插入</span><button type="button" data-md-action="heading">标题</button><button type="button" data-md-action="bold">加粗</button><button type="button" data-md-action="italic">斜体</button><button type="button" data-md-action="quote">引用</button><button type="button" data-md-action="list">列表</button><button type="button" data-md-action="task">任务</button><button type="button" data-md-action="table">表格</button><button type="button" data-md-action="link">链接</button><button type="button" data-md-action="image">图片</button><details class="studio-md-tool-menu"><summary>更多 ▾</summary><div class="studio-md-tool-popover"><button type="button" data-md-action="ordered">编号列表</button><button type="button" data-md-action="code">代码块</button><button type="button" data-md-action="mermaid">流程图</button><button type="button" data-md-action="math">数学公式</button><button type="button" data-md-action="divider">分隔线</button><button type="button" data-md-action="component">富组件</button><button type="button" data-md-action="assets">素材库</button></div></details><details class="studio-md-tool-menu studio-md-help"><summary>语法速查</summary><div class="studio-md-help-content"><div><code># 标题</code><span>用 # 数量控制层级</span></div><div><code>**文字**</code><span>加粗强调</span></div><div><code>*文字*</code><span>斜体强调</span></div><div><code>&gt; 引用</code><span>引用原话或提示</span></div><div><code>- 项目</code><span>无序列表</span></div><div><code>1. 项目</code><span>有序列表</span></div><div><code>- [ ] 任务</code><span>可勾选任务</span></div><div><code>| A | B |</code><span>表格</span></div><div><code>[文字](链接)</code><span>超链接</span></div><div><code>&#96;&#96;&#96;</code><span>代码块</span></div><div><code>$ 公式 $</code><span>数学公式</span></div><div><code>&#96;&#96;&#96;mermaid</code><span>流程图与时序图</span></div></div></details></div>';
   pane.insertAdjacentHTML('afterbegin',markup);
   pane.querySelectorAll<HTMLButtonElement>('[data-md-action]').forEach(button=>button.addEventListener('click',()=>{
     applyStudioMarkdownAction(button.dataset.mdAction||'');
     const menu=button.closest('details');if(menu)menu.open=false;
   }));
-  syncStudioMarkdownToolbar();
+  syncStudioMarkdownToolbar();editor.layout();
 }
 
 async function showStudioComposer(initialLine?:number) {
