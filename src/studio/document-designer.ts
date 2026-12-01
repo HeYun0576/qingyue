@@ -2,7 +2,7 @@ import { scanDocument, arrangeDocument, DOCUMENT_TEMPLATES, BLOCK_TEMPLATES, typ
 import { renderRichBlocks, disposeRichBlocks } from '../renderer/rich-renderer';
 import './studio.css';
 
-export function mountDocumentDesigner(host:HTMLElement,options:{source:string;parse:ParseDocument;render:(source:string)=>DocumentFragment;theme:()=>string;apply:(source:string)=>void}):()=>void{
+export function mountDocumentDesigner(host:HTMLElement,options:{source:string;parse:ParseDocument;render:(source:string)=>DocumentFragment;theme:()=>string;registerExit?:(guard:()=>('clean'|'dirty'|'busy'))=>void;apply:(source:string)=>void}):()=>void{
   let draft=options.source.replace(/\r\n?/g,'\n'),selected=0,cards:DocumentCard[]=[],disposed=false,revision=0,root:HTMLElement|null=null,drag=-1;
   const history:{source:string;selected:number}[]=[];
   host.innerHTML='<div class="studio-arranger"><p class="studio-hint">先编排草稿，再一次性应用；关闭将丢弃未应用的修改。标准 Markdown 不转换为私有格式。</p>'+
@@ -15,6 +15,7 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
   const report=(message:string,error=false)=>{status.textContent=message;status.classList.toggle('error',error);};
   const clearPreview=()=>{revision++;if(root){disposeRichBlocks(root);root=null;}el('render').replaceChildren();};
   const pending=()=>!!cards[selected]?.movable&&text.value!==cards[selected].raw;
+  options.registerExit?.(()=>pending()||draft!==options.source.replace(/\r\n?/g,'\n')?'dirty':'clean');
   function guard(){if(!pending())return true;report('请先更新此块，或放弃块内修改。',true);return false;}
   function refresh(){
     cards=scanDocument(draft,options.parse);selected=Math.min(selected,cards.length-1);list.replaceChildren();

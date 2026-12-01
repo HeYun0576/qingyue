@@ -399,6 +399,7 @@ let annotationDecorations: monaco.editor.IEditorDecorationsCollection | null = n
 let renderTimer = 0;
 let confirmResolver: ((choice: DestructiveChoice) => void) | null = null;
 let activeUtilityCleanup: (() => void) | null = null;
+let activeStudioExit:(()=>('clean'|'dirty'|'busy'))|null=null;
 let lastUpdateState: UpdateState | null = null;
 let lastAppInfo: Awaited<ReturnType<typeof window.qingyue.getAppInfo>> | null = null;
 
@@ -768,7 +769,7 @@ function renderTabs() {
 }
 
 async function closeTabs(ids: string[]) {
-  if(__STUDIO__&&!flushStudioVisualDraft())return;
+  if(__STUDIO__&&(!flushStudioVisualDraft()||!leaveStudioWorkspace()))return;
   captureActiveTab();
   const candidates = tabs.filter((tab) => ids.includes(tab.id));
   if (!candidates.length) return;
@@ -876,7 +877,7 @@ function applyOfficeTab(tab: TabState) {
 }
 
 function activateTab(id: string) {
-  if(__STUDIO__)setStudioHome(false);
+  if(__STUDIO__){if(!leaveStudioWorkspace())return;setStudioHome(false);}
   if (id === activeTabId && activeTab()) return;
   if(__STUDIO__){if(!flushStudioVisualDraft())return;setStudioVisualMode(false,false);}
   closeDocumentFind();
@@ -1691,7 +1692,7 @@ async function handleDestructiveAction(message: string, action: () => Promise<vo
 }
 
 async function openFile(filePath?: string) {
-  if(__STUDIO__&&!flushStudioVisualDraft())return;
+  if(__STUDIO__&&(!flushStudioVisualDraft()||!leaveStudioWorkspace()))return;
   const selected = filePath || await window.qingyue.openDialog();
   if (!selected) return;
   if (__LITE__ && ['.docx', '.xlsx', '.excalidraw', '.mindmap', '.smm', '.xmind', '.mm', '.opml', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.mp3', '.wav', '.m4a', '.ogg', '.flac'].includes(extensionOf(selected))) return showToast('轻量版只打开文本文件；Office、白板、导图及独立媒体请使用完整版');
@@ -1880,7 +1881,7 @@ async function saveOffice(saveAs=false):Promise<boolean>{
 }
 
 function newFile() {
-  if(__STUDIO__&&!flushStudioVisualDraft())return;
+  if(__STUDIO__&&(!flushStudioVisualDraft()||!leaveStudioWorkspace()))return;
   setDocument('未命名.md', null, '', 'utf8');
   applyView('edit');
 }
@@ -2022,14 +2023,37 @@ function renderUpdateState(state: UpdateState) {
   button.textContent = state.status === 'available' ? '下载更新' : state.status === 'ready' ? '重启并安装' : state.status === 'checking' ? '检查中…' : state.status === 'downloading' ? '下载中…' : '检查更新';
 }
 
+function studioWorkspaceActive(){return __STUDIO__&&!utilityModal.hidden&&!!utilityModal.dataset.studioWorkbench;}
+function syncStudioWorkspace(){
+ if(!__STUDIO__)return;
+ const active=studioWorkspaceActive(),card=utilityModal.querySelector<HTMLElement>('.utility-card')!;
+ appShell.dataset.studioSurface=active?(utilityModal.dataset.studioWorkbench==='composer'&&innerWidth>=1180?'dock':'page'):'document';
+ if(active){card.setAttribute('role','region');card.removeAttribute('aria-modal');utilityModal.dataset.studioSurface=appShell.dataset.studioSurface;document.querySelector('#utility-close')?.setAttribute('aria-label','返回文档');}
+ else{card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');delete utilityModal.dataset.studioSurface;document.querySelector('#utility-close')?.setAttribute('aria-label','关闭窗口');}
+ workspaceElement.inert=active&&appShell.dataset.studioSurface==='page';
+ if(!active){activeStudioExit=null;delete utilityModal.dataset.studioWorkbench;}
+ requestAnimationFrame(()=>editor.layout());
+}
+function leaveStudioWorkspace(){
+ if(!studioWorkspaceActive())return true;
+ let state:'clean'|'dirty'|'busy';
+ try{state=activeStudioExit?.()||'clean';}catch{state='dirty';}
+ if(state==='busy'){showToast('正在生成或保存，请完成当前操作后再切换');return false;}
+ if(state==='dirty'&&!window.confirm('当前工作区还有未应用或未保存的修改。离开将放弃这些草稿，已保存的文档不受影响。确定离开吗？'))return false;
+ activeUtilityCleanup?.();activeUtilityCleanup=null;activeStudioExit=null;utilityModal.hidden=true;syncStudioWorkspace();return true;
+}
+function showStudioWorkspace(title:string,kind:string){
+ const content=showUtility(title);utilityModal.dataset.studioWorkbench=kind;syncStudioWorkspace();return content;
+}
 function showUtility(title: string) {
-  activeUtilityCleanup?.(); activeUtilityCleanup = null;
+  if(__STUDIO__&&!leaveStudioWorkspace())throw Error('当前工作区有未完成的操作');
+  activeUtilityCleanup?.(); activeUtilityCleanup = null;activeStudioExit=null;
   utilityModal.querySelector('.utility-card')?.classList.remove('wide');
   utilityModal.querySelector('.utility-card')?.classList.remove('creative-card','shortcut-card','studio-card');
   utilityTitle.textContent = title;
   utilityContent.innerHTML = '';
   utilityModal.hidden = false;
-  if(__STUDIO__){delete utilityModal.dataset.studioWorkbench;requestAnimationFrame(()=>{if(!utilityModal.hidden)utilityTitle.focus({preventScroll:true});});}
+  if(__STUDIO__){delete utilityModal.dataset.studioWorkbench;syncStudioWorkspace();requestAnimationFrame(()=>{if(!utilityModal.hidden)utilityTitle.focus({preventScroll:true});});}
   return utilityContent;
 }
 
@@ -2157,6 +2181,7 @@ function showHelp() {
 }
 
 function runShortcutCommand(id: string) {
+  if(__STUDIO__&&!leaveStudioWorkspace())return;
   if (id === 'open') void openFile();
   else if (id === 'save') void saveCurrent(false);
   else if (id === 'saveAs') void saveCurrent(true);
@@ -2355,11 +2380,10 @@ async function showStudioComposer(initialLine?:number) {
     const tokens=md.parse(source,{references:embeddedReferences(tab.embeddedAssets)}),bound=new Set(sceneCandidates(source,tokens).map(c=>c.startLine));
     const components=editableRichBlocks(source,tokens).filter(c=>!bound.has(c.startLine));
     if(initialLine!==undefined&&!components.some(c=>c.startLine===initialLine))return showToast('此组件位于嵌套或未闭合代码块中，请直接编辑源码');
-    const content=showUtility('Studio · 富文档工作台');
-    utilityModal.dataset.studioWorkbench='composer';
+    const content=showStudioWorkspace('组件编辑','composer');
     utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
     activeUtilityCleanup=mountStudioComposer(content,{
-      theme:()=>appShell.dataset.theme||'light',components,initialLine,
+      theme:()=>appShell.dataset.theme||'light',components,initialLine,registerExit:guard=>activeStudioExit=guard,
       insert:(block,target)=>{
         const model=tab.model;
         if (!model || model!==originalModel || activeTab()!==tab || editor.getModel()!==model || !markdownDocument || tab.largeMode || model.getVersionId()!==version) throw new Error('文档内容已变化，请关闭工作台后重新打开，避免覆盖修改');
@@ -2431,11 +2455,10 @@ async function showStudioDocumentDesigner(){
     const {mountDocumentDesigner}=await import('./studio/document-designer');
     if(activeTab()!==tab||editor.getModel()!==model)return;
     const source=model.getValue(monaco.editor.EndOfLinePreference.LF),version=model.getVersionId();
-    const content=showUtility('Studio · 文档编排与模板');
-    utilityModal.dataset.studioWorkbench='arrange';
+    const content=showStudioWorkspace('文档编排与模板','arrange');
     utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
     activeUtilityCleanup=mountDocumentDesigner(content,{
-      source,parse:s=>md.parse(s,{references:embeddedReferences(tab.embeddedAssets)}),
+      source,parse:s=>md.parse(s,{references:embeddedReferences(tab.embeddedAssets)}),registerExit:guard=>activeStudioExit=guard,
       theme:()=>appShell.dataset.theme||'light',
       render:s=>DOMPurify.sanitize(md.render(s,{references:embeddedReferences(tab.embeddedAssets)}),{RETURN_DOM_FRAGMENT:true,FORBID_TAGS:['audio','video','source','iframe','object','embed'],FORBID_ATTR:['src','srcset','href','data-local-path','data-qy-native-image']}),
       apply:draft=>{
@@ -2539,7 +2562,7 @@ async function openCreativeFile(filePath: string) {
 }
 
 async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
-  if (__LITE__) return;
+  if (__LITE__||(__STUDIO__&&!leaveStudioWorkspace())) return;
   const studioTab=__STUDIO__?studioSnapshotTarget():null;
   const boundVersion=studioTab?.model?.getVersionId();
   if(binding&&(!studioTab||binding.kind!=='whiteboard'))return showToast('请重新选择有效的白板场景','error');
@@ -2560,7 +2583,7 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     }
     const content = showUtility(binding?'编辑文档源白板':filePath ? `白板 · ${filePath.split(/[\\/]/).pop()}` : '新建白板');
     const card = utilityModal.querySelector('.utility-card')!; card.classList.add('wide', 'creative-card');
-    if(__STUDIO__)utilityModal.dataset.studioWorkbench='whiteboard';
+    if(__STUDIO__){utilityModal.dataset.studioWorkbench='whiteboard';syncStudioWorkspace();}
     content.innerHTML = `<div class="creative-toolbar"><span>本地离线白板</span><label class="whiteboard-tool-lock"><input id="whiteboard-tool-lock" type="checkbox" checked disabled> 连续使用当前工具</label><button class="button ghost" id="whiteboard-new" disabled>清空</button>${__STUDIO__&&studioTab?'<button class="button ghost" id="studio-whiteboard-insert" disabled>'+(binding?'更新文档中的白板':'插入可编辑白板')+'</button><label class="whiteboard-tool-lock">背景 <input type="color" id="studio-whiteboard-background" value="#ffffff" disabled aria-label="白板背景颜色"></label>'+(binding?'':'<button class="button ghost" id="studio-whiteboard-snapshot" disabled>仅插入快照</button>'):''}<button class="button primary" id="whiteboard-save" disabled><i class="codicon codicon-save"></i> 保存白板</button></div><div class="creative-host excalidraw-host" id="whiteboard-host"><div class="creative-loading">正在载入白板组件…</div></div>`;
     const host = content.querySelector<HTMLElement>('#whiteboard-host')!;
     host.dataset.sceneReady='false';
@@ -2594,6 +2617,8 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     let currentScene = scene;
     let api: any = null;
     let sceneReady=false,disposed=false,readyFrame=0;
+    const sceneFingerprint=()=>JSON.stringify([api?.getSceneElements()?.map((e:any)=>[e.id,e.version,e.versionNonce,e.isDeleted]),api?.getAppState()?.viewBackgroundColor,Object.keys(api?.getFiles?.()||{}).sort()]);let savedFingerprint='';
+    if(__STUDIO__)activeStudioExit=()=>sceneReady&&sceneFingerprint()!==savedFingerprint?'dirty':'clean';
     // The imperative API may be delivered before initialData has been applied.
     // Wait for actual state/element restoration, not merely API availability.
     const expectedIds=new Set((scene.elements||[]).filter((e:any)=>!e.isDeleted).map((e:any)=>e.id));
@@ -2604,7 +2629,7 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
       const ids=new Set(elements.map((e:any)=>e.id));
       const ready=!state.isLoading&&[...expectedIds].every(id=>ids.has(id))&&(!initialColor||colorValue(state.viewBackgroundColor)===initialColor);
       if(!ready){readyFrame=requestAnimationFrame(enableWhenRestored);return;}
-      sceneReady=true;host.dataset.sceneReady='true';
+      sceneReady=true;host.dataset.sceneReady='true';savedFingerprint=sceneFingerprint();
       if(background){const color=colorValue(state.viewBackgroundColor);if(color)background.value=color;}
       controls.forEach(control=>control.disabled=false);
     };
@@ -2667,7 +2692,7 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
       const destination = filePath || await window.qingyue.saveAsDialog('未命名白板.excalidraw');
       if (!destination) return;
       await window.qingyue.writeFile({ path: destination, content: JSON.stringify(currentScene, null, 2), encoding: 'utf8' });
-      filePath = destination; showToast('白板已保存');
+      filePath = destination;savedFingerprint=sceneFingerprint();showToast('白板已保存');
     });
   } catch (error) { showToast(`白板打开失败：${error instanceof Error ? error.message : String(error)}`, 'error'); }
 }
@@ -2690,7 +2715,7 @@ function countMindMapNodes(node: any): number {
 }
 
 async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
-  if (__LITE__) return;
+  if (__LITE__||(__STUDIO__&&!leaveStudioWorkspace())) return;
   const studioTab=__STUDIO__?studioSnapshotTarget():null;
   const boundVersion=studioTab?.model?.getVersionId();
   if(binding&&(!studioTab||binding.kind!=='mindmap'))return showToast('请重新选择有效的导图场景','error');
@@ -2745,7 +2770,7 @@ async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
     if (nodeCount > 8000) throw new Error(`导图包含 ${nodeCount} 个节点，超过 8000 节点安全上限。建议拆分后再编辑。`);
     const content = showUtility(binding?'编辑文档源导图':convertedFrom?'思维导图 · 安全转换副本':filePath ? `思维导图 · ${filePath.split(/[\\/]/).pop()}` : '新建思维导图');
     utilityModal.querySelector('.utility-card')!.classList.add('wide', 'creative-card');
-    if(__STUDIO__)utilityModal.dataset.studioWorkbench='mindmap';
+    if(__STUDIO__){utilityModal.dataset.studioWorkbench='mindmap';syncStudioWorkspace();}
     content.innerHTML = `<div class="creative-toolbar"><span>${nodeCount} 个节点 · 双击节点编辑${convertedFrom?' · 安全副本，原文件保留':__STUDIO__&&plainScene?' · 可编辑纯文本场景':' · 安全纯文本编辑'}</span><button class="button ghost" data-mm-command="INSERT_CHILD_NODE">＋ 子节点</button><button class="button ghost" data-mm-command="INSERT_NODE">＋ 同级</button><button class="button ghost" data-mm-command="REMOVE_NODE">删除</button><button class="button ghost" data-mm-command="BACK">撤销</button><button class="button ghost" data-mm-command="FORWARD">重做</button><button class="button ghost" id="mindmap-fit">适应窗口</button>${__STUDIO__&&studioTab?(plainScene?'<button class="button ghost" id="studio-mindmap-insert">'+(binding?'更新文档中的导图':'插入可编辑导图')+'</button>':'<span id="studio-mindmap-mode-hint">复杂源数据仅支持快照</span>')+(binding?'':'<button class="button ghost" id="studio-mindmap-snapshot">仅插入快照</button>'):''}<button class="button primary" id="mindmap-save"><i class="codicon codicon-save"></i> 保存</button><button class="button ghost" id="mindmap-xmind">导出 XMind</button></div><div class="creative-host mindmap-host" id="mindmap-host"></div>`;
     const host = content.querySelector<HTMLElement>('#mindmap-host')!;
     if(__STUDIO__){
@@ -2765,6 +2790,8 @@ async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
       },
     };
     const mindMap:any=new MindMap(mapOptions);
+    const mapFingerprint=()=>JSON.stringify(mindMap.getData(),(key,value)=>['uid','isActive','inserting','smmVersion','needUpdate'].includes(key)?undefined:value);
+    let savedMap=mapFingerprint();if(__STUDIO__)activeStudioExit=()=>mapFingerprint()===savedMap?'clean':'dirty';
     if(__STUDIO__){
       const txt=content.querySelector<HTMLTextAreaElement>('#studio-map-text')!,apply=content.querySelector<HTMLButtonElement>('#studio-map-apply')!,fill=content.querySelector<HTMLInputElement>('#studio-map-fill')!,size=content.querySelector<HTMLSelectElement>('#studio-map-size')!;
       let selectedNode:any=null;
@@ -2816,7 +2843,7 @@ async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
         mindMap.renderer?.textEdit?.hideEditTextBox?.();
         const payload={type:'qingyue-mindmap',version:1,data:normalizePlainMindMap(mindMap.getData(),true)};
         await window.qingyue.writeFile({path:destination,content:JSON.stringify(payload,null,2),encoding:'utf8'});
-        filePath=destination;showToast('思维导图已保存');
+        filePath=destination;savedMap=mapFingerprint();showToast('思维导图已保存');
       }catch(error){showToast(String(error),'error');}
     });
     content.querySelector('#mindmap-xmind')!.addEventListener('click', async () => {
@@ -3512,11 +3539,10 @@ async function showStudioPublisher(){
     const version=model.getVersionId(),source=model.getValue();
     let alive=true;
     const valid=()=>alive&&!utilityModal.hidden&&activeTab()===tab&&editor.getModel()===model&&model.getVersionId()===version;
-    const content=showUtility('Studio · 专业出版中心');
-    utilityModal.dataset.studioWorkbench='publish';
+    const content=showStudioWorkspace('专业出版','publish');
     utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
     const cleanup=mountStudioPublisher(content,{
-      title:currentName.replace(/\.[^.]+$/,''),
+      title:currentName.replace(/\.[^.]+$/,''),registerExit:guard=>activeStudioExit=guard,
       preflight:()=>checkPublication(source,md.parse(source,{references:embeddedReferences(tab.embeddedAssets)}),{assetIds:tab.embeddedAssets?.keys(),validateSvg:safeSvg}),
       locate:line=>{if(!valid())return;activeUtilityCleanup?.();activeUtilityCleanup=null;utilityModal.hidden=true;if(studioVisualEnabled)setStudioVisualMode(false,false);applyView('split');jumpToSourceLine(line);},
       prepare:async()=>{
@@ -4008,6 +4034,7 @@ if (__STUDIO__) {mountStudioShellActions();document.querySelector('#studio-butto
   document.querySelector('#studio-visual-add-paragraph')?.addEventListener('click',()=>void appendStudioVisualText('新段落'));
   document.querySelector('#studio-visual-undo')?.addEventListener('click',()=>{if(flushStudioVisualDraft())editor.trigger('studio-visual','undo',null);});
   document.querySelector('#studio-visual-redo')?.addEventListener('click',()=>{if(flushStudioVisualDraft())editor.trigger('studio-visual','redo',null);});
+  document.addEventListener('click',event=>{if(studioWorkspaceActive()&&event.target instanceof Element&&!utilityModal.contains(event.target)&&event.target.closest('.topbar,.studio-rail,.tab-strip,.viewbar,.workspace')&&event.target.closest('button,a,.studio-visual-editable,.qy-rich-block')&&!leaveStudioWorkspace()){event.preventDefault();event.stopImmediatePropagation();}},true);
   document.addEventListener('click',event=>{if(studioVisualController?.editing()&&!studioVisualController.contains(event.target as Node)&&!(event.target instanceof Element&&event.target.closest('.studio-visual-editable'))&&!flushStudioVisualDraft()){event.preventDefault();event.stopImmediatePropagation();}},true);
 }
 document.querySelector('#help-button')!.addEventListener('click', showHelp);
@@ -4098,18 +4125,19 @@ document.querySelector('#update-button')!.addEventListener('click', async () => 
     showToast(error instanceof Error ? error.message : String(error), 'error');
   }
 });
-document.querySelector('#utility-close')!.addEventListener('click', () => { activeUtilityCleanup?.(); activeUtilityCleanup = null; utilityModal.hidden = true; });
+document.querySelector('#utility-close')!.addEventListener('click', () => {if(studioWorkspaceActive()){leaveStudioWorkspace();return;}activeUtilityCleanup?.();activeUtilityCleanup=null;utilityModal.hidden=true;});
+if(__STUDIO__){new MutationObserver(()=>{if(utilityModal.hidden)syncStudioWorkspace();}).observe(utilityModal,{attributes:true,attributeFilter:['hidden']});window.addEventListener('resize',syncStudioWorkspace);}
 if(__STUDIO__){
   document.addEventListener('keydown',event=>{
     if(event.key!=='Tab'||event.isComposing)return;
-    const modal=[confirmModal,utilityModal,settingsModal].find(item=>!item.hidden);if(!modal)return;
+    const modal=[confirmModal,utilityModal,settingsModal].find(item=>!item.hidden&&(item!==utilityModal||!studioWorkspaceActive()));if(!modal)return;
     const items=[...modal.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary,[tabindex]:not([tabindex="-1"]),[contenteditable=true]')].filter(item=>item.getClientRects().length>0&&!item.closest('[hidden]')&&getComputedStyle(item).visibility!=='hidden');
     const first=items[0],last=items[items.length-1],focused=document.activeElement;
     if(!first)return;
     if(!modal.contains(focused)||event.shiftKey&&focused===first||!event.shiftKey&&focused===last){event.preventDefault();(event.shiftKey?last:first).focus();}
   },true);
 }
-utilityModal.addEventListener('click', (event) => { if (event.target === utilityModal) { activeUtilityCleanup?.(); activeUtilityCleanup = null; utilityModal.hidden = true; } });
+utilityModal.addEventListener('click', (event) => { if (event.target === utilityModal&&!studioWorkspaceActive()) { activeUtilityCleanup?.(); activeUtilityCleanup = null; utilityModal.hidden = true; } });
 document.querySelector<HTMLSelectElement>('#theme-select')!.addEventListener('change', (event) => { localStorage.setItem('qingyue-theme', (event.target as HTMLSelectElement).value); applyAppearance(); });
 document.querySelector<HTMLInputElement>('#font-size-range')!.addEventListener('input', (event) => { localStorage.setItem('qingyue-font-size', (event.target as HTMLInputElement).value); applyAppearance(); });
 document.querySelector<HTMLInputElement>('#line-width-range')!.addEventListener('input', (event) => { localStorage.setItem('qingyue-line-width', (event.target as HTMLInputElement).value); applyAppearance(); });
@@ -4177,6 +4205,9 @@ splitter.addEventListener('pointerdown', (event) => {
 
 window.addEventListener('keydown', (event) => {
   if ((event.target as HTMLElement)?.classList?.contains('shortcut-capture')) return;
+  if(__STUDIO__&&studioWorkspaceActive()&&utilityModal.contains(event.target as Node)){
+    if(event.key==='Escape'&&!event.isComposing&&!(event.target instanceof HTMLElement&&event.target.isContentEditable)){event.preventDefault();leaveStudioWorkspace();}return;
+  }
   if(__STUDIO__&&studioVisualController?.contains(event.target as Node))return;
   if(__STUDIO__&&studioVisualEnabled&&(event.ctrlKey||event.metaKey)&&!event.altKey&&['z','y'].includes(event.key.toLowerCase())&&utilityModal.hidden&&settingsModal.hidden){event.preventDefault();if(flushStudioVisualDraft())editor.trigger('studio-visual',event.key.toLowerCase()==='y'||event.shiftKey?'redo':'undo',null);return;}
   const signature = shortcutSignature(event);
@@ -4225,7 +4256,7 @@ window.qingyue.onOpenFiles((paths) => {
 });
 window.qingyue.onRequestClose(async () => {
   try {
-    if(__STUDIO__&&!flushStudioVisualDraft()){window.qingyue.respondToClose(false);return;}
+    if(__STUDIO__&&(!flushStudioVisualDraft()||!leaveStudioWorkspace())){window.qingyue.respondToClose(false);return;}
     await startupReady;
     captureActiveTab();
     if(savingTabs.size||closingTabs.size||tabs.some(tab=>tab.dirty&&tab.kind==='text'&&tab.largeMode)){

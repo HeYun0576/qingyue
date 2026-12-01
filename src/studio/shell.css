@@ -192,3 +192,36 @@
 .app-shell[data-studio="true"] #studio-inline-actions .studio-visual-status{margin:0;font-size:11px;overflow-wrap:anywhere;line-height:1.4}
 .app-shell[data-studio="true"] #studio-inline-actions .studio-visual-apply{color:#fff;background:var(--blue);border-color:var(--blue)}
 .app-shell[data-studio="true"] .studio-edit-hint{min-width:0;flex:1 1 100px;font-size:11px}
+
+/* These are actual grid regions in the application, not overlays. */
+.app-shell[data-studio="true"]{--studio-dock-width:clamp(470px,42vw,590px)}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface]:not([hidden]){
+ position:relative;inset:auto;display:grid;place-items:stretch;min-width:0;min-height:0;z-index:25;background:var(--surface-soft);backdrop-filter:none;padding:8px;overflow:hidden
+}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="page"]:not([hidden]){grid-area:3/2/5/3}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"]:not([hidden]){grid-area:4/2/5/3;justify-self:end;width:var(--studio-dock-width);padding:0;border-left:1px solid var(--border)}
+.app-shell[data-studio="true"][data-studio-surface="page"]>.workspace,.app-shell[data-studio="true"][data-studio-surface="page"]>.viewbar{visibility:hidden;pointer-events:none}
+.app-shell[data-studio="true"][data-studio-surface="dock"]>.workspace{
+ padding-left:0!important;padding-right:var(--studio-dock-width)!important;grid-template-columns:minmax(0,1fr)!important
+}
+.app-shell[data-studio="true"][data-studio-surface="dock"] .workspace :is(.outline-panel,.project-panel,.outline-resizer,.studio-inspector,.editor-pane,.splitter){display:none!important}
+.app-shell[data-studio="true"][data-studio-surface="dock"] .workspace>.preview-pane{display:flex!important;grid-column:1}
+.app-shell[data-studio="true"][data-studio-surface="dock"] .workspace .reading-controls{right:calc(var(--studio-dock-width) + 12px)}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface]>.utility-card{width:100%;height:100%;max-height:100%;border:0;box-shadow:none;border-radius:0;padding:12px;background:var(--surface);overflow:hidden}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface]>.utility-card>h2{margin-bottom:10px;font-size:16px}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface] .modal-close{width:30px;height:30px;top:8px;right:8px}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-layout{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr) minmax(155px,.85fr)!important;grid-template-areas:"library" "controls" "preview"!important;gap:6px}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-library{display:flex;align-items:center;gap:5px;max-height:86px;flex-wrap:wrap;padding:6px;overflow:auto}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-library-actions{display:flex;flex-wrap:nowrap;overflow:auto;gap:5px;flex:1 1 100%;margin:0}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-library-actions button{flex:none;white-space:nowrap;padding:5px;font-size:11px}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-library>:is(h3,p,.studio-library-search,.studio-chart-gallery,.studio-component-list){display:none!important}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-compact-existing{display:flex!important;align-items:center;gap:8px;font-size:11px;flex:1 1 100%}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-layout>.studio-controls{padding:9px}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-preview-section{padding:8px;overflow:hidden;min-height:0}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-preview-section .studio-panel-heading{min-height:24px;margin:0 0 4px}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-style-presets{flex:0 0 auto;margin:4px 0 0;padding:4px 0 0}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-style-presets h3{display:none}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-palette-list{flex-wrap:nowrap;overflow:auto}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-palette-list button{min-width:60px;padding:4px;gap:2px}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-palette-list button>span{height:16px;overflow:hidden}
+.app-shell[data-studio="true"] #utility-modal[data-studio-surface="dock"] .studio-card .studio-status{font-size:11px}
