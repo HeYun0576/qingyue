@@ -22,6 +22,7 @@ import {findRendered,clearRenderedHighlights,paintRenderedHighlights,revealRende
 
 if (__TAURI_LITE__) await (await import('./platform/tauri')).installTauriBridge();
 if (!__LITE__) await import('./editor-workers');
+if (__STUDIO__) await import('./studio/shell.css');
 
 type ViewMode = 'split' | 'edit' | 'preview';
 type DestructiveChoice = 'save' | 'discard' | 'cancel';
@@ -92,10 +93,11 @@ const icons = {
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   <div class="app-shell" data-view="split" data-edition="${__LITE__?'lite':'full'}" data-studio="${__STUDIO__}">
     <header class="topbar">
-      <div class="brand"><span class="brand-icon">${icons.logo}</span><span class="brand-name">${__STUDIO__ ? '轻阅 Studio' : __LITE__ ? '轻阅 Lite' : '轻阅'}</span></div>
+      <div class="brand"><span class="brand-icon">${__STUDIO__?'<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" fill="#3267dc"/><path d="M6 9c4-2 7-1 10 2 3-3 6-4 10-2v14c-4-2-7-1-10 1-3-2-6-3-10-1z" fill="#fff"/><path d="M16 11v13" stroke="#b3cbff" stroke-width="1.2"/></svg>':icons.logo}</span><span class="brand-name">${__STUDIO__ ? '轻阅 Studio' : __LITE__ ? '轻阅 Lite' : '轻阅'}</span></div>
       <div class="document-title" id="document-title"><span id="filename">欢迎使用轻阅.md</span><span class="dirty-dot" id="dirty-dot"></span></div>
       <div class="top-actions" role="toolbar" aria-label="文档工具">
         <div class="toolbar-group" aria-label="文件">
+          ${__STUDIO__ ? '<button class="icon-button" id="studio-shell-new" title="新建文档（Ctrl+N）" aria-label="新建文档"><i class="codicon codicon-new-file"></i></button>' : ''}
           <button class="icon-button" id="open-button" title="打开（Ctrl+O）" aria-label="打开文件">${icons.folder}</button>
           <button class="icon-button" id="save-button" title="保存（Ctrl+S）" aria-label="保存文件">${icons.save}</button>
         </div>
@@ -117,9 +119,11 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <div class="toolbar-group" aria-label="应用">
           <button class="icon-button" id="help-button" title="使用帮助" aria-label="使用帮助">${icons.help}</button>
           <button class="icon-button" id="settings-button" title="设置" aria-label="设置">${icons.settings}</button>
+          ${__STUDIO__ ? '<button class="button primary studio-publish-direct" id="studio-shell-publish"><i class="codicon codicon-export"></i><span>发布</span></button>' : ''}
         </div>
       </div>
     </header>
+    ${__STUDIO__ ? '<aside class="studio-rail" id="studio-rail" aria-label="Studio 工作区"><div class="studio-rail-main"><button data-studio-nav="home" class="studio-rail-item" title="主页"><i class="codicon codicon-home"></i><span>主页</span></button><button data-studio-nav="document" class="studio-rail-item" title="文档"><i class="codicon codicon-file-text"></i><span>文档</span></button><button data-studio-nav="composer" class="studio-rail-item" title="富组件"><i class="codicon codicon-graph"></i><span>富组件</span></button><button data-studio-nav="arrange" class="studio-rail-item" title="编排与模板"><i class="codicon codicon-layout"></i><span>模板</span></button><button data-studio-nav="creative" class="studio-rail-item" title="白板与导图"><i class="codicon codicon-symbol-color"></i><span>画布</span></button><button data-studio-nav="assets" class="studio-rail-item" title="图片资源"><i class="codicon codicon-file-media"></i><span>素材</span></button><button data-studio-nav="publish" class="studio-rail-item" title="专业出版"><i class="codicon codicon-export"></i><span>发布</span></button></div><div class="studio-rail-bottom"><button data-studio-nav="settings" class="studio-rail-item" title="设置"><i class="codicon codicon-settings-gear"></i><span>设置</span></button><button data-studio-nav="help" class="studio-rail-item" title="帮助"><i class="codicon codicon-question"></i><span>帮助</span></button></div></aside>' : ''}
     <div class="tab-strip">
       <div class="tab-track">
         <div class="document-tabs" id="document-tabs" role="tablist" aria-label="已打开文档"></div>
@@ -140,7 +144,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <button data-mode="split" class="view-tab active" title="分栏模式" aria-label="分栏模式">${icons.split}<span>分栏</span></button>
         <button data-mode="edit" class="view-tab" title="编辑模式" aria-label="编辑模式">${icons.edit}<span>编辑</span></button>
         <button data-mode="preview" class="view-tab" title="阅读模式" aria-label="阅读模式">${icons.preview}<span>阅读</span></button>
-        ${__STUDIO__ ? '<button class="view-tab studio-visual-mode" id="studio-visual-button" title="可视化编辑" aria-label="可视化编辑" aria-pressed="false"><i class="codicon codicon-edit"></i><span>可视化</span></button>' : ''}
+        ${__STUDIO__ ? '<button class="view-tab studio-visual-mode" id="studio-visual-button" title="可视化编辑" aria-label="可视化编辑" aria-pressed="false"><i class="codicon codicon-edit"></i><span>创作模式</span></button>' : ''}
       </div></div>
       <div class="viewbar-right">
         <button class="text-button" id="bookmark-button" title="书签管理（Ctrl+Shift+B 快速添加）">${icons.bookmark}<span>书签</span><b class="nav-count" id="bookmark-count" hidden>0</b></button>
@@ -158,7 +162,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <button type="button" id="file-conflict-reload" class="button ghost">重新读取磁盘</button>
         <button type="button" id="file-conflict-copy" class="button primary">另存副本</button>
       </div>
-      <section class="empty-workspace"><h1>${__STUDIO__ ? '轻阅 Studio' : __LITE__ ? '轻阅 Lite' : '轻阅'}</h1><p>${__STUDIO__?'简单创作，丰富表达。用 Markdown 制作可阅读、可编辑、可分享的富文档。':'打开文档，安心阅读。也可以将文件拖到这里。'}</p><div><button class="button ${__STUDIO__?'ghost':'primary'}" id="empty-open">打开文件</button><button class="button ${__STUDIO__?'primary':'ghost'}" id="empty-new">${__STUDIO__?'开始创作':'新建 Markdown'}</button><button class="button ghost" id="empty-recover">恢复上次标签</button></div>${__STUDIO__?'<p class="studio-hint">新建文档后，可插入数据图表、白板、导图，并专业出版。</p>':''}</section>
+      <section class="empty-workspace"><h1>${__STUDIO__ ? '轻阅 Studio' : __LITE__ ? '轻阅 Lite' : '轻阅'}</h1><p>${__STUDIO__?'简单创作，丰富表达。用 Markdown 制作可阅读、可编辑、可分享的富文档。':'打开文档，安心阅读。也可以将文件拖到这里。'}</p>${__STUDIO__?'<div class="studio-home-art" aria-hidden="true"><svg viewBox="0 0 420 176"><rect x="69" y="18" width="286" height="145" rx="15" fill="#e8efff"/><rect x="88" y="9" width="248" height="145" rx="12" fill="white" stroke="#b9ccf6"/><rect x="88" y="9" width="248" height="26" rx="12" fill="#d8e5ff"/><circle cx="104" cy="22" r="3" fill="#6993ef"/><circle cx="115" cy="22" r="3" fill="#a4bdf3"/><path d="M105 52h91M105 67h73M105 81h82M105 95h62M105 109h80" stroke="#b2c6ec" stroke-width="5" stroke-linecap="round"/><rect x="214" y="48" width="104" height="87" rx="7" fill="#f1f5ff"/><path d="M225 121h83" stroke="#b2c6ec"/><rect x="231" y="88" width="16" height="32" rx="3" fill="#8daef4"/><rect x="256" y="69" width="16" height="51" rx="3" fill="#5e8ceb"/><rect x="281" y="55" width="16" height="65" rx="3" fill="#3267dc"/><rect x="30" y="65" width="58" height="49" rx="11" fill="#fff" stroke="#c9d8fa"/><text x="59" y="95" text-anchor="middle" font-size="20" font-weight="700" fill="#3267dc">M↓</text><rect x="337" y="66" width="55" height="49" rx="11" fill="#fff" stroke="#c9d8fa"/><path d="M364 82v8m-13 7v-7h26v7" stroke="#3267dc" stroke-width="2" fill="none"/><rect x="357" y="74" width="14" height="9" rx="3" fill="#8daef4"/><rect x="345" y="97" width="14" height="8" rx="2" fill="#8daef4"/><rect x="369" y="97" width="14" height="8" rx="2" fill="#8daef4"/></svg></div>':''}<div><button class="button ${__STUDIO__?'ghost':'primary'}" id="empty-open">打开文件</button><button class="button ${__STUDIO__?'primary':'ghost'}" id="empty-new">${__STUDIO__?'开始创作':'新建 Markdown'}</button><button class="button ghost" id="empty-recover">恢复上次标签</button></div>${__STUDIO__?'<p class="studio-hint">新建文档后，可插入数据图表、白板、导图，并专业出版。</p>':''}</section>
       <aside class="project-panel" id="project-panel" aria-hidden="true">
         <div class="project-header"><strong id="project-name">文件夹</strong><button id="project-close">${icons.close}</button></div>
         <button class="open-folder-button" id="open-folder-button">${icons.folder} 打开文件夹</button>
@@ -175,9 +179,10 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       <section class="editor-pane" aria-label="文件编辑器"><div id="editor"></div></section>
       <div class="splitter" id="splitter" role="separator" aria-orientation="vertical"></div>
       <section class="preview-pane" aria-label="Markdown 预览">
-        ${__STUDIO__ ? '<div class="studio-visual-bar" id="studio-visual-bar" hidden><span>可视化编辑 · 点击内容旁的编辑按钮</span><button type="button" id="studio-visual-add-heading">＋ 标题</button><button type="button" id="studio-visual-add-paragraph">＋ 正文</button><button type="button" id="studio-visual-undo" title="撤销">撤销</button><button type="button" id="studio-visual-redo" title="重做">重做</button></div>' : ''}
+        ${__STUDIO__ ? '<div class="studio-visual-bar" id="studio-visual-bar" hidden><span>创作模式 · 双击内容直接编辑</span><button type="button" id="studio-shell-insert">＋ 插入组件</button><button type="button" id="studio-shell-properties" aria-pressed="true">属性</button><button type="button" id="studio-visual-add-heading">＋ 标题</button><button type="button" id="studio-visual-add-paragraph">＋ 正文</button><button type="button" id="studio-visual-undo" title="撤销">撤销</button><button type="button" id="studio-visual-redo" title="重做">重做</button></div>' : ''}
         <div class="preview-scroll" id="preview-scroll"><article class="markdown-body" id="preview"></article></div>
       </section>
+      ${__STUDIO__?'<aside id="studio-inspector" class="studio-inspector" aria-label="内容属性" hidden><header><div><i class="codicon codicon-settings"></i> <strong>块属性</strong></div><button type="button" id="studio-inspector-close" aria-label="收起属性" title="收起属性">×</button></header><div class="studio-inspector-inner"><p class="studio-inspector-eyebrow">当前内容</p><h3 id="studio-inspector-kind">文档</h3><p id="studio-inspector-summary">双击正文，或选择图表、导图以编辑当前内容。</p><div id="studio-inspector-text-actions" hidden><h4>文字格式</h4><div class="studio-inspector-buttons"><button data-studio-inspector-action="bold" title="粗体">B</button><button data-studio-inspector-action="italic" title="斜体">I</button><button data-studio-inspector-action="strike" title="删除线">S</button><button data-studio-inspector-action="clear" title="清除格式">清除</button></div><div class="studio-inspector-buttons"><button class="button primary" data-studio-inspector-action="apply">应用</button><button class="button ghost" data-studio-inspector-action="cancel">取消</button></div></div><button class="button primary" id="studio-inspector-component" hidden>编辑当前组件</button><button class="button ghost" id="studio-inspector-source" hidden>在源码中定位</button><div class="studio-inspector-divider"></div><h4>文档操作</h4><button class="studio-inspector-link" id="studio-inspector-insert"><i class="codicon codicon-add"></i> 插入富组件</button><button class="studio-inspector-link" id="studio-inspector-arrange"><i class="codicon codicon-layout"></i> 编排内容与模板</button><button class="studio-inspector-link" id="studio-inspector-publish"><i class="codicon codicon-export"></i> 专业出版</button><p class="studio-inspector-note">保留标准 Markdown 源码，排版样式可在出版时统一设置。</p></div></aside>':''}
       <section class="office-pane" id="office-pane" aria-label="Office 轻量编辑器">
         <div class="office-notice" id="office-notice"></div>
         <div class="sheet-tabs" id="sheet-tabs"></div>
@@ -870,6 +875,7 @@ function applyOfficeTab(tab: TabState) {
 }
 
 function activateTab(id: string) {
+  if(__STUDIO__)setStudioHome(false);
   if (id === activeTabId && activeTab()) return;
   if(__STUDIO__){if(!flushStudioVisualDraft())return;setStudioVisualMode(false,false);}
   closeDocumentFind();
@@ -1423,6 +1429,7 @@ function updateStats() {
 }
 
 function applyView(mode: ViewMode) {
+  if(__STUDIO__)setStudioHome(false);
   if(__STUDIO__&&studioVisualEnabled&&mode!=='preview'){if(!flushStudioVisualDraft())return;setStudioVisualMode(false,false);}
   if (currentDocumentKind !== 'text') return;
   if (!markdownDocument && mode !== 'edit') {
@@ -2021,7 +2028,7 @@ function showUtility(title: string) {
   utilityTitle.textContent = title;
   utilityContent.innerHTML = '';
   utilityModal.hidden = false;
-  if(__STUDIO__)requestAnimationFrame(()=>{if(!utilityModal.hidden)utilityTitle.focus({preventScroll:true});});
+  if(__STUDIO__){delete utilityModal.dataset.studioWorkbench;requestAnimationFrame(()=>{if(!utilityModal.hidden)utilityTitle.focus({preventScroll:true});});}
   return utilityContent;
 }
 
@@ -2205,8 +2212,82 @@ function showShortcutManager() {
   });
 }
 
+type StudioBlockContext={kind:string;line:number;summary:string;editing?:boolean;action?:HTMLButtonElement};
+let studioInspectorOpen=true,studioBlockContext:StudioBlockContext|null=null;
+function setStudioHome(open:boolean){
+ if(!__STUDIO__)return;
+ if(open&&!flushStudioVisualDraft())return;
+ appShell.dataset.studioHome=String(open);
+ document.querySelectorAll<HTMLButtonElement>('#studio-rail [data-studio-nav]').forEach(b=>{
+  const selected=b.dataset.studioNav===(open||appShell.dataset.empty==='true'?'home':'document');
+  b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+ });
+ if(!open)requestAnimationFrame(()=>editor.layout());
+}
+function syncStudioInspector(){
+ if(!__STUDIO__)return;
+ const panel=document.querySelector<HTMLElement>('#studio-inspector');if(!panel)return;
+ panel.hidden=!studioVisualEnabled||!studioInspectorOpen;
+ appShell.dataset.studioInspector=String(!panel.hidden);
+ document.querySelector('#studio-shell-properties')?.setAttribute('aria-pressed',String(!panel.hidden));
+}
+function showStudioBlock(block:StudioBlockContext|null){
+ if(!__STUDIO__)return;
+ studioBlockContext=block;
+ const q=(id:string)=>document.querySelector<HTMLElement>('#studio-inspector-'+id)!;
+ if(!q('kind'))return;
+ q('kind').textContent=block?block.kind+' · 第 '+block.line+' 行':'文档';
+ q('summary').textContent=block?.summary||'双击正文，或选择图表、导图以编辑当前内容。';
+ q('text-actions').hidden=!block?.editing;
+ q('component').hidden=!block?.action;
+ q('source').hidden=!block;
+}
+function mountStudioShellActions(){
+ const click=(id:string,fn:()=>void)=>document.querySelector('#'+id)?.addEventListener('click',fn);
+ const openDoc=()=>{setStudioHome(false);if(!activeTab()){newFile();if(studioSnapshotTarget())setStudioVisualMode(true);}else if(studioSnapshotTarget())setStudioVisualMode(true);};
+ const requireDoc=(fn:()=>void)=>{if(!studioSnapshotTarget()){showToast('请先创建或打开 Markdown 文档');return;}setStudioHome(false);fn();};
+ click('studio-shell-new',()=>{newFile();if(studioSnapshotTarget())setStudioVisualMode(true);});
+ click('studio-shell-publish',()=>requireDoc(()=>void showStudioPublisher()));
+ for(const b of document.querySelectorAll<HTMLButtonElement>('#studio-rail [data-studio-nav]'))b.addEventListener('click',()=>{
+  if(!flushStudioVisualDraft())return;
+  switch(b.dataset.studioNav){
+   case 'home':setStudioHome(true);break;
+   case 'document':openDoc();break;
+   case 'composer':requireDoc(()=>void showStudioComposer());break;
+   case 'arrange':requireDoc(()=>void showStudioDocumentDesigner());break;
+   case 'creative':showCreativeMenu();break;
+   case 'assets':requireDoc(showEmbeddedAssets);break;
+   case 'publish':requireDoc(()=>void showStudioPublisher());break;
+   case 'settings':void showSettings();break;
+   case 'help':showHelp();break;
+  }
+ });
+ for(const id of ['studio-shell-insert','studio-inspector-insert'])click(id,()=>void showStudioComposer());
+ click('studio-inspector-arrange',()=>void showStudioDocumentDesigner());
+ click('studio-inspector-publish',()=>void showStudioPublisher());
+ click('studio-shell-properties',()=>{studioInspectorOpen=!studioInspectorOpen;syncStudioInspector();});
+ click('studio-inspector-close',()=>{studioInspectorOpen=false;syncStudioInspector();document.querySelector<HTMLButtonElement>('#studio-shell-properties')?.focus();});
+ click('studio-inspector-component',()=>{const action=studioBlockContext?.action;if(action?.isConnected)action.click();else showStudioBlock(null);});
+ click('studio-inspector-source',()=>{const line=studioBlockContext?.line;if(!line||!flushStudioVisualDraft())return;setStudioVisualMode(false,false);applyView('split');jumpToSourceLine(line);});
+ for(const b of document.querySelectorAll<HTMLButtonElement>('[data-studio-inspector-action]')){
+  b.addEventListener('mousedown',event=>event.preventDefault());
+  b.addEventListener('click',()=>{
+   const commands:Record<string,string>={bold:'.studio-visual-format:nth-child(1)',italic:'.studio-visual-format:nth-child(2)',strike:'.studio-visual-format:nth-child(3)',clear:'.studio-visual-format:nth-child(4)',apply:'.studio-visual-apply',cancel:'.studio-visual-cancel'};
+   const selector=commands[b.dataset.studioInspectorAction||''];if(selector)preview.querySelector<HTMLButtonElement>('.studio-visual-editor '+selector)?.click();
+  });
+ }
+ preview.addEventListener('click',event=>{
+  if(!studioVisualEnabled||studioVisualController?.editing()||!(event.target instanceof Element))return;
+  const rich=event.target.closest<HTMLElement>('.qy-rich-block, p[data-qy-line]');
+  const action=rich?.querySelector<HTMLButtonElement>('.studio-edit-rich,.studio-scene-edit');
+  if(!rich||!action||event.target.closest('button'))return;
+  const line=Number(rich.dataset.qyLine)||Number(action.getAttribute('aria-label')?.match(/\d+/)?.[0])||1;
+  showStudioBlock({kind:'富文档组件',line,summary:(rich.querySelector('.qy-rich-title')?.textContent||'选中的图表或可编辑场景').slice(0,180),action});
+ });
+ setStudioHome(!activeTab());
+}
 function flushStudioVisualDraft(){return studioVisualController?.flush()??true;}
-function disposeStudioVisual(){studioVisualController?.dispose();studioVisualController=null;}
+function disposeStudioVisual(){studioVisualController?.dispose();studioVisualController=null;if(__STUDIO__)showStudioBlock(null);}
 function syncStudioVisualMode(){
   const button=document.querySelector<HTMLButtonElement>('#studio-visual-button'),bar=document.querySelector<HTMLElement>('#studio-visual-bar');
   if(!button||!bar)return;
@@ -2214,12 +2295,14 @@ function syncStudioVisualMode(){
   button.classList.toggle('active',studioVisualEnabled);
   button.setAttribute('aria-pressed',String(studioVisualEnabled));
   bar.hidden=!studioVisualEnabled;appShell.dataset.studioVisual=String(studioVisualEnabled);
+  syncStudioInspector();
   if(studioVisualEnabled)document.querySelectorAll('.view-tab[data-mode]').forEach(b=>b.classList.remove('active'));
 }
 function setStudioVisualMode(enabled:boolean,refresh=true){
   if(!__STUDIO__||!flushStudioVisualDraft())return;
   if(enabled&&(!activeTab()?.model||currentDocumentKind!=='text'||!markdownDocument||activeTab()?.largeMode))return showToast('请打开普通 Markdown 文档');
   disposeStudioVisual();studioVisualEnabled=enabled;
+  if(enabled){setStudioHome(false);if(innerWidth>=1180){setProjectOpen(false);setOutlineOpen(true);}studioInspectorOpen=innerWidth>=1180;}
   if(refresh){closeDocumentFind();applyView('preview');renderMarkdown();}
   syncStudioVisualMode();
 }
@@ -2234,6 +2317,7 @@ async function decorateStudioVisual(generation:number){
     const parse=(value:string)=>md.parse(value,{references:embeddedReferences(tab.embeddedAssets)});
     studioVisualController=mountStudioVisualEditor(preview,{
       source,parse,isCurrent:()=>studioVisualEnabled&&activeTab()===tab&&editor.getModel()===model&&model.getVersionId()===version,
+      selected:target=>showStudioBlock(target?{kind:({heading:'标题',paragraph:'正文',list:'列表项',cell:'表格单元格',image:'图片说明'} as const)[target.kind],line:target.line,summary:target.runs.map(r=>r.text).join('').slice(0,180),editing:true}:null),
       apply:(target,runs)=>{
         if(activeTab()!==tab||editor.getModel()!==model||model.getVersionId()!==version)throw Error('文档已变化，未覆盖原文；请取消后重新编辑');
         const edit=applyVisualTextEdit(source,parse,target,runs);if(edit.source===source)return;
@@ -2278,6 +2362,7 @@ async function showStudioComposer(initialLine?:number) {
     const components=editableRichBlocks(source,tokens).filter(c=>!bound.has(c.startLine));
     if(initialLine!==undefined&&!components.some(c=>c.startLine===initialLine))return showToast('此组件位于嵌套或未闭合代码块中，请直接编辑源码');
     const content=showUtility('Studio · 富文档工作台');
+    utilityModal.dataset.studioWorkbench='composer';
     utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
     activeUtilityCleanup=mountStudioComposer(content,{
       theme:()=>appShell.dataset.theme||'light',components,initialLine,
@@ -2353,6 +2438,7 @@ async function showStudioDocumentDesigner(){
     if(activeTab()!==tab||editor.getModel()!==model)return;
     const source=model.getValue(monaco.editor.EndOfLinePreference.LF),version=model.getVersionId();
     const content=showUtility('Studio · 文档编排与模板');
+    utilityModal.dataset.studioWorkbench='arrange';
     utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
     activeUtilityCleanup=mountDocumentDesigner(content,{
       source,parse:s=>md.parse(s,{references:embeddedReferences(tab.embeddedAssets)}),
@@ -2480,6 +2566,7 @@ async function showWhiteboard(filePath?: string,binding?:StudioSceneBinding) {
     }
     const content = showUtility(binding?'编辑文档源白板':filePath ? `白板 · ${filePath.split(/[\\/]/).pop()}` : '新建白板');
     const card = utilityModal.querySelector('.utility-card')!; card.classList.add('wide', 'creative-card');
+    if(__STUDIO__)utilityModal.dataset.studioWorkbench='whiteboard';
     content.innerHTML = `<div class="creative-toolbar"><span>本地离线白板</span><label class="whiteboard-tool-lock"><input id="whiteboard-tool-lock" type="checkbox" checked disabled> 连续使用当前工具</label><button class="button ghost" id="whiteboard-new" disabled>清空</button>${__STUDIO__&&studioTab?'<button class="button ghost" id="studio-whiteboard-insert" disabled>'+(binding?'更新文档中的白板':'插入可编辑白板')+'</button><label class="whiteboard-tool-lock">背景 <input type="color" id="studio-whiteboard-background" value="#ffffff" disabled aria-label="白板背景颜色"></label>'+(binding?'':'<button class="button ghost" id="studio-whiteboard-snapshot" disabled>仅插入快照</button>'):''}<button class="button primary" id="whiteboard-save" disabled><i class="codicon codicon-save"></i> 保存白板</button></div><div class="creative-host excalidraw-host" id="whiteboard-host"><div class="creative-loading">正在载入白板组件…</div></div>`;
     const host = content.querySelector<HTMLElement>('#whiteboard-host')!;
     host.dataset.sceneReady='false';
@@ -2653,6 +2740,7 @@ async function showMindMap(filePath?: string,binding?:StudioSceneBinding) {
     if (nodeCount > 8000) throw new Error(`导图包含 ${nodeCount} 个节点，超过 8000 节点安全上限。建议拆分后再编辑。`);
     const content = showUtility(binding?'编辑文档源导图':convertedFrom?'思维导图 · 安全转换副本':filePath ? `思维导图 · ${filePath.split(/[\\/]/).pop()}` : '新建思维导图');
     utilityModal.querySelector('.utility-card')!.classList.add('wide', 'creative-card');
+    if(__STUDIO__)utilityModal.dataset.studioWorkbench='mindmap';
     content.innerHTML = `<div class="creative-toolbar"><span>${nodeCount} 个节点 · 双击节点编辑${convertedFrom?' · 安全副本，原文件保留':__STUDIO__&&plainScene?' · 可编辑纯文本场景':' · 安全纯文本编辑'}</span><button class="button ghost" data-mm-command="INSERT_CHILD_NODE">＋ 子节点</button><button class="button ghost" data-mm-command="INSERT_NODE">＋ 同级</button><button class="button ghost" data-mm-command="REMOVE_NODE">删除</button><button class="button ghost" data-mm-command="BACK">撤销</button><button class="button ghost" data-mm-command="FORWARD">重做</button><button class="button ghost" id="mindmap-fit">适应窗口</button>${__STUDIO__&&studioTab?(plainScene?'<button class="button ghost" id="studio-mindmap-insert">'+(binding?'更新文档中的导图':'插入可编辑导图')+'</button>':'<span id="studio-mindmap-mode-hint">复杂源数据仅支持快照</span>')+(binding?'':'<button class="button ghost" id="studio-mindmap-snapshot">仅插入快照</button>'):''}<button class="button primary" id="mindmap-save"><i class="codicon codicon-save"></i> 保存</button><button class="button ghost" id="mindmap-xmind">导出 XMind</button></div><div class="creative-host mindmap-host" id="mindmap-host"></div>`;
     const host = content.querySelector<HTMLElement>('#mindmap-host')!;
     const mapOptions={
@@ -3392,6 +3480,7 @@ async function showStudioPublisher(){
     let alive=true;
     const valid=()=>alive&&!utilityModal.hidden&&activeTab()===tab&&editor.getModel()===model&&model.getVersionId()===version;
     const content=showUtility('Studio · 专业出版中心');
+    utilityModal.dataset.studioWorkbench='publish';
     utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
     const cleanup=mountStudioPublisher(content,{
       title:currentName.replace(/\.[^.]+$/,''),
@@ -3617,7 +3706,7 @@ function restoreWorkspaceState(session: SavedSession | null) {
 }
 
 function showEmptyWorkspace() {
-  if(__STUDIO__){disposeStudioVisual();studioVisualEnabled=false;syncStudioVisualMode();}
+  if(__STUDIO__){disposeStudioVisual();studioVisualEnabled=false;syncStudioVisualMode();setStudioHome(true);}
   closeDocumentFind();
   editor.setModel(null);
   activeTabId = ''; currentPath = null; currentName = ''; dirty = false;
@@ -3628,7 +3717,7 @@ function showEmptyWorkspace() {
   documentStats.textContent = ''; cursorStatus.textContent = '';
   revealButton.hidden = true; dirtyDot.classList.remove('visible');
   savedState.textContent = '就绪';
-  document.title = __LITE__ ? '轻阅 Lite' : '轻阅';
+  document.title = __STUDIO__?'轻阅 Studio':__LITE__ ? '轻阅 Lite' : '轻阅';
   renderTabs(); setOutlineOpen(false);renderDiskConflict();
 }
 
@@ -3867,7 +3956,7 @@ officeScroll.addEventListener('wheel', (event) => {
 document.querySelector('#zoom-out')!.addEventListener('click', () => setActiveZoom(-.1));
 document.querySelector('#zoom-in')!.addEventListener('click', () => setActiveZoom(.1));
 
-document.querySelector('#empty-new')!.addEventListener('click', newFile);
+document.querySelector('#empty-new')!.addEventListener('click',()=>{newFile();if(__STUDIO__&&studioSnapshotTarget())setStudioVisualMode(true);});
 document.querySelector('#empty-open')!.addEventListener('click', () => openFile());
 document.querySelector('#empty-recover')!.addEventListener('click', () => void restorePreviousSession());
 document.querySelector('#new-tab')!.addEventListener('click', newFile);
@@ -3880,13 +3969,13 @@ document.querySelector('#export-button')!.addEventListener('click', showExportMe
 document.querySelector('#insert-button')!.addEventListener('click', () => void insertAttachment());
 document.querySelector('#assets-button')!.addEventListener('click', showEmbeddedAssets);
 document.querySelector('#creative-button')?.addEventListener('click', showCreativeMenu);
-if (__STUDIO__) {document.querySelector('#studio-button')?.addEventListener('click',()=>void showStudioComposer());document.querySelector('#studio-arrange-button')?.addEventListener('click',()=>void showStudioDocumentDesigner());
+if (__STUDIO__) {mountStudioShellActions();document.querySelector('#studio-button')?.addEventListener('click',()=>void showStudioComposer());document.querySelector('#studio-arrange-button')?.addEventListener('click',()=>void showStudioDocumentDesigner());
   document.querySelector('#studio-visual-button')?.addEventListener('click',()=>setStudioVisualMode(!studioVisualEnabled));
   document.querySelector('#studio-visual-add-heading')?.addEventListener('click',()=>void appendStudioVisualText('## 新章节'));
   document.querySelector('#studio-visual-add-paragraph')?.addEventListener('click',()=>void appendStudioVisualText('新段落'));
   document.querySelector('#studio-visual-undo')?.addEventListener('click',()=>{if(flushStudioVisualDraft())editor.trigger('studio-visual','undo',null);});
   document.querySelector('#studio-visual-redo')?.addEventListener('click',()=>{if(flushStudioVisualDraft())editor.trigger('studio-visual','redo',null);});
-  document.addEventListener('click',event=>{if(studioVisualController?.editing()&&!studioVisualController.contains(event.target as Node)&&!flushStudioVisualDraft()){event.preventDefault();event.stopImmediatePropagation();}},true);
+  document.addEventListener('click',event=>{if(studioVisualController?.editing()&&!studioVisualController.contains(event.target as Node)&&!(event.target instanceof Element&&event.target.closest('#studio-inspector [data-studio-inspector-action]'))&&!flushStudioVisualDraft()){event.preventDefault();event.stopImmediatePropagation();}},true);
 }
 document.querySelector('#help-button')!.addEventListener('click', showHelp);
 document.querySelector('#settings-button')!.addEventListener('click', showSettings);

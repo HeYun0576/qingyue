@@ -34,7 +34,7 @@ function readRuns(host:HTMLElement):InlineRun[]{
   for(const child of [...host.childNodes])walk(child,[]);
   return runs;
 }
-export function mountStudioVisualEditor(root:HTMLElement,options:{source:string;parse:VisualParse;isCurrent:()=>boolean;apply:(target:VisualTarget,runs:InlineRun[])=>void;save:()=>void;cancelled:()=>void;report:(message:string,error?:boolean)=>void}):VisualController{
+export function mountStudioVisualEditor(root:HTMLElement,options:{source:string;parse:VisualParse;isCurrent:()=>boolean;apply:(target:VisualTarget,runs:InlineRun[])=>void;save:()=>void;cancelled:()=>void;report:(message:string,error?:boolean)=>void;selected?:(target:VisualTarget|null)=>void}):VisualController{
   const targets=visualTextTargets(options.source,options.parse);
   const triggers:HTMLElement[]=[];const unbind:Array<()=>void>=[];
   let active:{host:HTMLElement;wrap:HTMLElement;field:HTMLElement;status:HTMLElement;original:DocumentFragment|null;trigger:HTMLElement;target:VisualTarget}|null=null;
@@ -43,7 +43,7 @@ export function mountStudioVisualEditor(root:HTMLElement,options:{source:string;
     const a=active;if(!a)return;
     active=null;a.wrap.remove();
     if(a.original)a.host.append(a.original);
-    a.host.classList.remove('studio-visual-active');a.trigger.hidden=false;
+    a.host.classList.remove('studio-visual-active');a.trigger.hidden=false;options.selected?.(null);
   }
   function flush(){
     if(!active)return true;
@@ -87,7 +87,7 @@ export function mountStudioVisualEditor(root:HTMLElement,options:{source:string;
       original=document.createDocumentFragment();
       for(const child of [...host.childNodes])if(child!==trigger)original.append(child);
     }
-    host.classList.add('studio-visual-active');host.append(wrap);active={host,wrap,field,status,original,trigger,target};field.focus();
+    host.classList.add('studio-visual-active');host.append(wrap);active={host,wrap,field,status,original,trigger,target};options.selected?.(target);field.focus();
     const selection=window.getSelection();if(selection){const range=document.createRange();range.selectNodeContents(field);range.collapse(false);selection.removeAllRanges();selection.addRange(range);}
   }
   for(const target of targets){
@@ -114,10 +114,10 @@ export function mountStudioVisualEditor(root:HTMLElement,options:{source:string;
     button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();begin(target,host!,button);});
     const openOnDoubleClick=(event:MouseEvent)=>{const targetElement=event.target instanceof Element?event.target:null;if(!targetElement||targetElement.closest('a,img,button,input,.studio-visual-editor'))return;event.preventDefault();event.stopPropagation();begin(target,host!,button);};
     host.addEventListener('dblclick',openOnDoubleClick);unbind.push(()=>host!.removeEventListener('dblclick',openOnDoubleClick));
-    host.append(button);triggers.push(button);
+    host.classList.add('studio-visual-editable');host.append(button);triggers.push(button);
   }
   root.dataset.studioVisualReady='true';
   if(!triggers.length)options.report('当前文档没有可直接编辑的简单内容块；可使用源码、组件或文档编排。');
-  return {flush,contains:target=>!!target&&!!active&&active.wrap.contains(target),editing:()=>!!active,dispose:()=>{disposed=true;finish();for(const release of unbind)release();for(const trigger of triggers)trigger.remove();delete root.dataset.studioVisualReady;}};
+  return {flush,contains:target=>!!target&&!!active&&active.wrap.contains(target),editing:()=>!!active,dispose:()=>{disposed=true;finish();for(const release of unbind)release();for(const trigger of triggers){trigger.parentElement?.classList.remove('studio-visual-editable');trigger.remove();}delete root.dataset.studioVisualReady;}};
 }
 export {applyVisualTextEdit};
