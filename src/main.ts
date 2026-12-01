@@ -2588,6 +2588,7 @@ async function showStudioDocumentDesigner(){
     utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
     activeUtilityCleanup=mountDocumentDesigner(content,{
       source,parse:s=>md.parse(s,{references:embeddedReferences(tab.embeddedAssets)}),registerExit:guard=>activeStudioExit=guard,
+      openTemplateCenter:()=>showStudioTemplateStudio(),
       theme:()=>appShell.dataset.theme||'light',
       render:s=>DOMPurify.sanitize(md.render(s,{references:embeddedReferences(tab.embeddedAssets)}),{RETURN_DOM_FRAGMENT:true,FORBID_TAGS:['audio','video','source','iframe','object','embed'],FORBID_ATTR:['src','srcset','href','data-local-path','data-qy-native-image']}),
       apply:draft=>{
