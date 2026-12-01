@@ -60,8 +60,7 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
   }
   const add=(snippet:string)=>change({type:'insert',index:cards[selected]?.movable?selected:null,snippet});
   for(const template of BLOCK_TEMPLATES){const button=document.createElement('button');button.type='button';button.textContent='＋ '+template.name;button.addEventListener('click',()=>add(template.body));el('library').append(button);}
-  el('library').insertAdjacentHTML('beforebegin','');
-  el('library').parentElement?.querySelector('#studio-arrange-open-template-center')?.addEventListener('click',()=>options.openTemplateCenter?.());
+  host.querySelector<HTMLButtonElement>('#studio-arrange-open-template-center')?.addEventListener('click',()=>options.openTemplateCenter?.());
   el('up').addEventListener('click',()=>change({type:'move',index:selected,to:selected-1}));
   el('down').addEventListener('click',()=>change({type:'move',index:selected,to:selected+1}));
   el('remove').addEventListener('click',()=>change({type:'delete',index:selected}));
