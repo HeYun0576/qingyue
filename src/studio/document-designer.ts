@@ -1,14 +1,14 @@
-import { scanDocument, arrangeDocument, DOCUMENT_TEMPLATES, BLOCK_TEMPLATES, type ParseDocument, type LayoutOperation, type DocumentCard } from './document-layout.mjs';
+import { scanDocument, arrangeDocument, BLOCK_TEMPLATES, type ParseDocument, type LayoutOperation, type DocumentCard } from './document-layout.mjs';
 import { renderRichBlocks, disposeRichBlocks } from '../renderer/rich-renderer';
 import './studio.css';
 
-export function mountDocumentDesigner(host:HTMLElement,options:{source:string;parse:ParseDocument;render:(source:string)=>DocumentFragment;theme:()=>string;registerExit?:(guard:()=>('clean'|'dirty'|'busy'))=>void;apply:(source:string)=>void}):()=>void{
+export function mountDocumentDesigner(host:HTMLElement,options:{source:string;parse:ParseDocument;render:(source:string)=>DocumentFragment;theme:()=>string;registerExit?:(guard:()=>('clean'|'dirty'|'busy'))=>void;apply:(source:string)=>void;openTemplateCenter?:()=>void}):()=>void{
   let draft=options.source.replace(/\r\n?/g,'\n'),selected=0,cards:DocumentCard[]=[],disposed=false,revision=0,root:HTMLElement|null=null,drag=-1;
   const history:{source:string;selected:number}[]=[];
   host.innerHTML='<div class="studio-arranger"><p class="studio-hint">先编排草稿，再一次性应用；关闭将丢弃未应用的修改。标准 Markdown 不转换为私有格式。</p>'+
-    '<div class="studio-arrange-grid"><aside class="studio-library"><h3><i class="codicon codicon-library"></i> 内容组件</h3><div id="studio-arrange-library" class="studio-library-actions"></div><h3>报告模板</h3><div id="studio-arrange-templates" class="studio-library-actions"></div><p class="studio-hint">插入位置为选中块之后；没有可编辑选择时追加至文末。</p></aside>'+
+    '<div class="studio-arrange-grid"><aside class="studio-library"><h3><i class="codicon codicon-library"></i> 内容组件</h3><div id="studio-arrange-library" class="studio-library-actions"></div><h3>标准文档模板</h3><p class="studio-hint">完整文档模板统一在模板中心管理。这里仅负责当前文档的结构整理和内容块插入。</p><button type="button" class="button ghost" id="studio-arrange-open-template-center">打开模板中心</button><p class="studio-hint">插入内容块的位置为选中块之后；没有可编辑选择时追加至文末。</p></aside>'+
     '<section class="studio-controls"><h3><i class="codicon codicon-list-tree"></i> 文档结构</h3><div id="studio-arrange-list" class="studio-arrange-list" role="list" aria-label="文档内容块"></div><div class="studio-arrange-actions"><button class="button ghost" id="studio-arrange-up">上移</button><button class="button ghost" id="studio-arrange-down">下移</button><button class="button ghost" id="studio-arrange-remove">删除块</button><button class="button ghost" id="studio-arrange-undo">撤销草稿操作</button></div></section>'+
-    '<section class="studio-controls"><h3><i class="codicon codicon-edit"></i> 选中块与预览</h3><label for="studio-arrange-text">块内容（Markdown 源码）</label><textarea id="studio-arrange-text" rows="7" spellcheck="false"></textarea><div class="studio-arrange-actions"><button class="button ghost" id="studio-arrange-replace">更新此块</button><button class="button ghost" id="studio-arrange-discard" disabled>放弃块内修改</button><button class="button ghost" id="studio-arrange-preview">预览选中块</button></div><p class="studio-hint">局部预览不加载外部资源或媒体；完整图文在主阅读区查看。</p><div id="studio-arrange-render" class="studio-preview"></div></section></div>'+
+    '<section class="studio-controls"><h3><i class="codicon codicon-edit"></i> 选中块与整篇预览</h3><label for="studio-arrange-text">块内容（Markdown 源码）</label><textarea id="studio-arrange-text" rows="7" spellcheck="false"></textarea><div class="studio-arrange-actions"><button class="button ghost" id="studio-arrange-replace">更新此块</button><button class="button ghost" id="studio-arrange-discard" disabled>放弃块内修改</button><button class="button ghost" id="studio-arrange-preview">预览整篇文档</button></div><p class="studio-hint">右侧预览始终呈现当前完整文档草稿，方便检查内容块调整后的整体结构。</p><div id="studio-arrange-render" class="studio-preview"></div></section></div>'+
     '<p id="studio-arrange-status" class="studio-status" role="status"></p><div class="modal-actions"><button class="button primary" id="studio-arrange-apply" disabled>应用编排</button></div></div>';
   const el=<T extends HTMLElement=HTMLElement>(name:string)=>host.querySelector<T>('#studio-arrange-'+name)!;
   const text=el<HTMLTextAreaElement>('text'),list=el('list'),status=el('status'),apply=el<HTMLButtonElement>('apply');
@@ -60,7 +60,8 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
   }
   const add=(snippet:string)=>change({type:'insert',index:cards[selected]?.movable?selected:null,snippet});
   for(const template of BLOCK_TEMPLATES){const button=document.createElement('button');button.type='button';button.textContent='＋ '+template.name;button.addEventListener('click',()=>add(template.body));el('library').append(button);}
-  for(const template of DOCUMENT_TEMPLATES){const button=document.createElement('button');button.type='button';const title=document.createElement('strong'),desc=document.createElement('small');title.textContent=template.name;desc.textContent=template.description;button.append(title,desc);button.classList.add('studio-template-card');button.title=template.description;button.addEventListener('click',()=>add(template.body));el('templates').append(button);}
+  el('library').insertAdjacentHTML('beforebegin','');
+  el('library').parentElement?.querySelector('#studio-arrange-open-template-center')?.addEventListener('click',()=>options.openTemplateCenter?.());
   el('up').addEventListener('click',()=>change({type:'move',index:selected,to:selected-1}));
   el('down').addEventListener('click',()=>change({type:'move',index:selected,to:selected+1}));
   el('remove').addEventListener('click',()=>change({type:'delete',index:selected}));
@@ -72,9 +73,9 @@ export function mountDocumentDesigner(host:HTMLElement,options:{source:string;pa
     if(!guard())return;
     clearPreview();const started=revision;
     try{
-      const card=cards[selected];if(!card)return;
+      if(!cards.length)return;
       const target=document.createElement('article');target.className='markdown-body studio-rendered';
-      target.append(options.render(card.raw));el('render').append(target);root=target;
+      target.append(options.render(draft));el('render').append(target);root=target;
       await renderRichBlocks(target,options.theme());
       if(disposed||started!==revision){disposeRichBlocks(target);return;}
       if(target.querySelector('.qy-rich-error'))report('该组件配置存在渲染错误，请修正后预览。',true);
