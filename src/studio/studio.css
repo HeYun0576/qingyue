@@ -321,3 +321,9 @@
 .studio-asset-library-footer strong{color:var(--text)}
 @media(max-width:1000px){.studio-asset-library-body{grid-template-columns:minmax(0,1fr) minmax(245px,34%)}}
 @media(max-width:720px){.studio-asset-library{padding:9px}.studio-asset-library-header,.studio-asset-library-toolbar{align-items:flex-start;flex-direction:column}.studio-asset-library-body{display:flex;flex-direction:column;overflow:auto}.studio-asset-detail{min-height:260px}.studio-asset-filters{width:100%}.studio-asset-filters input{width:100%;max-width:none}}
+
+.studio-composer-context{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface-hover)}
+.studio-composer-context>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.studio-composer-context strong{font-size:12px;color:var(--text-strong)}
+.studio-composer-context span{font-size:10px;color:var(--text-secondary);line-height:1.5}
+.studio-composer-context .button{flex:none}
