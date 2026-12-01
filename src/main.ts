@@ -3196,7 +3196,7 @@ async function showStudioAssetLibrary(){
         if(activeTab()!==tab||editor.getModel()!==model)throw Error('当前文档已切换，请重新选择插入位置');
         const range=editor.getSelection()||new monaco.Range(1,1,1,1);
         const start=model.getOffsetAt(range.getStartPosition()),end=model.getOffsetAt(range.getEndPosition()),body=model.getValue();
-        const prefix=body.slice(0,start).trim()?'\\n\\n':'';
+        const prefix=body.slice(0,start).trim()?'\n\n':'';
         const suffix=body.slice(end).trim()?'\\n\\n':'';
         const alt=assetAlt(choice.asset.name);
         const markdown=prefix+'!['+alt+']['+prepared.id+']'+suffix;
