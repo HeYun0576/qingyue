@@ -110,7 +110,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <div class="toolbar-group" aria-label="导出与资源">
           <button class="icon-button" id="export-button" title="导出文档" aria-label="导出文档">${icons.export}</button>
           <button class="icon-button" id="insert-button" title="插入图片、音频或附件" aria-label="插入附件">${icons.attach}</button>
-          <button class="icon-button" id="assets-button" title="文档图片资源" aria-label="图片资源">${icons.image}</button>
+          <button class="icon-button" id="assets-button" title="素材库" aria-label="素材库">${icons.image}</button>
           ${__STUDIO__ ? '<button class="icon-button" id="studio-arrange-button" title="模板中心" aria-label="模板中心"><i class="codicon codicon-layout"></i></button>' : ''}
           ${__STUDIO__ ? '<button class="icon-button studio-primary-tool" id="studio-button" title="富文档创作" aria-label="富文档创作"><i class="codicon codicon-graph"></i><span>创作</span></button>' : ''}
           ${__LITE__ ? '' : '<button class="icon-button" id="creative-button" title="白板、思维导图与图片工具" aria-label="创作工具"><i class="codicon codicon-symbol-color"></i></button>'}
@@ -3163,6 +3163,48 @@ async function migrateLegacyImages() {
   showToast('已迁移 ' + count + ' 张图片，保存后生效；原图片文件保留');
 }
 
+
+async function showStudioAssetLibrary(){
+  if(!__STUDIO__||!flushStudioVisualDraft())return;
+  const content=showStudioWorkspace('素材库','assets');
+  utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
+  try{
+    const {mountStudioAssetLibrary}=await import('./studio/asset-library');
+    activeStudioExit=()=> 'clean';
+    activeUtilityCleanup=mountStudioAssetLibrary(content,{
+      listUserAssets:()=>window.qingyue.listStudioAssets(),
+      readUserAsset:id=>window.qingyue.readStudioAsset(id),
+      importAsset:async()=>{
+        const filePath=await window.qingyue.openImageDialog();
+        if(!filePath)return null;
+        return window.qingyue.importStudioAsset(filePath);
+      },
+      deleteAsset:id=>window.qingyue.deleteStudioAsset(id),
+      hasDocument:()=>!!activeTab()?.model&&markdownDocument&&currentDocumentKind==='text'&&!activeTab()?.largeMode,
+      documentAssetsCount:()=>activeTab()?.embeddedAssets?.size||0,
+      openDocumentAssets:()=>showEmbeddedAssets(),
+      insertDocument:async(choice)=>{
+        const tab=activeTab(),model=tab?.model;
+        if(!tab||!model||!markdownDocument||currentDocumentKind!=='text'||tab.largeMode)throw Error('请先打开一份普通 Markdown 文档');
+        const bytes=choice.kind==='builtin'?new TextEncoder().encode(choice.asset.svg):(await window.qingyue.readStudioAsset(choice.asset.id)).bytes;
+        const prepared=await prepareImage(bytes,choice.asset.name,'balanced');
+        if(activeTab()!==tab||editor.getModel()!==model)throw Error('当前文档已切换，请重新选择插入位置');
+        const range=editor.getSelection()||new monaco.Range(1,1,1,1);
+        const start=model.getOffsetAt(range.getStartPosition()),end=model.getOffsetAt(range.getEndPosition()),body=model.getValue();
+        const prefix=body.slice(0,start).trim()?'\\n\\n':'';
+        const suffix=body.slice(end).trim()?'\\n\\n':'';
+        const alt=assetAlt(choice.asset.name);
+        const markdown=prefix+'!['+alt+']['+prepared.id+']'+suffix;
+        const assets=new Map(tab.embeddedAssets||[]);
+        addEmbeddedAsset(assets,prepared.id,prepared.uri);tab.embeddedAssets=assets;
+        editor.pushUndoStop();
+        if(!editor.executeEdits('studio-insert-library-asset',[{range,text:markdown,forceMoveMarkers:true}]))throw Error('图片插入失败');
+        editor.pushUndoStop();setDirty(true);renderMarkdown();
+      },
+    });
+  }catch(error){showToast(String(error),'error');}
+}
+
 function showEmbeddedAssets() {
   if (!markdownDocument) return showToast('请先打开 Markdown 文件');
   const tab = activeTab();
@@ -4185,7 +4227,7 @@ document.querySelector('#validate-button')?.addEventListener('click', () => vali
 document.querySelector('#diff-button')?.addEventListener('click', compareCurrent);
 document.querySelector('#export-button')!.addEventListener('click', showExportMenu);
 document.querySelector('#insert-button')!.addEventListener('click', () => void insertAttachment());
-document.querySelector('#assets-button')!.addEventListener('click', showEmbeddedAssets);
+document.querySelector('#assets-button')!.addEventListener('click',()=>void showStudioAssetLibrary());
 document.querySelector('#creative-button')?.addEventListener('click', showCreativeMenu);
 if (__STUDIO__) {mountStudioMarkdownToolbar();mountStudioShellActions();document.querySelector('#studio-button')?.addEventListener('click',()=>void showStudioComposer());document.querySelector('#studio-arrange-button')?.addEventListener('click',()=>void showStudioTemplateStudio());
   document.querySelector('#studio-visual-button')?.addEventListener('click',()=>setStudioVisualMode(!studioVisualEnabled));
