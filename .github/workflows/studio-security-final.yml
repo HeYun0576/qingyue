@@ -1,0 +1,56 @@
+name: Studio remaining dependency remediation (isolated)
+on:
+  push:
+    branches: ['studio/0.9-security-final']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+      - run: pnpm install --frozen-lockfile --lockfile-only --ignore-scripts
+      - name: Emit actual resolved lock
+        run: node -e "const s=require('fs').readFileSync('pnpm-lock.yaml','utf8');console.log('QY_LOCK_SIZE '+s.length);for(let i=0;i<s.length;i+=1800)console.log('QY_LOCK_PART '+i+' '+JSON.stringify(s.slice(i,i+1800)))"
+      - name: Audit remaining advisories
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release/audit | Out-Null
+          pnpm audit --json | Out-File -Encoding utf8 release/audit/full.json
+          pnpm audit --prod --json | Out-File -Encoding utf8 release/audit/prod.json
+          foreach ($n in @('full','prod')) {
+            $a=Get-Content "release/audit/$n.json" -Raw | ConvertFrom-Json
+            Write-Host ("QY_SUMMARY " + $n + " " + ($a.metadata | ConvertTo-Json -Compress -Depth 8))
+            if (-not $a.metadata.vulnerabilities) { throw 'Audit unavailable' }
+            if ($a.advisories) { $a.advisories.PSObject.Properties | ForEach-Object { $v=$_.Value; Write-Host ("QY_ADVISORY " + $n + " " + ($v | Select-Object module_name,severity,title,vulnerable_versions,patched_versions,findings | ConvertTo-Json -Compress -Depth 8)) } }
+          }
+          exit 0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run test
+      - run: pnpm run build:studio
+      - name: Check chart, math and creative compatibility
+        run: pnpm exec electron tests/studio-scenes-smoke.cjs
+      - run: pnpm exec electron tests/studio-advanced-smoke.cjs
+      - run: pnpm exec electron tests/studio-publication-smoke.cjs
+      - name: Verify upgraded builder dependency compatibility
+        run: pnpm run package:studio
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: residual-dependency-resolution
+          path: |
+            package.json
+            pnpm-workspace.yaml
+            pnpm-lock.yaml
+            release/audit/
