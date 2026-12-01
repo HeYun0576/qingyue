@@ -25,9 +25,13 @@ function number(v,where){
   return Number(v);
 }
 function unique(values,where){validate(new Set(values).size===values.length,where+' 不允许重复');}
-function shape(table,columns,maxRows,minRows=1){
-  validate(table&&Array.isArray(table.columns)&&Array.isArray(table.rows)&&columns.includes(table.columns.length),'数据列数不符合所选图形要求');
-  validate(table.rows.length>=minRows&&table.rows.length<=maxRows,'数据行数须为 '+minRows+'–'+maxRows);
+function shape(table,columns,maxRows,minRows=1,label='所选图形'){
+  const actual=Array.isArray(table?.columns)?table.columns.length:0;
+  if(!table||!Array.isArray(table.columns)||!Array.isArray(table.rows)||!columns.includes(actual)){
+    const expected=columns.length===1?String(columns[0]):columns.join(' 或 ');
+    throw Error(label+'需要 '+expected+' 列数据，当前检测到 '+actual+' 列。请载入该图形的示例数据，或按列说明调整表格。');
+  }
+  validate(table.rows.length>=minRows&&table.rows.length<=maxRows,label+'的数据行数须为 '+minRows+'–'+maxRows);
   validate(table.rows.every(row=>Array.isArray(row)&&row.length===table.columns.length),'数据行字段数不一致');
 }
 function chartBlock(kind,data){
@@ -59,19 +63,19 @@ export function createAdvancedChart(table,settings){
   const readLabels=i=>table.rows.map((row,j)=>label(row[i],'第 '+(j+2)+' 行分类'));
   const readValues=i=>table.rows.map((row,j)=>number(row[i],'第 '+(j+2)+' 行 '+col(i)));
   if(type==='ranking'){
-    shape(table,[2],40);const names=readLabels(0),values=readValues(1);unique(names,'排名类别');
+    shape(table,[2],40,1,preset.name);const names=readLabels(0),values=readValues(1);unique(names,'排名类别');
     const items=names.map((name,i)=>({name,value:values[i]})).sort((a,b)=>b.value-a.value);
     root.grid={left:18,right:32,top:55,bottom:25,containLabel:true};
     root.xAxis={type:'value',name:col(1)};root.yAxis={type:'category',inverse:true,data:items.map(i=>i.name)};
     root.series=[{type:'bar',data:items.map(i=>i.value),name:col(1),label:{show:items.length<=15,position:'right'}}];
   }else if(type==='radar'){
-    shape(table,[3,4,5,6,7,8,9,10],16,3);const names=readLabels(0),maxima=readValues(1);unique(names,'雷达指标');
+    shape(table,[3,4,5,6,7,8,9,10],16,3,preset.name);const names=readLabels(0),maxima=readValues(1);unique(names,'雷达指标');
     validate(maxima.every(n=>n>0),'雷达指标上限必须大于零');
     const series=table.columns.slice(2).map((_,i)=>{const values=readValues(i+2);validate(values.every((v,j)=>v>=0&&v<=maxima[j]),'雷达数值不得超出指标范围');return {name:col(i+2),value:values};});
     root.radar={indicator:names.map((name,i)=>({name,max:maxima[i]})),center:['50%','52%'],radius:'58%'};
     root.legend={show:true,bottom:0};root.series=[{type:'radar',data:series}];
   }else if(type==='heatmap'){
-    shape(table,[3],1000);const x=readLabels(0),y=readLabels(1),values=readValues(2),xs=[...new Set(x)],ys=[...new Set(y)];
+    shape(table,[3],1000,1,preset.name);const x=readLabels(0),y=readLabels(1),values=readValues(2),xs=[...new Set(x)],ys=[...new Set(y)];
     validate(xs.length<=40&&ys.length<=40,'热力图每个方向最多40个类别');
     unique(x.map((v,i)=>JSON.stringify([v,y[i]])),'热力图坐标');
     const [min,max]=boundedRange(values);
@@ -80,15 +84,15 @@ export function createAdvancedChart(table,settings){
     root.visualMap={min,max,calculable:true,orient:'horizontal',left:'center',bottom:0,inRange:{color:['#eff6ff','#2563eb','#172554']}};
     root.series=[{name:col(2),type:'heatmap',data:values.map((v,i)=>[xs.indexOf(x[i]),ys.indexOf(y[i]),v]),label:{show:values.length<=60}}];
   }else if(type==='funnel'){
-    shape(table,[2],30,2);const names=readLabels(0),values=readValues(1);unique(names,'漏斗阶段');
+    shape(table,[2],30,2,preset.name);const names=readLabels(0),values=readValues(1);unique(names,'漏斗阶段');
     validate(values[0]>0&&values.every((v,i)=>v>=0&&(i===0||v<=values[i-1])),'漏斗数量须非负且按阶段不递增，首阶段须大于零');
     root.series=[{name:col(1),type:'funnel',sort:'none',top:52,bottom:18,left:'12%',width:'76%',min:0,max:values[0],label:{show:true,position:'inside'},data:names.map((name,i)=>({name,value:values[i]}))}];
   }else if(type==='gauge'){
-    shape(table,[4],1);const [name,v,min,max]=table.rows[0],a=number(min,'最小值'),b=number(max,'最大值'),value=number(v,'当前值');
+    shape(table,[4],1,1,preset.name);const [name,v,min,max]=table.rows[0],a=number(min,'最小值'),b=number(max,'最大值'),value=number(v,'当前值');
     validate(a<b&&Number.isFinite(b-a)&&value>=a&&value<=b,'仪表范围无效或当前值超出范围');
     root.series=[{type:'gauge',min:a,max:b,center:['50%','58%'],radius:'75%',progress:{show:true,width:14},axisLine:{lineStyle:{width:14}},detail:{fontSize:24},data:[{name:label(name,'指标'),value}]}];
   }else if(type==='candlestick'){
-    shape(table,[5],500);const dates=readLabels(0);unique(dates,'时间');
+    shape(table,[5],500,1,preset.name);const dates=readLabels(0);unique(dates,'时间');
     const o=readValues(1),c=readValues(2),lo=readValues(3),hi=readValues(4);
     validate(lo.every((v,i)=>v<=Math.min(o[i],c[i])&&hi[i]>=Math.max(o[i],c[i])),'最低/最高值必须覆盖开盘及收盘值');
     root.grid={left:12,right:20,top:55,bottom:55,containLabel:true};root.tooltip={trigger:'axis'};
@@ -96,14 +100,14 @@ export function createAdvancedChart(table,settings){
     root.dataZoom=[{type:'inside',xAxisIndex:0},{type:'slider',xAxisIndex:0,height:18,bottom:8}];
     root.series=[{type:'candlestick',data:dates.map((_,i)=>[o[i],c[i],lo[i],hi[i]])}];
   }else if(type==='sankey'){
-    shape(table,[3],500);const from=readLabels(0),to=readLabels(1),values=readValues(2);
+    shape(table,[3],500,1,preset.name);const from=readLabels(0),to=readLabels(1),values=readValues(2);
     validate(values.every(v=>v>0)&&Number.isFinite(values.reduce((a,b)=>a+b,0)),'流量必须为有限正值，且总量有限');
     unique(from.map((v,i)=>JSON.stringify([v,to[i]])),'流向边');
     const nodes=[...new Set([...from,...to])];validate(nodes.length<=100,'桑基图最多100个节点');
     const edges=values.map((value,i)=>({source:from[i],target:to[i],value}));noCycle(nodes,edges);
     root.series=[{type:'sankey',top:55,bottom:20,left:12,right:100,nodeWidth:16,nodeGap:12,emphasis:{focus:'adjacency'},lineStyle:{color:'source',opacity:.38},data:nodes.map(name=>({name})),links:edges}];
   }else if(type==='linked'){
-    shape(table,[3],500,2);const names=readLabels(0),a=readValues(1),b=readValues(2);unique(names,'横轴类别');
+    shape(table,[3],500,2,preset.name);const names=readLabels(0),a=readValues(1),b=readValues(2);unique(names,'横轴类别');
     root.legend={show:true,top:25};
     root.grid=[{top:58,height:'27%',left:12,right:22,containLabel:true},{top:'51%',height:'29%',left:12,right:22,containLabel:true}];
     root.xAxis=[{type:'category',gridIndex:0,data:names,axisLabel:{show:false}},{type:'category',gridIndex:1,data:names}];
