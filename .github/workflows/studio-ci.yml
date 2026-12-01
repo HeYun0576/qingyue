@@ -45,12 +45,15 @@ jobs:
           name: Studio-0.9-dependency-audit
           path: release/audit/
           if-no-files-found: warn
-      - name: Reject unresolved high and critical dependency alerts
+      - name: Reject all unresolved dependency alerts
         shell: pwsh
         run: |
           $audit=Get-Content release/audit/pnpm-audit.json -Raw | ConvertFrom-Json
           if (-not $audit.metadata.vulnerabilities) { throw "Dependency audit unavailable; cannot verify security floors" }
-          if ($audit.metadata.vulnerabilities.high -gt 0 -or $audit.metadata.vulnerabilities.critical -gt 0) { throw "Unresolved high/critical dependency advisory" }
+          foreach ($severity in @("info","low","moderate","high","critical")) {
+            $count=$audit.metadata.vulnerabilities.PSObject.Properties[$severity]
+            if ($null -eq $count -or $null -eq $count.Value -or [int]$count.Value -ne 0) { throw "Unresolved or unverifiable dependency advisory: $severity" }
+          }
       - run: pnpm run typecheck
       - run: pnpm run test
       - run: pnpm run build:studio
@@ -60,6 +63,8 @@ jobs:
         run: pnpm exec electron tests/studio-smoke.cjs
       - name: Studio editable whiteboard and mindmap scene smoke
         run: pnpm exec electron tests/studio-scenes-smoke.cjs
+      - name: Legacy rich mindmap safe conversion smoke
+        run: pnpm exec electron tests/mindmap-security-smoke.cjs
       - name: Studio advanced chart and topology design smoke
         run: pnpm exec electron tests/studio-advanced-smoke.cjs
       - name: Studio visual Markdown editing smoke
@@ -77,6 +82,15 @@ jobs:
           if-no-files-found: warn
       - name: Studio professional publication smoke (HTML, PDF, DOCX)
         run: pnpm exec electron tests/studio-publication-smoke.cjs
+      - name: Studio actual UI layout and interaction regression
+        run: pnpm exec electron tests/studio-ui-audit.cjs
+      - name: Upload actual Studio UI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Studio-0.9-ui-evidence
+          path: release/studio-ui-audit/
+          if-no-files-found: warn
       - name: Package isolated Studio preview (Windows x64)
         run: pnpm run package:studio
         env:

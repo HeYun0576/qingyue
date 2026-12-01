@@ -30,7 +30,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   fs.writeFileSync(path.join(out,name+'.png'),png.toPNG());
   const thumb=png.resize({width:960}).toJPEG(65).toString('base64');
   console.log('QY_UI_METRIC '+JSON.stringify({name,task,...m}));
-  for(let i=0;i<thumb.length;i+=1800)console.log('QY_UI_IMAGE '+name+' '+i+' '+thumb.slice(i,i+1800));
+  if(process.env.QY_UI_EMIT_THUMBS==='1')for(let i=0;i<thumb.length;i+=1800)console.log('QY_UI_IMAGE '+name+' '+i+' '+thumb.slice(i,i+1800));
   evidence.push({name,task,...m});
  }
  try{
