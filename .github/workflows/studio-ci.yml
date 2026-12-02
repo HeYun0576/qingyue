@@ -159,6 +159,10 @@ jobs:
         run: pnpm exec electron tests/search-smoke.cjs
         env:
           QINGYUE_EDITION: lite
+      - name: Search both sides of the inserted chart in the same Studio document
+        run: pnpm exec electron tests/studio-unified-workspace-lite-smoke.cjs
+        env:
+          QINGYUE_EDITION: lite
       - name: Read the Studio-generated document in Electron Lite
         run: pnpm exec electron tests/studio-lite-roundtrip.cjs
         env:
