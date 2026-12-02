@@ -13,7 +13,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
  if(!win.webContents.getURL().includes('index.html'))return;
  const run=js=>win.webContents.executeJavaScript(js),delay=ms=>new Promise(r=>setTimeout(r,ms));
  async function wait(js){for(let i=0;i<240;i++){if(await run(js))return;await delay(150);}throw Error('Timed out: '+js);}
- async function click(s){const code=JSON.stringify(s);await wait("(()=>{const e=document.querySelector("+code+");return e&&!e.disabled&&e.getBoundingClientRect().width>0})()");await run("document.querySelector("+code+").click()");}
+ async function click(s){const code=JSON.stringify(s);await run("(()=>{const d=document.querySelector("+code+")?.closest('details.studio-legacy-tools');if(d)d.open=true})()");await wait("(()=>{const e=document.querySelector("+code+");return e&&!e.disabled&&e.getBoundingClientRect().width>0})()");await run("document.querySelector("+code+").click()");}
  async function close(){if(await run("!document.querySelector('#utility-modal').hidden"))await click('#utility-close');}
  async function capture(name,task,primary=''){
   await delay(400);

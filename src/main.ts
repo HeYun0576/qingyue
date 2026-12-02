@@ -22,7 +22,10 @@ import {findRendered,clearRenderedHighlights,paintRenderedHighlights,revealRende
 
 if (__TAURI_LITE__) await (await import('./platform/tauri')).installTauriBridge();
 if (!__LITE__) await import('./editor-workers');
+const studioInsertTools=__STUDIO__?await import('./studio/workspace-insert.mjs'):null;
+const studioPanelTools=__STUDIO__?await import('./studio/workspace-panel'):null;
 if (__STUDIO__) { await import('./studio/shell.css'); await import('./studio/studio.css'); }
+import type {StudioAnchor,StudioChart} from './studio/workspace-insert.mjs';
 
 type ViewMode = 'split' | 'edit' | 'preview';
 type DestructiveChoice = 'save' | 'discard' | 'cancel';
@@ -396,6 +399,7 @@ let speechSelectedIndex = 0;
 let speechPaused = false;
 let speechActiveElement: HTMLElement | null = null;
 let annotationDecorations: monaco.editor.IEditorDecorationsCollection | null = null;
+let markerDecorationTab: TabState | undefined;
 let renderTimer = 0;
 let confirmResolver: ((choice: DestructiveChoice) => void) | null = null;
 let activeUtilityCleanup: (() => void) | null = null;
@@ -1250,16 +1254,17 @@ async function renderMermaidNow(force = false, root:HTMLElement = preview, darkO
 function renderDocumentMarkers() {
   const tab = activeTab();
   annotationDecorations?.clear();
+  markerDecorationTab=tab??undefined;
   updateMarkerCounts();
   if (!tab || tab.kind !== 'text') return;
   annotationDecorations = editor.createDecorationsCollection([
     ...tab.bookmarks.map((line) => ({ range: new monaco.Range(line, 1, line, 1), options: {
-      isWholeLine: true, glyphMarginClassName: 'codicon codicon-bookmark bookmark-glyph',
+      isWholeLine: true, stickiness:monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges, glyphMarginClassName: 'codicon codicon-bookmark bookmark-glyph',
       glyphMarginHoverMessage: { value: `书签 · 第 ${line} 行` },
       overviewRuler: { color: '#e3a008', position: monaco.editor.OverviewRulerLane.Right },
     } })),
     ...tab.annotations.map((note) => ({ range: new monaco.Range(note.line, 1, note.line, 1), options: {
-      isWholeLine: true, className: 'annotation-line-highlight',
+      isWholeLine: true, stickiness:monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges, className: 'annotation-line-highlight',
       glyphMarginClassName: 'codicon codicon-comment-discussion annotation-glyph',
       glyphMarginHoverMessage: { value: note.text },
       overviewRuler: { color: '#8b5cf6', position: monaco.editor.OverviewRulerLane.Right },
@@ -1884,6 +1889,7 @@ async function saveOffice(saveAs=false):Promise<boolean>{
 
 function startStudioDocument(content='# 未命名文档\n\n',name='未命名.md'){
   if(!__STUDIO__||!flushStudioVisualDraft()||!leaveStudioWorkspace())return;
+  studioWorkspacePanel?.close();
   const tab=setDocument(name,null,content,'utf8');
   if(activeTab()!==tab)return;setDirty(true);pendingStudioFocus={tab,key:'heading:1',offset:-1};setStudioVisualMode(true);
 }
@@ -2030,29 +2036,38 @@ function renderUpdateState(state: UpdateState) {
   button.textContent = state.status === 'available' ? '下载更新' : state.status === 'ready' ? '重启并安装' : state.status === 'checking' ? '检查中…' : state.status === 'downloading' ? '下载中…' : '检查更新';
 }
 
+let studioContextualClose:(()=>void)|null=null;
+let studioWorkspacePanel:ReturnType<typeof import('./studio/workspace-panel').mountStudioWorkspacePanel>|undefined;
 function studioWorkspaceActive(){return __STUDIO__&&!utilityModal.hidden&&!!utilityModal.dataset.studioWorkbench;}
 function syncStudioWorkspace(){
  if(!__STUDIO__)return;
  const active=studioWorkspaceActive(),card=utilityModal.querySelector<HTMLElement>('.utility-card')!;
- appShell.dataset.studioSurface=active?(utilityModal.dataset.studioWorkbench==='composer'&&innerWidth>=1180?'dock':'page'):'document';
- if(active){card.setAttribute('role','region');card.removeAttribute('aria-modal');utilityModal.dataset.studioSurface=appShell.dataset.studioSurface;const back=document.querySelector<HTMLButtonElement>('#utility-close');if(back){back.setAttribute('aria-label','返回文档');back.title='返回文档';}}
+ const contextual=active&&utilityModal.dataset.studioContextual==='true';
+ appShell.dataset.studioSurface=active?(contextual?'context':utilityModal.dataset.studioWorkbench==='composer'&&innerWidth>=1180?'dock':'page'):'document';
+ if(active){card.setAttribute('role',contextual?'dialog':'region');if(contextual)card.setAttribute('aria-modal','true');else card.removeAttribute('aria-modal');utilityModal.dataset.studioSurface=appShell.dataset.studioSurface;const back=document.querySelector<HTMLButtonElement>('#utility-close');if(back){back.setAttribute('aria-label','返回文档');back.title='返回文档';}}
  else{card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');delete utilityModal.dataset.studioSurface;const back=document.querySelector<HTMLButtonElement>('#utility-close');if(back){back.setAttribute('aria-label','关闭窗口');back.title='关闭窗口';}}
- workspaceElement.inert=active&&appShell.dataset.studioSurface==='page';
+ workspaceElement.inert=active&&(appShell.dataset.studioSurface==='page'||contextual);
+ for(const selector of ['.topbar','.tab-strip','.viewbar','#studio-rail','#studio-insert-panel']){
+  const el=appShell.querySelector<HTMLElement>(selector);if(el)el.inert=contextual;
+ }
  const route=active?(['whiteboard','mindmap','image','creative'].includes(utilityModal.dataset.studioWorkbench||'')?'creative':utilityModal.dataset.studioWorkbench):(appShell.dataset.studioHome==='true'||appShell.dataset.empty==='true'?'home':'document');
  for(const button of document.querySelectorAll<HTMLButtonElement>('#studio-rail [data-studio-nav]')){const selected=button.dataset.studioNav===route;button.classList.toggle('active',selected);if(selected)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}
- if(!active){activeStudioExit=null;delete utilityModal.dataset.studioWorkbench;}
+ if(!active){activeStudioExit=null;delete utilityModal.dataset.studioWorkbench;delete utilityModal.dataset.studioContextual;}
  requestAnimationFrame(()=>editor.layout());
 }
 function leaveStudioWorkspace(){
  if(!studioWorkspaceActive())return true;
+ if(utilityModal.dataset.studioContextual==='true'&&studioContextualClose){studioContextualClose();return true;}
  let state:'clean'|'dirty'|'busy';
  try{state=activeStudioExit?.()||'clean';}catch{state='dirty';}
  if(state==='busy'){showToast('正在生成或保存，请完成当前操作后再切换');return false;}
  if(state==='dirty'&&!window.confirm('当前工作区还有未应用或未保存的修改。离开将放弃这些草稿，已保存的文档不受影响。确定离开吗？'))return false;
  activeUtilityCleanup?.();activeUtilityCleanup=null;activeStudioExit=null;utilityModal.hidden=true;syncStudioWorkspace();return true;
 }
-function showStudioWorkspace(title:string,kind:string){
- const content=showUtility(title);pendingStudioFocus=null;setStudioHome(false);utilityModal.dataset.studioWorkbench=kind;syncStudioWorkspace();return content;
+function showStudioWorkspace(title:string,kind:string,contextual=false){
+ const content=showUtility(title);pendingStudioFocus=null;setStudioHome(false);utilityModal.dataset.studioWorkbench=kind;
+ if(contextual)utilityModal.dataset.studioContextual='true';
+ syncStudioWorkspace();return content;
 }
 function showUtility(title: string) {
   if(__STUDIO__&&!leaveStudioWorkspace())throw Error('当前工作区有未完成的操作');
@@ -2252,6 +2267,7 @@ let studioInspectorOpen=true,studioBlockContext:StudioBlockContext|null=null;
 function setStudioHome(open:boolean){
  if(!__STUDIO__)return;
  if(open&&!flushStudioVisualDraft())return;
+ if(open)studioWorkspacePanel?.close();
  appShell.dataset.studioHome=String(open);
  document.querySelectorAll<HTMLButtonElement>('#studio-rail [data-studio-nav]').forEach(b=>{
   const selected=b.dataset.studioNav===(open||appShell.dataset.empty==='true'?'home':'document');
@@ -2331,7 +2347,21 @@ function mountStudioShellActions(){
   const line=Number(rich.dataset.qyLine)||Number(action.getAttribute('aria-label')?.match(/\d+/)?.[0])||1;
   showStudioBlock({kind:'富文档组件',line,summary:(rich.querySelector('.qy-rich-title')?.textContent||'选中的图表或可编辑场景').slice(0,180),action});
  });
- setStudioHome(!activeTab());
+ const rail=document.querySelector<HTMLElement>('#studio-rail')!;
+ const extras=document.createElement('details');extras.className='studio-legacy-tools';
+ const extraLabel=document.createElement('summary');extraLabel.textContent='更多工具';extras.append(extraLabel);
+ const railMain=rail.querySelector('.studio-rail-main')!;
+ for(const selector of ['[data-studio-nav="home"]','#studio-button','#studio-arrange-button','#creative-button','#assets-button','#studio-publish-button']){
+  const tool=railMain.querySelector(selector);if(tool)extras.append(tool);
+ }
+ railMain.append(extras);
+ studioWorkspacePanel=studioPanelTools?.mountStudioWorkspacePanel(appShell,rail,workspaceElement,{
+  chart:(type,location)=>void openStudioChartAt(type,location),
+  drag:(x,y,target)=>showStudioDropTarget(x,y,target),
+  clear:clearStudioDropTarget,
+  open:panel=>{if(panel==='whiteboard')void showWhiteboard();else if(panel==='mindmap')void showMindMap();else if(panel==='assets')void showStudioAssetLibrary();else void showStudioTemplateStudio();}
+ });
+ setStudioHome(!activeTab());syncStudioWorkspace();
 }
 function flushStudioVisualDraft(){return studioVisualController?.flush()??true;}
 function disposeStudioVisual(){studioVisualController?.dispose();studioVisualController=null;if(__STUDIO__)showStudioBlock(null);}
@@ -2468,24 +2498,93 @@ function mountStudioMarkdownToolbar(){
   syncStudioMarkdownToolbar();editor.layout();
 }
 
-async function showStudioComposer(initialLine?:number) {
+type StudioChartRequest={type:StudioChart;anchor:StudioAnchor;source:string;tab:TabState;version:number};
+let studioDropMarker:HTMLElement|null=null;
+function clearStudioDropTarget(){studioDropMarker?.remove();studioDropMarker=null;}
+function studioDropLine(x:number,y:number,target:Element){
+ if(target.closest('#preview')){
+  if(target.closest('pre, code, .mermaid, .qy-rich-block'))return null;
+  const hit=target.closest<HTMLElement>('[data-qy-line]');
+  if(hit&&preview.contains(hit))return {line:Number(hit.dataset.qyLine),before:y<hit.getBoundingClientRect().top+hit.getBoundingClientRect().height/2,rect:hit.getBoundingClientRect()};
+  const blocks=[...preview.children].filter((node):node is HTMLElement=>node instanceof HTMLElement&&!!node.dataset.qyLine);
+  const next=blocks.find(block=>y<block.getBoundingClientRect().top);
+  const block=next||blocks.at(-1);
+  if(block)return {line:Number(block.dataset.qyLine),before:!!next,rect:block.getBoundingClientRect()};
+  return {line:1,before:false,rect:preview.getBoundingClientRect()};
+ }
+ if(target.closest('.editor-pane')){
+  const position=editor.getTargetAtClientPoint(x,y)?.position;
+  if(position)return {line:position.lineNumber,before:false,rect:target.closest('.editor-pane')!.getBoundingClientRect()};
+ }
+ return null;
+}
+function findStudioChartAnchor(location?:{x:number;y:number;target:Element}){
+ const tab=activeTab(),model=tab?.model;
+ if(!studioInsertTools||!tab||!model||tab.largeMode||!markdownDocument||appShell.dataset.studioHome==='true'||!utilityModal.hidden)return null;
+ const point=location?studioDropLine(location.x,location.y,location.target):null;
+ if(location&&!point)return null;
+ if(point&&point.rect.width<=0)return null;
+ const source=model.getValue(monaco.editor.EndOfLinePreference.LF);
+ if(location?.target.closest('#preview')&&(previewStale||normalizeEmbeddedAudio(source)!==source))return null;
+ const anchor=studioInsertTools.resolveStudioAnchor(source,q=>md.parse(q,{references:embeddedReferences(tab.embeddedAssets)}),point?.line||editor.getPosition()?.lineNumber||1,point?.before);
+ return anchor?{anchor,tab,source,version:model.getVersionId(),point}:null;
+}
+function showStudioDropTarget(x:number,y:number,target:Element){
+ try{
+  const found=findStudioChartAnchor({x,y,target});if(!found?.point){clearStudioDropTarget();return false;}
+  const {rect,before}=found.point;
+  if(!studioDropMarker){studioDropMarker=document.createElement('div');studioDropMarker.id='studio-chart-drop-marker';studioDropMarker.setAttribute('aria-hidden','true');studioDropMarker.textContent='在此插入图表';document.body.append(studioDropMarker);}
+  const canvas=target.closest('#preview')?previewScroll.getBoundingClientRect():rect;
+  Object.assign(studioDropMarker.style,{left:Math.max(rect.left,canvas.left)+'px',width:Math.min(rect.width,canvas.width)+'px',top:Math.max(canvas.top,Math.min(canvas.bottom-3,target.closest('#preview')?(before?rect.top:rect.bottom):y))+'px'});
+  return true;
+ }catch{clearStudioDropTarget();return false;}
+}
+async function openStudioChartAt(type:StudioChart,location?:{x:number;y:number;target:Element}){
+ try {
+  if(!flushStudioVisualDraft())return;
+  const found=findStudioChartAnchor(location);
+  if(!found){showToast('请在普通 Markdown 文档的可编辑段落边界插入图表');return;}
+  await showStudioComposer(undefined,{type,...found});
+ }catch(error){showToast(String(error),'error');}
+}
+
+async function showStudioComposer(initialLine?:number,request?:StudioChartRequest) {
   if (!__STUDIO__||!flushStudioVisualDraft()) return;
   const tab=activeTab();
   if (!tab?.model || currentDocumentKind!=='text' || !markdownDocument || tab.largeMode) return showToast('请先打开普通 Markdown 文档');
   try {
     const [{mountStudioComposer},{editableRichBlocks},{sceneCandidates}]=await Promise.all([import('./studio/composer'),import('./studio/studio-spec.mjs'),import('./studio/scenes.mjs')]);
     if (activeTab()!==tab || editor.getModel()!==tab.model) return;
-    const originalModel=tab.model, version=originalModel.getVersionId(), source=originalModel.getValue();
+    const originalModel=tab.model, version=originalModel.getVersionId(), source=originalModel.getValue(monaco.editor.EndOfLinePreference.LF);
+    if(request&&(request.tab!==tab||request.version!==version||request.source!==source))return showToast('文档已变化，请重新选择插入位置');
     const tokens=md.parse(source,{references:embeddedReferences(tab.embeddedAssets)}),bound=new Set(sceneCandidates(source,tokens).map(c=>c.startLine));
     const components=editableRichBlocks(source,tokens).filter(c=>!bound.has(c.startLine));
     if(initialLine!==undefined&&!components.some(c=>c.startLine===initialLine))return showToast('此组件位于嵌套或未闭合代码块中，请直接编辑源码');
     if(previewStale||renderTimer){renderMarkdown();}
     if(activeTab()!==tab||originalModel.getVersionId()!==version)return showToast('文档已变化，请重新选择组件');
-    const content=showStudioWorkspace('组件编辑','composer');
+    const contextual=!!request||initialLine!==undefined;
+    const originalFocus=document.activeElement as HTMLElement|null;
+    const originalScroll=previewScroll.scrollTop, originalEditorScroll=editor.getScrollTop();
+    const content=showStudioWorkspace(request?'编辑图表':initialLine?'编辑当前组件':'组件编辑','composer',contextual);
     utilityModal.querySelector('.utility-card')?.classList.add('wide','studio-card');
-    activeUtilityCleanup=mountStudioComposer(content,{
-      theme:()=>appShell.dataset.theme||'light',components,initialLine,registerExit:guard=>activeStudioExit=guard,
-      canvas:{scroll:previewScroll,document:preview,docked:()=>appShell.dataset.studioSurface==='dock',locate:line=>preview.querySelector<HTMLElement>('.qy-rich-block[data-qy-line="'+line+'"]')},
+    let pending:HTMLElement|undefined;
+    if(request){
+      const message=document.createElement('p');message.className='studio-insert-location';message.textContent='插入位置：'+request.anchor.label+' · 确认后才写入';content.append(message);
+      const host=request.anchor.index===-1?preview.firstElementChild:undefined;
+      const before=host||[...preview.children].find(el=>Number((el as HTMLElement).dataset.qyLine)>source.slice(0,request.anchor.offset).split('\n').length);
+      pending=document.createElement('div');pending.className='studio-insert-pending';pending.textContent='图表 · 待插入';
+      if(before)before.before(pending);else preview.append(pending);
+    }
+    const finish=(cancelled:boolean)=>{
+      pending?.remove();activeUtilityCleanup?.();activeUtilityCleanup=null;studioContextualClose=null;utilityModal.hidden=true;syncStudioWorkspace();
+      if(cancelled){previewScroll.scrollTop=originalScroll;editor.setScrollTop(originalEditorScroll);if(originalFocus?.isConnected)originalFocus.focus({preventScroll:true});else studioWorkspacePanel?.focus();}
+    };
+    if(contextual)studioContextualClose=()=>finish(true);
+    const composerHost=request?document.createElement('div'):content;
+    if(request){composerHost.className='studio-target-composer';content.append(composerHost);}
+    activeUtilityCleanup=mountStudioComposer(composerHost,{
+      theme:()=>appShell.dataset.theme||'light',components,initialLine,initialChart:request?.type,contextual,registerExit:guard=>activeStudioExit=guard,
+      canvas:contextual?undefined:{scroll:previewScroll,document:preview,docked:()=>appShell.dataset.studioSurface==='dock',locate:line=>preview.querySelector<HTMLElement>('.qy-rich-block[data-qy-line="'+line+'"]')},
       close:()=>document.querySelector<HTMLButtonElement>('#utility-close')?.click(),
       insert:(block,target)=>{
         const model=tab.model;
@@ -2501,6 +2600,10 @@ async function showStudioComposer(initialLine?:number) {
           line=target.startLine;range=new monaco.Range(line,1,target.endLine,model.getLineMaxColumn(target.endLine));insertion=block.markdown;
           candidate=[...lines.slice(0,line-1),...block.markdown.split('\n'),...lines.slice(target.endLine)].join('\n');
           if(richFences(candidate).length!==existing.length)throw new Error('替换会改变文档结构，已取消');
+        }else if(request&&studioInsertTools){
+          const result=studioInsertTools.planStudioInsert(source,q=>md.parse(q,{references:embeddedReferences(tab.embeddedAssets)}),request.anchor,block.markdown);
+          const at=model.getPositionAt(result.start+ (model.getEOL()==='\r\n'?source.slice(0,result.start).split('\n').length-1:0));
+          line=result.line;range=monaco.Range.fromPositions(at);insertion=result.text;candidate=result.candidate;
         }else{
           if(existing.length>=32)throw new Error('文档最多支持 32 个富图表');
           const last=model.getLineCount(),column=model.getLineMaxColumn(last);
@@ -2510,11 +2613,15 @@ async function showStudioComposer(initialLine?:number) {
         const next=editableRichBlocks(candidate,md.parse(candidate,{}));
         if(!next.some(c=>c.startLine===line&&c.kind===block.kind&&c.source===block.source))throw new Error('组件校验失败，未修改原文');
         editor.pushUndoStop();
-        if(!editor.executeEdits('studio-upsert-component',[{range,text:insertion,forceMoveMarkers:true}]))throw new Error('写入失败，请重试');
-        editor.pushUndoStop();
-        activeUtilityCleanup?.();activeUtilityCleanup=null;utilityModal.hidden=true;
-        setDirty(true);if(currentView==='preview'&&!studioVisualEnabled)applyView('split');
-        if(!studioVisualEnabled){editor.revealLineInCenter(Math.min(line,model.getLineCount()));editor.focus();}showToast(target?'组件已在原位置更新':'富文档组件已插入');
+        const nativeText=insertion.replace(/\n/g,model.getEOL());
+        const caretOffset=model.getOffsetAt(range.getStartPosition())+nativeText.length;
+        if(!editor.executeEdits('studio-upsert-component',[{range,text:nativeText,forceMoveMarkers:true}]))throw new Error('写入失败，请重试');
+        if(request)editor.setPosition(model.getPositionAt(caretOffset));
+        editor.pushUndoStop();finish(false);
+        setDirty(true);
+        if(request){renderMarkdown();previewScroll.scrollTop=originalScroll;if(studioVisualEnabled){preview.tabIndex=-1;preview.focus({preventScroll:true});}else if(currentView!=='preview'){editor.focus();editor.revealPositionInCenterIfOutsideViewport(model.getPositionAt(caretOffset));}}
+        else{if(currentView==='preview'&&!studioVisualEnabled)applyView('split');if(!studioVisualEnabled){editor.revealLineInCenter(Math.min(line,model.getLineCount()));editor.focus();}}
+        showToast(target?'组件已在原位置更新':request?'图表已插入，可用 Ctrl+Z 撤销':'富文档组件已插入');
       }
     });
   } catch(error){showToast(String(error),'error');}
@@ -4154,7 +4261,15 @@ document.querySelector('#clear-project')!.addEventListener('click', clearProject
 document.querySelector('#restore-previous-session')!.addEventListener('click', () => void restorePreviousSession());
 
 editor.onDidChangeModelContent(() => {
-  if (!loadingContent) setDirty(true);
+  if (!loadingContent) {
+    // Monaco tracks the ranges through edits and undo. Persist their updated source lines.
+    const tab=activeTab(),marks=annotationDecorations;
+    if(__STUDIO__&&tab&&tab===markerDecorationTab&&marks?.length===tab.bookmarks.length+tab.annotations.length){
+      tab.bookmarks=tab.bookmarks.map((line,i)=>marks.getRange(i)?.startLineNumber??line);
+      tab.annotations=tab.annotations.map((note,i)=>({...note,line:marks.getRange(tab.bookmarks.length+i)?.startLineNumber??note.line}));
+    }
+    setDirty(true);
+  }
   scheduleRender();
   updateStats();
   if(!loadingContent)scheduleDocumentFind();
@@ -4357,7 +4472,7 @@ if(__STUDIO__){new MutationObserver(()=>{if(utilityModal.hidden)syncStudioWorksp
 if(__STUDIO__){
   document.addEventListener('keydown',event=>{
     if(event.key!=='Tab'||event.isComposing)return;
-    const modal=[confirmModal,utilityModal,settingsModal].find(item=>!item.hidden&&(item!==utilityModal||!studioWorkspaceActive()));if(!modal)return;
+    const modal=[confirmModal,utilityModal,settingsModal].find(item=>!item.hidden&&(item!==utilityModal||!studioWorkspaceActive()||item.dataset.studioContextual==='true'));if(!modal)return;
     const items=[...modal.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary,[tabindex]:not([tabindex="-1"]),[contenteditable=true]')].filter(item=>item.getClientRects().length>0&&!item.closest('[hidden]')&&getComputedStyle(item).visibility!=='hidden');
     const first=items[0],last=items[items.length-1],focused=document.activeElement;
     if(!first)return;

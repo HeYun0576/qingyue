@@ -100,6 +100,7 @@ export function arrangeDocument(source,parse,operation){
     const next=snippetCards(operation.snippet,parse);
     let offset,position;
     if(index===null){offset=source.length;position=cards.length;}
+    else if(index===-1&&cards[0]?.movable){offset=cards[0].start;position=0;}
     else{const card=requireCard();offset=card.end;position=index+1;}
     const before=source.slice(0,offset),after=source.slice(offset);
     const prefix=before.length?(before.endsWith('\n\n')?'':before.endsWith('\n')?'\n':'\n\n'):'';

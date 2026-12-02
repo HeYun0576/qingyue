@@ -1,7 +1,7 @@
 name: Studio development verification
 on:
   push:
-    branches: ['studio/0.1.0', 'studio/0.2.0-creation-experience']
+    branches: ['studio/0.1.0', 'studio/0.2.0-creation-experience', 'studio/unified-workspace-v1']
   workflow_dispatch:
 permissions:
   contents: read
@@ -124,6 +124,16 @@ jobs:
         with:
           name: Studio-0.9-ui-evidence
           path: release/studio-ui-audit/
+          if-no-files-found: warn
+      - name: Studio unified workspace drop, cancel, confirm and undo
+        if: ${{ !cancelled() && steps.studio_build.outcome == 'success' }}
+        run: pnpm exec electron tests/studio-unified-workspace-smoke.cjs
+      - name: Upload unified workspace interaction evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Studio-unified-workspace-evidence
+          path: release/studio-unified-workspace/
           if-no-files-found: warn
       - name: Package isolated Studio preview (Windows x64)
         run: pnpm run package:studio
