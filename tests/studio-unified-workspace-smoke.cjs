@@ -84,7 +84,12 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   await click('#save-button');
   await wait("[...document.querySelectorAll('#toast-region .toast.normal')].some(t=>t.textContent==='文件已保存')");
   const sessionAfterSave=await require('../electron/workspace.cjs').loadSession(profile);
-  const recoveryTab=sessionAfterSave?.tabs.find(t=>t.path===file);
+  // The Windows picker may canonicalize the temp directory (short name,
+  // junction, or case). Match the actual file, not the path spelling.
+  const identity=p=>{try{const real=fs.realpathSync.native(p);return process.platform==='win32'?real.toLowerCase():real;}catch{return null;}};
+  const sameFile=identity(file);assert.ok(sameFile,'fixture must remain on disk');
+  const recoveryTab=sessionAfterSave?.tabs.find(t=>t.path&&identity(t.path)===sameFile);
+  assert.ok(recoveryTab,'confirmed saved file must still have its own recovery entry');
   assert.equal(recoveryTab?.dirty,false,'confirmed save must retire the older draft before a restart');
   assert.equal(recoveryTab?.content,undefined,'a clean tab should reopen the file from disk');
   const saved=fs.readFileSync(file,'utf8');
