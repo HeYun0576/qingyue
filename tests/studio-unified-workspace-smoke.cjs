@@ -83,7 +83,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   await wait(savedTab()+".then(t=>t?.dirty===true&&typeof t.content==='string')");
   await click('#save-button');
   await wait("[...document.querySelectorAll('#toast-region .toast.normal')].some(t=>t.textContent==='文件已保存')");
-  const sessionAfterSave=await require('../electron/workspace.cjs').loadSession(profile);
+  const sessionAfterSave=await require('../electron/workspace.cjs').loadSession(app.getPath('userData'));
   // The Windows picker may canonicalize the temp directory (short name,
   // junction, or case). Match the actual file, not the path spelling.
   const identity=p=>{try{const real=fs.realpathSync.native(p);return process.platform==='win32'?real.toLowerCase():real;}catch{return null;}};
