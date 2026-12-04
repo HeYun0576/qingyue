@@ -76,7 +76,7 @@ if(!process.versions.electron){
   const realUnits="[...document.querySelectorAll('#whiteboard-host .library-unit__active')].filter(unit=>!unit.querySelector('.library-unit__adder'))";
   async function openBoard(file){
    openSelection=file;
-   await click('#creative-button');await click('#creative-open');
+   await click('#open-button');
    await wait("document.querySelector('#whiteboard-host')?.dataset.sceneReady==='true'&&Number(document.querySelector('#studio-board-count')?.textContent)===1");
   }
   async function openNativeLibrary(){

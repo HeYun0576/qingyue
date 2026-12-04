@@ -43,7 +43,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   win.webContents.sendInputEvent({type:'mouseDown',...point,button:'left',clickCount:1});
   win.webContents.sendInputEvent({type:'mouseUp',...point,button:'left',clickCount:1});
   await wait("document.querySelector('#cursor-status').textContent.includes('第 9 行')");
-  await key('b',{ctrlKey:true,shiftKey:true});
+  await key('B',{code:'KeyB',ctrlKey:true,shiftKey:true});
   await wait("window.qingyue.loadSession().then(s=>s?.tabs.find(t=>t.path?.endsWith('review.md'))?.bookmarks?.[0]===9)");
   await click('#studio-visual-button');await wait("document.querySelector('#preview').dataset.studioVisualReady==='true'");
   const beforeDialog=await ui();

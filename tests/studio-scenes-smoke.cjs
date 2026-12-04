@@ -31,7 +31,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
     assert.ok(await run("document.querySelector('#preview').textContent.includes('Original root')&&document.querySelector('#preview').textContent.includes('Updated child')"));
   }else{
     async function openCreative(){
-      await run("document.querySelector('#creative-button').click();document.querySelector('#creative-open').click()");
+      await run("document.querySelector('#open-button').click()");
     }
     await openCreative();
     await wait("document.querySelector('#whiteboard-host')?.dataset.sceneReady==='true'&&document.querySelector('#studio-whiteboard-insert')?.disabled===false&&!!document.querySelector('#whiteboard-host canvas')");

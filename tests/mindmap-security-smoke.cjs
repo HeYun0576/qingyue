@@ -10,7 +10,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   const run=js=>win.webContents.executeJavaScript(js);
   async function wait(js){for(let i=0;i<240;i++){if(await run(js))return;await new Promise(r=>setTimeout(r,200));}throw Error('Timed out: '+js);}
   await wait("document.querySelector('.app-shell')?.dataset.ready==='true'");
-  await run("window.confirm=()=>true;document.querySelector('#creative-button').click();document.querySelector('#creative-open').click()");
+  await run("window.confirm=()=>true;document.querySelector('#open-button').click()");
   await wait("document.querySelector('#mindmap-host')?.textContent.includes('Legacy root')&&document.querySelector('#utility-title').textContent.includes('安全转换副本')");
   assert.equal(await run("!!document.querySelector('#mindmap-host .ql-editor')||!!window.qyLegacyExecuted"),false);
   await run("document.querySelector('#mindmap-save').click()");
