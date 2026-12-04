@@ -4,7 +4,7 @@
   "version": "0.3.0-alpha.3",
   "identifier": "com.local.qingyue.lite.tauri",
   "build": {
-    "beforeDevCommand": "pnpm exec cross-env QINGYUE_RUNTIME=tauri vite",
+    "beforeDevCommand": "pnpm exec cross-env QINGYUE_RUNTIME=tauri node node_modules/vite/bin/vite.js",
     "devUrl": "http://127.0.0.1:5173",
     "beforeBuildCommand": "pnpm run build:tauri",
     "frontendDist": "../dist-tauri"

@@ -85,3 +85,125 @@ test('folder search finds each occurrence, includes late-line snippets, ignores 
     assert.ok(updated.includes('$& $&'));assert.ok(updated.endsWith(content.slice(body.length)));
   }finally{await fs.rm(root,{recursive:true,force:true});}
 });
+
+test('ordered recovery saves and archive retain each completed snapshot and its images',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'qy-recovery-queue-'));
+ try{
+  const {serializeEmbeddedAssets}=await import('../electron/embedded-assets.mjs');
+  const samples=Array.from({length:12},(_,i)=>{
+   const id='qy-image-'+i.toString(16).repeat(64),uri='data:image/png;base64,'+Buffer.from('local-image-'+i).toString('base64');
+   return {activeTabId:'draft-'+i,tabs:[{id:'draft-'+i,dirty:true,content:serializeEmbeddedAssets('# 草稿 '+i+'\n\n![图]['+id+']',new Map([[id,uri]]))}]};
+  });
+  const calls=samples.slice(0,6).map(x=>saveSession(root,x));
+  calls.push(require('../electron/workspace.cjs').archiveSession(root));
+  calls.push(...samples.slice(6).map(x=>saveSession(root,x)));
+  const finalRead=loadSession(root);
+  await Promise.all(calls);
+  assert.deepEqual(await finalRead,samples[11]);
+  assert.deepEqual(await require('../electron/workspace.cjs').loadArchivedSession(root),samples[5]);
+  assert.equal((await fs.readdir(path.join(root,'recovery','assets'))).length,2);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+test('a save repairs a corrupted same-size image cache using the still-open document bytes',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'qy-recovery-repair-'));
+ try{
+  const {serializeEmbeddedAssets}=await import('../electron/embedded-assets.mjs');
+  const id='qy-image-'+'a'.repeat(64),uri='data:image/png;base64,YWJj';
+  const content=serializeEmbeddedAssets('![图]['+id+']',new Map([[id,uri]]));
+  const draft={tabs:[{name:'a.md',content,dirty:true}]};
+  await saveSession(root,draft);
+  const dir=path.join(root,'recovery','assets'),[name]=await fs.readdir(dir),file=path.join(dir,name);
+  const original=await fs.stat(file);
+  await fs.writeFile(file,uri.replace('YWJj','ZVJj'));
+  await fs.utimes(file,new Date(),new Date(original.mtimeMs+1000));
+  assert.equal((await loadSession(root)).tabs[0].assetRecoveryWarning,true);
+  await saveSession(root,draft);
+  assert.deepEqual(await loadSession(root),draft);
+  assert.equal(await fs.readFile(file,'utf8'),uri);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+test('history distinguishes empty from an unreadable history directory',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'qy-history-errors-'));
+ try{
+  assert.deepEqual(await listHistory(root,'a'),[]);
+  await saveHistory(root,{identity:'a',name:'a.md',content:'# draft'});
+  const [identity]=await fs.readdir(path.join(root,'history')),dir=path.join(root,'history',identity),[snapshot]=await fs.readdir(dir);
+  await fs.writeFile(path.join(dir,snapshot),'invalid JSON');
+  await assert.rejects(listHistory(root,'a'),/无法读取有效内容/);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+test('a damaged image cache does not discard other healthy images or draft text',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'qy-recovery-partial-'));
+ try{
+  const {serializeEmbeddedAssets,splitEmbeddedAssets}=await import('../electron/embedded-assets.mjs');
+  const crypto=require('node:crypto'),broken='qy-image-'+'a'.repeat(64),intact='qy-image-'+'b'.repeat(64);
+  const first='data:image/png;base64,YWJj',second='data:image/png;base64,ZGVm';
+  const body='# 重要草稿\n\n![A]['+broken+']\n\n![B]['+intact+']';
+  await saveSession(root,{tabs:[{content:serializeEmbeddedAssets(body,new Map([[broken,first],[intact,second]])),dirty:true}]});
+  const name=crypto.createHash('sha256').update(first).digest('hex')+'.uri';
+  await fs.unlink(path.join(root,'recovery','assets',name));
+  const restored=(await loadSession(root)).tabs[0];
+  assert.equal(restored.assetRecoveryWarning,true);
+  const parsed=splitEmbeddedAssets(restored.content);
+  assert.equal(parsed.body,body);assert.deepEqual([...parsed.assets],[[intact,second]]);
+ }finally{await fs.rm(root,{recursive:true,force:true});}
+});
+
+for(const threshold of ['count','assets'])test('history retains a locked old snapshot and its image at the '+threshold+' limit',async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'qy-history-prune-'));
+ try{
+  const {serializeEmbeddedAssets}=await import('../electron/embedded-assets.mjs');
+  const identity='notes.md',name=identity,id='qy-image-'+'a'.repeat(64);
+  const uri='data:image/png;base64,YWJj';
+  const original=serializeEmbeddedAssets('original\n\n![图]['+id+']',new Map([[id,uri]]));
+  await saveHistory(root,{identity,name,content:original});
+  const [key]=await fs.readdir(path.join(root,'history')),dir=path.join(root,'history',key);
+  const [old]=await listHistory(root,identity),oldFile=path.join(dir,old.file);
+  const [image]=await fs.readdir(path.join(dir,'assets')),imageFile=path.join(dir,'assets',image);
+  if(threshold==='count')for(let i=1;i<30;i++)await saveHistory(root,{identity,name,content:'edit '+i});
+  const unlink=fs.unlink,stat=fs.stat;
+  let locked=true,attempts=0;
+  t.mock.method(fs,'unlink',async file=>{
+   if(file===oldFile){attempts++;if(locked)throw Object.assign(new Error('fixture: snapshot in use'),{code:'EPERM'});}
+   return unlink(file);
+  });
+  // Simulate the budget without allocating 96 MiB. Metadata and image reads
+  // still use the normal filesystem and the actual image bytes.
+  if(threshold==='assets')t.mock.method(fs,'stat',async (file,...args)=>{
+   const st=await stat(file,...args);
+   return file===imageFile?{size:97*1024*1024}:st;
+  });
+  await saveHistory(root,{identity,name,content:'last'});
+  assert.equal(attempts,1);
+  const list=await listHistory(root,identity);
+  assert.ok(list.some(item=>item.file===old.file));
+  assert.equal((await readHistory(root,identity,old.file)).content,original);
+  assert.equal((await readHistory(root,identity,list[0].file)).content,'last');
+  locked=false;
+  await saveHistory(root,{identity,name,content:'retry'});
+  assert.equal(attempts,2);
+  assert.ok(!(await listHistory(root,identity)).some(item=>item.file===old.file));
+  await assert.rejects(fs.access(imageFile),{code:'ENOENT'});
+  assert.equal((await listHistory(root,identity)).length,threshold==='count'?30:2);
+ }finally{t.mock.restoreAll();await fs.rm(root,{recursive:true,force:true});}
+});
+
+test('history does not collect images while a retained manifest cannot be read',async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'qy-history-prune-read-'));
+ try{
+  const {serializeEmbeddedAssets}=await import('../electron/embedded-assets.mjs');
+  const identity='notes.md',id='qy-image-'+'b'.repeat(64),uri='data:image/png;base64,ZGVm';
+  const original=serializeEmbeddedAssets('![图]['+id+']',new Map([[id,uri]]));
+  await saveHistory(root,{identity,name:identity,content:original});
+  const [key]=await fs.readdir(path.join(root,'history')),dir=path.join(root,'history',key);
+  const [old]=await listHistory(root,identity);
+  const locked=path.join(dir,old.file),readFile=fs.readFile;
+  t.mock.method(fs,'readFile',async (file,...args)=>{
+   if(file===locked)throw Object.assign(new Error('fixture: manifest temporarily unreadable'),{code:'EPERM'});
+   return readFile(file,...args);
+  });
+  await saveHistory(root,{identity,name:identity,content:'new revision'});
+  t.mock.restoreAll();
+  assert.equal((await readHistory(root,identity,old.file)).content,original);
+ }finally{t.mock.restoreAll();await fs.rm(root,{recursive:true,force:true});}
+});

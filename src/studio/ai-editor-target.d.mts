@@ -1,0 +1,4 @@
+export function studioAiTrackedLine(text:string,range:{startLineNumber:number;endLineNumber:number;startColumn:number;endColumn:number}|null,readLine:(line:number)=>string):number;
+export function resolveStudioEditorTarget(state:{pinned:number|null;prompt:string;recent:number|null;marked:number;writing:number;visual:boolean;cursor:number}):number;
+export function studioAiFlowchartTarget(tokens:readonly {type:string;map:[number,number]|null;info:string;content:string;level:number}[],pinned:number|null):{line:number;message?:undefined}|{line?:undefined;message:string};
+export function studioAiMonacoEdits(source:string,edits:readonly {start:number;end:number;text:string}[],eol:string):{range:{startLineNumber:number;startColumn:number;endLineNumber:number;endColumn:number};text:string;forceMoveMarkers:true}[];

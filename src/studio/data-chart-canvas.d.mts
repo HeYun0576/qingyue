@@ -1,0 +1,14 @@
+export type DataCanvasRef={series:number;index:number;edge?:boolean;path?:number[];item?:'input'|'output'};
+export type DataCanvasStyle={id:string;label:string;current:string;choices:[string,string][]};
+export function dataCanvasStyles(kind:string,source:string):DataCanvasStyle[];
+export function setDataCanvasStyle(kind:string,source:string,id:string,value:string):string;
+export function dataCanvasAdditions(kind:string,source:string,selection?:DataCanvasRef):{key:string;label:string}[];
+export function addDataCanvasObject(kind:string,source:string,key:string,selection?:DataCanvasRef):string;
+export function dataCanvasPointRef(kind:string,source:string,hit:{seriesIndex:number;dataIndex:number;dataType?:string;name?:string;data?:unknown}):DataCanvasRef|null;
+export function dataCanvasCanRemove(kind:string,source:string,ref?:DataCanvasRef):boolean;
+export function removeDataCanvasObject(kind:string,source:string,ref:DataCanvasRef):string;
+export function isDataCanvasNetwork(kind:string,source:string):boolean;
+export function connectDataCanvasNodes(kind:string,source:string,from:number,to:number):string;
+export function normalizeDataCanvasDraft(kind:string,d:any):any;
+export function dataDerivedFamily(kind:string,d:any):'waterfall'|'pareto'|undefined;
+export function derivedInputRole(family:'waterfall'|'pareto',series:number,index:number,length:number):string|null;

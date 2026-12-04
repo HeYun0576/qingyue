@@ -16,9 +16,19 @@ pub const TEXT_EXTS:&[&str]=&["md","markdown","mdown","mkd","mdx","txt","log","j
 pub fn supported(p:&Path)->bool{TEXT_EXTS.contains(&ext(p).as_str())||matches!(name(p).to_lowercase().as_str(),"dockerfile"|"makefile"|"license"|"readme"|".env"|".gitignore"|".editorconfig")}
 pub fn media(p:&Path)->bool{matches!(ext(p).as_str(),"png"|"jpg"|"jpeg"|"webp"|"gif"|"bmp"|"svg"|"ico"|"avif"|"mp3"|"wav"|"m4a"|"ogg"|"flac"|"mp4"|"webm")}
 pub fn read_limit(p:&Path,max:usize)->Result<Vec<u8>>{use std::io::Read;let f=fs::File::open(p).map_err(err)?;if !f.metadata().map_err(err)?.is_file(){return Err("不是文件".into())}let mut b=vec![];f.take(max as u64+1).read_to_end(&mut b).map_err(err)?;if b.len()>max{return Err(format!("文件超过 {} MiB",max/MIB))}Ok(b)}
-pub fn atomic(p:&Path,b:&[u8])->Result<()>{
+pub fn revision(b:&[u8])->String{format!("{:x}",Sha256::digest(b))}
+pub fn atomic(p:&Path,b:&[u8])->Result<()>{atomic_checked(p,b,None)}
+pub fn atomic_checked(p:&Path,b:&[u8],expected:Option<&str>)->Result<()>{
  let parent=p.parent().ok_or("缺少父目录")?;fs::create_dir_all(parent).map_err(err)?;
- let mut f=tempfile::NamedTempFile::new_in(parent).map_err(err)?;f.write_all(b).map_err(err)?;f.as_file().sync_all().map_err(err)?;f.persist(p).map_err(err)?;Ok(())
+ let mut f=tempfile::NamedTempFile::new_in(parent).map_err(err)?;f.write_all(b).map_err(err)?;f.as_file().sync_all().map_err(err)?;
+ if let Some(expected)=expected {
+  let conflict=||"QY_FILE_CONFLICT：磁盘文件已变化或不可读取，未覆盖原文件".to_string();
+  if expected.len()!=64||!expected.bytes().all(|c|c.is_ascii_digit()||(b'a'..=b'f').contains(&c)){return Err(conflict())}
+  let m=fs::symlink_metadata(p).map_err(|_|conflict())?;
+  if !m.is_file()||m.file_type().is_symlink(){return Err(conflict())}
+  if revision(&read_limit(p,64*MIB).map_err(|_|conflict())?)!=expected{return Err(conflict())}
+ }
+ f.persist(p).map_err(err)?;Ok(())
 }
 pub fn decode(b:&[u8])->Result<(String,&'static str)>{
  if b.starts_with(&[0xff,0xfe]){if b.len()%2!=0{return Err("UTF-16 文件长度无效".into())}let units=b[2..].chunks_exact(2).map(|x|u16::from_le_bytes([x[0],x[1]])).collect::<Vec<_>>();return Ok((String::from_utf16_lossy(&units),"utf16-le"))}
@@ -126,13 +136,43 @@ pub fn search(root:&Path,query:&str,case:bool)->Result<Value>{
  }Ok(json!(out))
 }
 pub fn replace(root:&Path,query:&str,replacement:&str,case:bool)->Result<Value>{
- let re=literal(query,case)?;let backup=root.join(".qingyue-backup").join(stamp().to_string());let mut changed=vec![];
- if root.join(".qingyue-backup").exists()&&!canonical(&root.join(".qingyue-backup"))?.starts_with(root){return Err("备份目录不安全".into())}
- for item in walk(root,10000)?{if item["type"]!="file"{continue}let p=PathBuf::from(item["path"].as_str().unwrap_or_default());let Ok((s,enc))=searchable(&p)else{continue};let body=split_assets(&s).0;let next=re.replace_all(body,regex::NoExpand(replacement));if next==body{continue}let save=backup.join(p.strip_prefix(root).map_err(err)?);atomic(&save,&read_limit(&p,32*MIB)?)?;let next=format!("{next}{}",&s[body.len()..]);atomic(&p,&encode(&next,enc))?;changed.push(p);}
- Ok(json!({"changed":changed,"backupRoot":if changed.is_empty(){None}else{Some(backup)}}))
+ let re=literal(query,case)?;if replacement.len()>65536{return Err("替换内容过长".into())}
+ let root=canonical(root)?;let base=root.join(".qingyue-backup");let mut backup:Option<PathBuf>=None;let mut changed=vec![];let mut skipped=vec![];
+ for item in walk(&root,10000)?{
+  if item["type"]!="file"{continue}
+  let p=PathBuf::from(item["path"].as_str().unwrap_or_default());
+  let result=(||->Result<bool>{
+   if canonical(&p)?!=p||!p.starts_with(&root)||fs::symlink_metadata(&p).map_err(err)?.file_type().is_symlink(){return Err("链接文件不参与批量替换".into())}
+   let original=read_limit(&p,if is_md(&p){32*MIB}else{2*MIB})?;
+   let(s,enc)=decode(&original)?;let body=if is_md(&p){split_assets(&s).0}else{&s};
+   if body.len()>2*MIB{return Err("正文超过批量替换容量限制".into())}
+   if is_md(&p)&&body.lines().any(|l|l.starts_with("[qy-studio-scene-")){return Err("可编辑创作场景须在原文中编辑".into())}
+   if encode(&s,enc)!=original{return Err("文件编码不能无损往返".into())}
+   let next=re.replace_all(body,regex::NoExpand(replacement));if next==body{return Ok(false)}
+   let bytes=encode(&format!("{next}{}",&s[body.len()..]),enc);if bytes.len()>32*MIB{return Err("替换后文件超过容量限制".into())}
+   if backup.is_none(){
+    match fs::create_dir(&base){Ok(())=>{},Err(e)if e.kind()==std::io::ErrorKind::AlreadyExists=>{},Err(e)=>return Err(err(e))}
+    let m=fs::symlink_metadata(&base).map_err(err)?;
+    if !m.is_dir()||m.file_type().is_symlink()||canonical(&base)?!=base{return Err("备份目录不安全".into())}
+    let dir=tempfile::Builder::new().prefix("replace-").tempdir_in(&base).map_err(err)?;
+    backup=Some(dir.keep());
+   }
+   let backup_root=backup.as_ref().ok_or("备份目录无效")?;
+   let save=backup_root.join(p.strip_prefix(&root).map_err(err)?);
+   let parent=save.parent().ok_or("备份路径无效")?;fs::create_dir_all(parent).map_err(err)?;
+   if !canonical(parent)?.starts_with(backup_root){return Err("备份路径不安全".into())}
+   let mut output=fs::OpenOptions::new().write(true).create_new(true).open(&save).map_err(err)?;
+   output.write_all(&original).map_err(err)?;output.sync_all().map_err(err)?;drop(output);
+   atomic_checked(&p,&bytes,Some(&revision(&original)))?;Ok(true)
+  })();
+  match result{Ok(true)=>changed.push(p),Ok(false)=>{},Err(e)=>skipped.push(json!({"path":p,"reason":e.chars().take(240).collect::<String>()}))}
+ }
+ Ok(json!({"changed":changed,"backupRoot":backup,"skipped":skipped}))
 }
 #[cfg(test)] mod tests{
  use super::*;
  #[test]fn embedded_roundtrip(){let id=format!("qy-image-{}","a".repeat(64));let uri="data:image/png;base64,YWJj";let content=format!("# 文本\n\n<!-- qingyue:assets:v1 -->\n\n[{id}]: {uri}\n\n<!-- /qingyue:assets -->\n");assert_eq!(split_assets(&content).0,"# 文本");let d=tempfile::tempdir().unwrap();let v=json!({"tabs":[{"content":content}]});save_session(d.path(),v.clone()).unwrap();assert_eq!(load_session(d.path(),false).unwrap(),v);assert_eq!(decode(&encode("中文😀","utf16-le")).unwrap().0,"中文😀");}
+ #[test]fn guarded_write(){let d=tempfile::tempdir().unwrap();let p=d.path().join("file.md");atomic(&p,b"old").unwrap();let old=revision(b"old");atomic(&p,b"new").unwrap();assert!(atomic_checked(&p,b"bad",Some(&old)).unwrap_err().contains("QY_FILE_CONFLICT"));assert_eq!(fs::read(&p).unwrap(),b"new");let new=revision(b"new");atomic_checked(&p,b"safe",Some(&new)).unwrap();assert_eq!(fs::read(&p).unwrap(),b"safe");fs::remove_file(&p).unwrap();assert!(atomic_checked(&p,b"bad",Some(&new)).is_err());assert!(!p.exists());}
+ #[test]fn batch_skips_scene(){let d=tempfile::tempdir().unwrap();let root=canonical(d.path()).unwrap();let a=root.join("a.md");let scene=root.join("scene.md");fs::write(&a,b"old").unwrap();let source=format!("old\n\n[qy-studio-scene-{}]: #qy-studio-scene-v1-YWJj","a".repeat(32));fs::write(&scene,&source).unwrap();let r=replace(&root,"old","new",false).unwrap();assert_eq!(r["changed"].as_array().unwrap().len(),1);assert_eq!(r["skipped"].as_array().unwrap().len(),1);assert_eq!(fs::read_to_string(&scene).unwrap(),source);assert_eq!(fs::read_to_string(&a).unwrap(),"new");}
  #[test]fn search_replace(){let d=tempfile::tempdir().unwrap();let root=canonical(d.path()).unwrap();let p=root.join("a.md");atomic(&p,"😀 Alpha alpha A+B".as_bytes()).unwrap();let hits=search(&root,"alpha",false).unwrap();assert_eq!(hits.as_array().unwrap().len(),2);assert_eq!(hits[0]["column"],4);replace(&root,"alpha","$&",false).unwrap();assert!(fs::read_to_string(p).unwrap().contains("$& $&"));}
 }

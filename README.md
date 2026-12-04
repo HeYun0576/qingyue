@@ -12,6 +12,10 @@ Portable, offline Markdown & text reader/editor for Windows — split-pane editi
 
 *完整版 1.3.3 实际界面，使用仓库内的公开示例文档。点击图片可查看原图。*
 
+## Lite 与 Studio
+
+`main` 同时维护 Lite 阅读版和 Studio 创作版，两者保留独立构建。Studio 当前包含 dev-203 的开发验证代码，并非新的稳定发布。运行 `pnpm dev:studio` 体验创作；用 `pnpm build:lite` 或 `pnpm build:tauri` 验证 Lite。提交到 `main` 的合并请求会同时跑 Studio 与 Lite 回归。
+
 ## 2.0 新功能
 
 - **单文件图文文档**：选择、拖拽或粘贴图片后默认内嵌 Markdown；支持 SHA-256 去重、可选 WebP 压缩、图片资源管理、旧 .assets 迁移与提取。保存、另存为及恢复保留内嵌图片。

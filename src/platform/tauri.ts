@@ -14,12 +14,15 @@ export async function installTauriBridge(){
   const binary=async (op:string,payload:unknown)=>Uint8Array.from(atob(await call<string>(op,payload)),c=>c.charCodeAt(0));
   const encodeBinary=(bytes:Uint8Array)=>{const parts:string[]=[];for(let i=0;i<bytes.length;i+=0x8000)parts.push(String.fromCharCode(...bytes.subarray(i,i+0x8000)));return btoa(parts.join(''));};
   const unsupported=()=>Promise.reject(new Error('Lite 不包含 Office 功能'));
+  const studioUnsupported=()=>Promise.reject(new Error('素材库仅在 Studio 中可用'));
   const api:Window['qingyue']={
     takeStartupFiles:async()=>{await Promise.all(listeners);return call('startup_files');},
     rendererReady:()=>call('renderer_ready'),
     archiveSession:()=>call('archive_session'),loadArchivedSession:()=>call('load_archived_session'),
     openDialog:()=>call('open_dialog'),openFolderDialog:()=>call('folder_dialog'),saveAsDialog:name=>call('save_dialog',name),
-    getPathForFile:()=>'',readFile:path=>call('read_file',path),readLargeFile:path=>call('read_file',path),
+    openImageDialog:studioUnsupported,listStudioAssets:studioUnsupported,importStudioAsset:studioUnsupported,
+    readStudioAsset:studioUnsupported,deleteStudioAsset:studioUnsupported,
+    getPathForFile:async()=>'',readFile:path=>call('read_file',path),readLargeFile:path=>call('read_file',path),
     writeFile:p=>call('write_file',p),statFile:path=>call('stat_file',path),readBinary:path=>binary('read_binary',path),
     writeBinary:p=>call('write_binary',{path:p.path,data:encodeBinary(p.data)}),
     attachFile:p=>call('attach_file',p),readDocumentImage:p=>binary('read_document_image',p),

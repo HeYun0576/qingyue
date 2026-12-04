@@ -1,0 +1,58 @@
+.app-shell[data-studio=true] #utility-modal>.utility-card:has(.studio-avatar-chooser) {
+ width:min(404px,100%);
+ max-height:calc(100dvh - 34px);
+ border-radius:18px;
+}
+.app-shell[data-studio=true] #utility-modal>.utility-card:has(.studio-avatar-chooser)>#utility-content {
+ min-height:0;
+ overflow-y:auto;
+}
+.studio-avatar-chooser{display:grid;gap:14px;color:var(--text);text-align:left}
+.studio-avatar-hero {
+ display:flex;align-items:center;gap:13px;padding:12px 14px;
+ border:1px solid var(--border);border-radius:13px;
+ background:linear-gradient(125deg,var(--studio-selection),var(--surface) 75%);
+}
+.studio-avatar-hero strong{font-size:11px;font-weight:600;color:var(--text-secondary)}
+.studio-avatar-hero p,.studio-avatar-chooser p{margin:0}
+.studio-avatar-hero [data-avatar-name]{font-size:15px;font-weight:650;line-height:1.5}
+.studio-avatar-preview {width:54px;height:54px;flex:none;border-radius:50%;outline:2px solid var(--surface)}
+.studio-avatar-preview>:is(svg,img),.studio-avatar-presets button>span:first-child>svg{
+ display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;
+}
+.studio-avatar-privacy,.studio-avatar-meta,.studio-avatar-status{font-size:11px;line-height:1.45;color:var(--text-secondary)}
+.studio-avatar-section h3{margin:0 0 6px;font-size:12px;font-weight:650}
+.studio-avatar-presets {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.studio-avatar-presets button {
+ position:relative;display:grid;justify-items:center;gap:4px;min-width:0;padding:8px 4px 6px;
+ border:1px solid var(--border);border-radius:11px;background:var(--surface);color:var(--text);
+ font:inherit;font-size:12px;cursor:pointer;
+}
+.studio-avatar-presets button>span:first-child{width:42px;height:42px}
+.studio-avatar-presets button:hover,.studio-avatar-presets button[aria-pressed=true]{border-color:var(--studio-accent);background:var(--studio-selection)}
+.studio-avatar-presets button[aria-pressed=true]{color:var(--studio-accent);font-weight:650}
+.studio-avatar-check {
+ display:none;position:absolute;top:6px;right:6px;width:14px;height:14px;border-radius:50%;
+ color:white;background:var(--studio-accent);
+}
+.studio-avatar-presets button[aria-pressed=true] .studio-avatar-check{display:block}
+.studio-avatar-check svg{display:block;width:100%;height:100%}
+.studio-avatar-actions{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px}
+.studio-avatar-actions .button{min-height:34px;padding:6px 10px;font-size:12px}
+.studio-avatar-upload{display:inline-flex;align-items:center;gap:5px}
+.studio-avatar-upload svg{width:15px;height:15px}
+.studio-avatar-chooser :is(button):focus-visible{outline:2px solid var(--studio-accent);outline-offset:2px}
+.studio-avatar-status:empty{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.studio-avatar-chooser .studio-avatar-meta,.studio-avatar-chooser .studio-avatar-status{margin-top:-9px}
+.studio-avatar-actions .studio-avatar-upload{
+ background:var(--studio-accent);border-color:var(--studio-accent);color:white;
+}
+.studio-avatar-actions .studio-avatar-upload:hover{filter:brightness(1.1)}
+@media(max-height:550px){
+ .app-shell[data-studio=true] #utility-modal>.utility-card:has(.studio-avatar-chooser){padding:16px 20px}
+ .studio-avatar-chooser{gap:11px}
+ .studio-avatar-hero{padding:8px 12px}
+ .studio-avatar-preview{width:46px;height:46px}
+ .studio-avatar-presets button{padding-block:5px}
+ .studio-avatar-presets button>span:first-child{width:36px;height:36px}
+}

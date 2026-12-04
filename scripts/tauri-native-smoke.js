@@ -40,6 +40,11 @@ void (async()=>{
   try{await window.qingyueNative.readLocalImage(context.blockedImage);}catch{denied=true;}
   check(denied,'Native image IPC denies access outside the document directory');
   check(!details.errors.length,'No rich-block errors');
+  if(fixtureFile.content.includes('#qy-studio-scene-v1-')){
+    await wait(()=>{const image=one('#preview img[alt="白板快照"]');return image?.complete&&image.naturalWidth>0&&one('#preview')?.textContent.includes('Native scene child');},'Native Lite did not render editable-scene snapshots',20000);
+    check(!one('#preview').textContent.includes('#qy-studio-scene-v1-'),'Native Lite hides editable source definitions');
+    check(!one('#preview .studio-scene-edit'),'Native Lite does not load Studio edit controls');
+  }
   const control=one('.qy-calculator-input input'),metric=control.closest('.qy-rich-block').querySelector('.qy-metric-value'),before=metric.textContent;
   control.value='20';control.dispatchEvent(new Event('input',{bubbles:true}));check(metric.textContent!==before,'Interactive calculator updates');
   one('[data-mode=preview]').click();await delay(150);one('#document-search-button').click();
@@ -66,6 +71,15 @@ void (async()=>{
   check([...bin.slice(0,8)].join(',')==='137,80,78,71,13,10,26,10','Native binary image transfer');
   await api.writeFile({path:context.copy,content:file.content,encoding:file.encoding});
   const copy=await api.readFile(context.copy);
+  check(/^[a-f0-9]{64}$/.test(copy.revision||''),'Native read returns raw byte revision');
+  await api.writeFile({path:context.copy,content:copy.content+'\nExternal edit',encoding:copy.encoding});
+  let conflict=false;
+  try{await api.writeFile({path:context.copy,content:copy.content,encoding:copy.encoding,expectedRevision:copy.revision});}catch(error){conflict=String(error).includes('QY_FILE_CONFLICT');}
+  check(conflict,'Native guarded save refuses stale revision');
+  const externalCopy=await api.readFile(context.copy);
+  check(externalCopy.content===copy.content+'\nExternal edit','Native conflict preserves external bytes');
+  await api.writeFile({path:context.copy,content:copy.content,encoding:copy.encoding,expectedRevision:externalCopy.revision});
+  check((await api.readFile(context.copy)).content===copy.content,'Native fresh revision save succeeds');
   check(copy.content===file.content,'Save/reopen preserves document and embedded images');
   await invoke('ci_smoke_allow_folder');
   const hits=await api.searchFolder({root:context.root,query:'alpha',matchCase:false});

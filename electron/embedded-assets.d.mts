@@ -7,3 +7,6 @@ export function serializeEmbeddedAssets(body: string, assets?: Map<string, strin
 export function embeddedReferences(assets?: Map<string, string>): Record<string, { href: string; title: string }>;
 export function imageBytes(uri: string): number;
 export function addEmbeddedAsset(assets: Map<string, string>, id: string, uri: string): boolean;
+export function embeddedAssetUsage(body: string, assets?: ReadonlyMap<string, string>): {
+ total: number; encodedBytes: number; binaryBytes: number; unusedEncodedBytes: number; unusedIds: string[];
+};

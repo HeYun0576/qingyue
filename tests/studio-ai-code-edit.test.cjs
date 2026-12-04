@@ -1,0 +1,78 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const parse=s=>new(require('markdown-it'))().parse(s,{});
+const original='保留开始。\n\n~~~text\nfor action in meeting.actions:\n    record(action.task)\n~~~\n\n保留结尾。';
+const prompt='把代码块改成贪吃蛇小游戏的示例代码';
+test('locates ordinary code without exposing other prose and replaces only original fenced code',async()=>{
+ const o=await import('../src/studio/ai-operations.mjs'),r=await import('../src/studio/ai-chat-intent.mjs');
+ const sample='for action in meeting.actions:\n    record(action.task)';
+ assert.equal(r.routeStudioAiPrompt(prompt).kind,'edit');
+ const pasted=sample+'\n'+prompt;
+ assert.equal(r.routeStudioAiPrompt(pasted).kind,'edit');
+ assert.equal(r.studioAiCodeRequest(pasted).quote,sample);
+ const line=o.resolveStudioAiCodeTarget(original,parse,1,r.studioAiCodeRequest(pasted).quote);
+ assert.equal(line,3);
+ const snapshot=o.buildStudioAiContext(original,parse,{line,scope:'current',codeOnly:true});
+ assert.equal(snapshot.provider.canAppend,false);
+ const [b]=snapshot.provider.blocks;assert.equal(b.kind,'display_code');assert.match(b.text,/record/);assert.equal(snapshot.provider.blocks.length,1);
+ const plan={kind:'edit',summary:'已修改',operations:[{type:'replaceCode',target:b.id,language:'python',text:'snake = [(10, 10)]\nprint(snake)'}]};
+ const result=o.applyStudioAiPlan(original,parse,snapshot,plan,[8]);
+ assert.equal(result.source,'保留开始。\n\n~~~python\nsnake = [(10, 10)]\nprint(snake)\n~~~\n\n保留结尾。');
+ assert.equal(result.lineMap.get(8),8);
+ assert.throws(()=>o.applyStudioAiPlan(original,parse,snapshot,{...plan,operations:[{...plan.operations[0],language:'mermaid'}]}),/格式/);
+ assert.throws(()=>o.applyStudioAiPlan(original,parse,snapshot,{...plan,operations:[{type:'append',text:'新增，不允许'}]}),/只允许/);
+ assert.throws(()=>o.applyStudioAiPlan(original+'\n',parse,snapshot,plan),/已变/);
+ assert.throws(()=>o.resolveStudioAiCodeTarget(original+'\n\n~~~python\nprint(2)\n~~~',parse,1),/多个/);
+ assert.throws(()=>o.resolveStudioAiCodeTarget(original,parse,1,'没有这串文字'),/不完全匹配/);
+ assert.throws(()=>o.resolveStudioAiCodeTarget('~~~echarts\n{}\n~~~',parse,1),/没有找到/);
+ assert.throws(()=>o.resolveStudioAiCodeTarget('~~~python\nprint("~~~")',parse,1),/没有找到/);
+ assert.equal(r.isStudioLocalClear('把文档内容清空'),true);
+ for(const text of ['不要清空文档','怎么清空文档？','清空文档后导出 PDF','聊天：把文档内容清空'])assert.equal(r.isStudioLocalClear(text),false);
+});
+test('line range sends and replaces only exact source lines; rejects outside changes or protected content',async()=>{
+ const o=await import('../src/studio/ai-operations.mjs'),r=await import('../src/studio/ai-chat-intent.mjs');
+ const doc='私密前段\n\n第一行\n第二行\n第三行\n\n私密后段';
+ assert.deepEqual(r.studioAiLineRange('把第 4–5 行改成更短的描述'),{start:4,end:5});
+ assert.equal(r.routeStudioAiPrompt('把第 4–5 行改成更短的描述').kind,'edit');
+ const state=o.buildStudioAiContext(doc,parse,{scope:'current',lineRange:{start:4,end:5}});
+ assert.deepEqual(state.provider.blocks,[{id:'b1',kind:'line_range',line:4,text:'第二行\n第三行',editable:true}]);
+ const mock=(text)=>({kind:'edit',summary:'新内容',operations:[{type:'replace',target:'b1',text}]});
+ const result=o.applyStudioAiPlan(doc,parse,state,mock('这两行已精简。'),[7]);
+ assert.equal(result.source,'私密前段\n\n第一行\n这两行已精简。\n\n私密后段');
+ assert.equal(result.lineMap.get(7),6);
+ assert.throws(()=>o.applyStudioAiPlan(doc,parse,state,mock('## 新标题')),/拆分|范围以外/);
+ assert.throws(()=>o.applyStudioAiPlan(doc,parse,state,mock('新内容'),[4]),/书签|批注/);
+ assert.throws(()=>o.buildStudioAiContext(original,parse,{scope:'current',lineRange:{start:3,end:6}}),/代码块/);
+ assert.throws(()=>o.buildStudioAiContext(doc,parse,{scope:'current',lineRange:{start:5,end:4}}),/行号范围/);
+});
+test('an explicit code line range cannot fall back to selection, duplicate code or outside content',async()=>{
+ const o=await import('../src/studio/ai-operations.mjs'),r=await import('../src/studio/ai-chat-intent.mjs');
+ const request='把第 7–9 行的代码块改为 value = 2，其余内容不要修改';
+ const range=r.studioAiLineRange(request);
+ assert.deepEqual(range,{start:7,end:9,code:true});
+ assert.equal(r.routeStudioAiPrompt(request).kind,'edit');
+ assert.equal(r.routeStudioAiPrompt('不要修改第 7–9 行的代码块').kind,'chat');
+ assert.equal(r.routeStudioAiPrompt('怎么把第 7–9 行的代码块改成示例？').kind,'chat');
+ assert.equal(r.hasStudioAiLineAddress('把第七至九行改成示例'),true);
+ const fence='~~~python\nvalue = 1\n~~~',source='# 题目\n\n'+fence+'\n\n'+fence+'\n\n保留最后一段。\n';
+ assert.throws(()=>o.resolveStudioAiCodeTarget(source,parse,1,'value = 1'),/多个相同/);
+ assert.equal(o.resolveStudioAiCodeTarget(source,parse,3,'',range),7);
+ for(const wrong of [{start:7,end:8},{start:3,end:9},{start:8,end:9},{start:11,end:11}]){
+  assert.throws(()=>o.resolveStudioAiCodeTarget(source,parse,3,'',wrong),/完整/);
+ }
+ const state=o.buildStudioAiContext(source,parse,{scope:'current',line:7,codeOnly:true});
+ assert.equal(state.provider.canAppend,false);
+ const [block]=state.provider.blocks;
+ assert.equal(state.provider.blocks.length,1);
+ assert.equal(block.line,7);
+ const plan={kind:'edit',summary:'只改第二段',operations:[{type:'replaceCode',target:block.id,language:'python',text:'value = 2'}]};
+ assert.equal(o.applyStudioAiPlan(source,parse,state,plan).source,'# 题目\n\n'+fence+'\n\n'+fence.replace('value = 1','value = 2')+'\n\n保留最后一段。\n');
+ assert.throws(()=>o.applyStudioAiPlan('\n'+source,parse,state,plan),/已变/);
+});
+test('natural Chinese addresses without 第 preserve the exact target and reject non-edit requests',async()=>{
+ const r=await import('../src/studio/ai-chat-intent.mjs');
+ const reported='你帮我改一下71～72行的这个代码块，把它改成一个贪吃蛇示例的代码，一部分就行，不需要完整的。';
+ assert.deepEqual(r.studioAiLineRange(reported),{start:71,end:72,code:true});
+ assert.equal(r.routeStudioAiPrompt(reported).kind,'edit');
+ for(const s of ['你不要改一下71～72行的这个代码块','请问怎样改第71到72行的代码块？','聊天：'+reported])assert.equal(r.routeStudioAiPrompt(s).kind,'chat');
+ assert.equal(r.hasStudioAiLineAddress('把对应 71～72行的这个代码块改成示例'),true);
+});

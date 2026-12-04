@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-lite/
+dist-studio/
 qa-v133/
 release/
 *.log

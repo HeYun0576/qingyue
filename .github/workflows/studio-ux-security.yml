@@ -1,0 +1,55 @@
+name: Studio final low-risk remediation and UI validation (isolated)
+on:
+  push:
+    branches: ['studio/0.9-ux-security']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+      - run: pnpm install --frozen-lockfile --lockfile-only --ignore-scripts
+      - name: Emit resolved lock and assert removed Quill
+        run: node -e "const s=require('fs').readFileSync('pnpm-lock.yaml','utf8');if(/^[ ]{2}quill@/m.test(s))throw Error('Quill still resolved');console.log('QY_LOCK_SIZE '+s.length);for(let i=0;i<s.length;i+=1800)console.log('QY_LOCK_PART '+i+' '+JSON.stringify(s.slice(i,i+1800)))"
+      - name: Security audit (no ignored advisories)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release/audit | Out-Null
+          pnpm audit --json | Out-File -Encoding utf8 release/audit/full.json
+          $a=Get-Content release/audit/full.json -Raw | ConvertFrom-Json
+          Write-Host ("QY_FINAL_AUDIT " + ($a.metadata | ConvertTo-Json -Compress -Depth 8))
+          if (-not $a.metadata.vulnerabilities) { throw 'Audit unavailable' }
+          if ($a.metadata.vulnerabilities.high -gt 0 -or $a.metadata.vulnerabilities.critical -gt 0 -or $a.metadata.vulnerabilities.moderate -gt 0 -or $a.metadata.vulnerabilities.low -gt 0) { throw 'Dependency advisory remains' }
+          exit 0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run test
+      - run: pnpm run build:studio
+      - run: pnpm exec electron tests/mindmap-security-smoke.cjs
+      - run: pnpm exec electron tests/studio-scenes-smoke.cjs
+      - run: pnpm exec electron tests/studio-advanced-smoke.cjs
+      - run: pnpm exec electron tests/studio-publication-smoke.cjs
+      - run: pnpm exec electron tests/studio-ui-audit.cjs
+      - run: pnpm run build:lite
+      - run: pnpm run build:tauri
+      - run: pnpm run build:web
+      - run: node scripts/verify-studio-isolation.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Studio-final-security-and-UI-evidence
+          path: |
+            pnpm-lock.yaml
+            package.json
+            pnpm-workspace.yaml
+            release/audit/
+            release/studio-ui-audit/
