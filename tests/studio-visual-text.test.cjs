@@ -20,7 +20,11 @@ test('complex syntax and protected ranges are not flattened',async()=>{
   const {visualTextTargets,applyVisualTextEdit}=await load();
   const source='# H\n\n[link](https://example.com)\n\nFormula $x$\n\n![Old](image.png)\n\n- [x] task\n\n> quote\n\nPlain\n\n'+String.fromCharCode(96).repeat(3)+'json\n{}';
   const targets=visualTextTargets(source,parse);
-  assert.ok(!targets.some(t=>t.raw.includes('[link]')||t.raw.includes('$x$')||t.raw.includes('[x]')||t.raw.includes('quote')));
+  assert.ok(!targets.some(t=>t.raw.includes('[link]')||t.raw.includes('$x$')||t.raw.includes('[x]')));
+  const quote=targets.find(t=>t.kind==='quote');assert.ok(quote);
+  assert.equal(applyVisualTextEdit(source,parse,quote,[{text:'更新的引用',marks:[]}]).source,source.replace('> quote','> 更新的引用'));
+  const task=targets.find(t=>t.kind==='task');assert.ok(task);
+  assert.equal(applyVisualTextEdit(source,parse,task,[{text:'更新的待办',marks:[]}]).source,source.replace('[x] task','[x] 更新的待办'));
   const image=targets.find(t=>t.kind==='image');assert.ok(image);
   assert.equal(applyVisualTextEdit(source,parse,image,[{text:'New alt',marks:[]}]).source,source.replace('![Old]','![New alt]'));
   const plain=targets.find(t=>t.raw==='Plain');assert.throws(()=>applyVisualTextEdit(source,parse,plain,[{text:'',marks:[]}]));
@@ -42,4 +46,26 @@ test('document-wide reference links, footnotes and formulas are not flattened',a
   assert.ok(!targets.some(t=>t.raw.includes('[label][ref]')));
   assert.ok(targets.some(t=>t.raw.includes('bracket')));
   assert.equal(readInlineRuns('Backslash \\\\[ref]'),null);
+});
+
+test('native templates use real Markdown tables and their placeholder fields can be edited',async()=>{
+  const {DOCUMENT_TEMPLATES}=await import('../src/studio/document-layout.mjs'),{visualTextTargets,applyVisualTextEdit}=await load();
+  const anchor=require('markdown-it-anchor'),taskLists=require('markdown-it-task-lists');
+  const realistic=new MarkdownIt({linkify:true,typographer:true}).use(anchor,{permalink:anchor.permalink.linkInsideHeader({symbol:'#',placement:'before',ariaHidden:true})}).use(taskLists,{enabled:true,label:true,labelAfter:true});
+  const realisticParse=s=>realistic.parse(s,{});
+  const source=DOCUMENT_TEMPLATES.find(t=>t.id==='weekly-report').body;
+  assert.equal(realisticParse(source).filter(t=>t.type==='table_open').length,3);
+  const targets=visualTextTargets(source,realisticParse);
+  const period=targets.find(t=>t.kind==='list'&&t.raw.includes('[起止日期]'));
+  const cell=targets.find(t=>t.kind==='cell'&&t.raw==='[可验证结果]');
+  const heading=targets.find(t=>t.kind==='heading'&&t.raw==='项目周报');
+  assert.ok(period&&cell&&heading);
+  assert.match(applyVisualTextEdit(source,realisticParse,cell,[{text:'完成回归',marks:[]}]).source,/\| \[事项\] \| 完成回归 \|/);
+  const custom='> 这里是作者：[姓名]\n\n- [x] [验收事项]\n\n| 功能 | 值 |\n| --- | --- |\n| [产品] | 3 |\n\n[产品]: https://example.com';
+  const customTargets=visualTextTargets(custom,realisticParse);
+  const task=customTargets.find(t=>t.kind==='task');assert.ok(task);
+  assert.ok(customTargets.some(t=>t.kind==='quote'));
+  assert.ok(!customTargets.some(t=>t.raw==='[产品]'));
+  assert.match(applyVisualTextEdit(custom,realisticParse,task,[{text:'实机通过',marks:[]}]).source,/- \[x\] 实机通过/);
+  assert.equal(applyVisualTextEdit(custom,realisticParse,{...task,toggle:false},task.runs).source,custom.replace('- [x]','- [ ]'));
 });

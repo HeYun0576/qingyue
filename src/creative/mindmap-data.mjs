@@ -1,4 +1,10 @@
 const utf8=new TextEncoder();
+export const MINDMAP_LAYOUTS=Object.freeze([
+ ['mindMap','双向导图'],['logicalStructure','向右逻辑图'],['logicalStructureLeft','向左逻辑图'],
+ ['organizationStructure','组织架构'],['catalogOrganization','目录树'],['fishbone','鱼骨图'],
+ ['timeline','横向时间轴'],['verticalTimeline','纵向时间轴'],
+]);
+export function isMindMapLayout(value){return MINDMAP_LAYOUTS.some(([id])=>id===value);}
 const valid=(condition,message)=>{if(!condition)throw Error(message);};
 const plainObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const forbidden=new Set(['__proto__','prototype','constructor']);
@@ -45,13 +51,15 @@ function budget(standalone){return standalone?{maxNodes:8000,maxBytes:4*1024*102
 export function normalizePlainMindMap(input,standalone=false){
  const {maxNodes,maxBytes}=budget(standalone);
  const value=input?.root||input;
+ const outerLayout=input?.root?input.layout:undefined;
  validateSafeTree(value,maxNodes);
  const json=JSON.stringify(value);valid(typeof json==='string'&&utf8.encode(json).length<=maxBytes,'导图源数据超过容量限制');
- const root=JSON.parse(json);let count=0;
+ const root=JSON.parse(json);if(outerLayout!==undefined&&isMindMapLayout(outerLayout)&&root.layout===undefined)root.layout=outerLayout;let count=0;
  function visit(node,depth){
   valid(plainObject(node)&&plainObject(node.data)&&depth<=50&&++count<=maxNodes,'导图树深度或节点数超限');
   for(const [key,value] of Object.entries(node)){
    if(key==='data'||key==='children')continue;
+   if(key==='layout'&&depth===0){valid(isMindMapLayout(value),'导图布局无效');continue;}
    if(key==='smmVersion'&&depth===0){valid(typeof value==='string'&&/^\d+\.\d+\.\d+(?:-[a-z0-9.-]{1,32})?$/i.test(value),'导图库版本标记无效');delete node[key];continue;}
    if(key==='inserting'){valid(typeof value==='boolean','导图编辑状态无效');delete node[key];continue;}
    valid(false,'导图存在不支持的节点扩展：'+key);

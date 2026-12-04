@@ -69,7 +69,8 @@ function createStudioAssetStore(getUserDataDirectory,fileAccess){
  }
  async function writeIndex(items){
   await ensure();const target=indexPath(),temporary=target+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';
-  await fs.writeFile(temporary,JSON.stringify(items,null,2),'utf8');await fs.rename(temporary,target);
+  try{await fs.writeFile(temporary,JSON.stringify(items,null,2),{encoding:'utf8',flag:'wx'});await fs.rename(temporary,target);}
+  catch(error){await fs.rm(temporary,{force:true}).catch(()=>{});throw error;}
  }
  async function list(){return (await readIndex()).sort((a,b)=>b.createdAt-a.createdAt).map(({id,name,mimeType,size,createdAt})=>({id,name,mimeType,size,createdAt}));}
  async function importFile(sourcePath){
@@ -99,8 +100,11 @@ function createStudioAssetStore(getUserDataDirectory,fileAccess){
   if(typeof id!=='string'||!ID.test(id))throw new Error('素材编号无效');
   const items=await readIndex(),record=items.find(item=>item.id===id);if(!record)return false;
   const target=path.join(root(),id.slice(0,2),id+record.extension);
-  await fs.rm(target,{force:true});await writeIndex(items.filter(item=>item.id!==id));return true;
+  // Publish the removal before deleting bytes; a failed index write must leave the existing asset readable.
+  await writeIndex(items.filter(item=>item.id!==id));
+  // A locked orphan is safer than reverting to a dead index entry.
+  await fs.rm(target,{force:true}).catch(()=>{});return true;
  }
- return {list,importFile:source=>serialize(()=>importFile(source)),read,remove:id=>serialize(()=>remove(id))};
+ return {list,importFile:source=>serialize(()=>importFile(source)),read:id=>serialize(()=>read(id)),remove:id=>serialize(()=>remove(id))};
 }
 module.exports={createStudioAssetStore,validateImage,MAX_IMAGE_BYTES};

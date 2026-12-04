@@ -8,6 +8,16 @@ test('CSV/TSV preserves quoted fields, escaped quotes, BOM and CRLF',async()=>{
   assert.deepEqual(parseTable('\uFEFF月份,值,备注\r\n"一月,上旬",12,"a""b\r\nc"\r\n'),{columns:['月份','值','备注'],rows:[['一月,上旬','12','a"b\r\nc']]});
   assert.deepEqual(parseTable('月\t值\n一月\t8').rows,[['一月','8']]);
 });
+test('CSV recognizes a semicolon header without treating quoted punctuation as delimiters',async()=>{
+  const {parseTable}=await load();
+  assert.deepEqual(parseTable('\uFEFF\r\n"站点,代码";"当前\n数量";注释\r\n"01;北";26;"a""b"\r\n02;0;保留','csv'),{columns:['站点,代码','当前\n数量','注释'],rows:[['01;北','26','a"b'],['02','0','保留']]});
+  assert.deepEqual(parseTable('地区;数量\n南区;0').rows,[['南区','0']]);
+  assert.deepEqual(parseTable('"城市;区域",数值\n"台州;南",8','csv').rows,[['台州;南','8']]);
+  assert.deepEqual(parseTable('"地区\t说明",数值\n台州,8').rows,[['台州','8']]);
+  assert.deepEqual(parseTable('地区,编号\t数值\n台州,01\t8').rows,[['台州,01','8']]);
+  assert.throws(()=>parseTable('a;b\nx;y;z','csv'),/没有对应表头/);
+});
+
 test('bad quotes, duplicate headers, missing data and nested JSON rejected',async()=>{
   const {parseTable}=await load();
   for(const s of ['a,b\n"bad,4','a,a\n1,2','a,b','a,b\n1,2,3','[{"a":{"nested":true},"b":2}]'])assert.throws(()=>parseTable(s));
@@ -16,6 +26,26 @@ test('flat JSON and Excel-like rows normalized with explicit headers',async()=>{
   const {parseTable,tableFromRows}=await load();
   assert.deepEqual(parseTable('[{"月":"一月","值":12},{"月":"二月","值":14}]').rows,[['一月','12'],['二月','14']]);
   assert.deepEqual(tableFromRows([['a','b',''],['x',0,'']]).rows,[['x','0']]);
+});
+test('chart data never uses a clipped worksheet, while preserving empty and zero results',async()=>{
+  const {xlsxChartRows}=await load();
+  const rows=[[{value:'=1-1',cachedFormulaResult:'0'},{value:'=" "',cachedFormulaResult:''},{value:'=1+3',cachedFormulaResult:null}]];
+  assert.deepEqual(xlsxChartRows({name:'确认',truncated:false,rows}),[['0','','=1+3']]);
+  assert.throws(()=>xlsxChartRows({name:'只读到前半段',truncated:true,rows}),/超过读取限制/);
+});
+test('Excel default chart selection recognizes usable data without hiding text-only inputs',async()=>{
+  const {parseTable,hasChartData}=await load();
+  assert.equal(hasChartData(parseTable('说明,备注\n介绍,只供参考'),'bar'),false);
+  const data=parseTable('月份,数值\n一月,0');
+  assert.equal(hasChartData(data,'bar'),true);
+  assert.equal(hasChartData(data,'scatter'),false);
+  assert.equal(hasChartData(parseTable('X,Y\n0,4'),'scatter'),true);
+  assert.equal(hasChartData(parseTable('X,Y\n0,\n,4'),'scatter'),false);
+  assert.equal(hasChartData(parseTable('站点,数量\n已报,12\n未报,待填'),'bar'),false);
+  assert.equal(hasChartData(parseTable('站点,数量\n已报,12\n未报,0'),'bar'),true);
+  assert.equal(hasChartData(parseTable('类别,数值\n甲,0\n乙,0'),'pie'),false);
+  assert.equal(hasChartData(parseTable('类别,数值\n甲,1\n乙,-3'),'donut'),false);
+
 });
 test('all five chart choices pass the shared renderer validator',async()=>{
   const {parseTable,createChart}=await load(), {chartOption}=await validators();
@@ -97,4 +127,37 @@ test('mindmap snapshot preserves tree relations using shared graph syntax',async
   const {mindMapSnapshot}=await load(),{chartOption}=await validators();
   const block=mindMapSnapshot({data:{text:'Root'},children:[{data:{text:'Child'},children:[]}]});
   assert.equal(block.kind,'graph');const chart=chartOption(block.source,'graph');assert.equal(chart.series[0].data.length,2);assert.equal(chart.series[0].links.length,1);
+});
+
+test('suggests chart roles without treating an identifier as the first numeric series',async()=>{
+  const {parseTable,suggestChartFields}=await load();
+  const t=parseTable('门店编号,出货量,门店,目标\n0017,12,桃源店,15\n0018,待补,滨海店,14');
+  assert.deepEqual(suggestChartFields(t,'bar'),{category:2,value:3});
+  assert.deepEqual(suggestChartFields(parseTable('编号,销量,X 轴,名称\n0017,3,8,台州\n0018,5,9,宁波'),'scatter'),{category:2,value:1});
+  assert.deepEqual(suggestChartFields(parseTable('地区\n椒江'),'line'),{category:0,value:-1});
+  assert.equal(t.rows[0][0],'0017');
+  assert.deepEqual(suggestChartFields(parseTable('编号,金额\n0017,22\n0018,0'),'bar'),{category:0,value:1});
+  assert.deepEqual(suggestChartFields(parseTable('站点,编号,金额\n甲,0017,待填\n乙,0018,待填'),'bar'),{category:0,value:2});
+  assert.deepEqual(suggestChartFields(parseTable('站点,工号\n甲,0017\n乙,0018'),'bar'),{category:0,value:-1});
+
+});
+test('chart errors identify the original grid row and column, including sorted scatter',async()=>{
+  const {parseTable,createChart,ChartCellError}=await load();
+  const matches=(row,col,re)=>e=>e instanceof ChartCellError&&e.row===row&&e.column===col&&re.test(e.message);
+  const make=(data,settings)=>createChart(parseTable(data),{title:'测试',type:'line',category:0,value:1,...settings});
+  assert.throws(()=>make('地区,销量\n椒江,12\n路桥,待补'),matches(1,1,/第 2 行.*销量.*有效数字/));
+  assert.throws(()=>make('X,Y\n10,99\n错误,2',{type:'scatter',sort:'asc'}),matches(1,0,/第 2 行.*X/));
+  assert.throws(()=>make('地区,销量\n,12'),matches(0,0,/第 1 行.*地区.*不能为空/));
+  assert.throws(()=>make('地区,销量\n椒江,-1',{type:'pie'}),matches(0,1,/不能为负数/));
+  const chart=make('X,Y\n10,99\n19,2',{type:'scatter',sort:'asc'});
+  assert.deepEqual(JSON.parse(chart.source).series[0].data,[[19,2],[10,99]]);
+  assert.throws(()=>parseTable('地区,销量,地区\n椒江,12,路桥'),/表头第 3 列.*重名/);
+});
+
+test('chart tables distinguish blank files, header-only files and malformed JSON',async()=>{
+  const {parseTable,tableFromRows}=await load();
+  for(const kind of ['csv','tsv','json'])assert.throws(()=>parseTable('\uFEFF\n  ',kind),/文件为空/);
+  assert.throws(()=>parseTable('地区,数值\n', 'csv'),/只有表头，没有数据行/);
+  assert.throws(()=>tableFromRows([['地区','数值'],['','']]),/只有表头，没有数据行/);
+  assert.throws(()=>parseTable('[{"数据":1,}]','json'),/JSON 格式不正确/);
 });

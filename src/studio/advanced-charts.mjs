@@ -1,5 +1,7 @@
 import {chartOption,parseRichJson} from '../renderer/rich-spec.mjs';
 import {parseTable} from './studio-spec.mjs';
+import {validateNetwork} from './network-table.mjs';
+import {SCHEDULE_PRESETS,scheduleOption} from './schedule-chart.mjs';
 
 // All designs are lowered to the already supported rich Markdown v1 grammar.
 // No runtime dependency, private metadata, executable callbacks or new Lite syntax.
@@ -12,6 +14,7 @@ export const ADVANCED_CHARTS=[
   {id:'candlestick',name:'K 线图',hint:'五列：时间、开盘、收盘、最低、最高；保持输入顺序。',sample:'日期,开盘,收盘,最低,最高\n11-25,100,105,98,107\n11-26,105,102,99,108\n11-27,102,110,101,112\n11-28,110,108,106,114'},
   {id:'sankey',name:'桑基流向图',hint:'三列：来源、去向、流量；正值、唯一有向边，不允许循环。',sample:'来源,去向,流量\n入口A,处理,70\n入口B,处理,30\n处理,成功,85\n处理,失败,15'},
   {id:'linked',name:'双图区联动缩放',hint:'三列：时间或类别、上方柱状图数值、下方折线图数值；共享横轴缩放，两组独立纵轴。',sample:'月份,业务量,利用率\n一月,120,43\n二月,145,51\n三月,170,62\n四月,185,68\n五月,210,75\n六月,225,80'},
+  ...SCHEDULE_PRESETS,
 ];
 const validate=(condition,message)=>{if(!condition)throw Error(message);};
 function label(v,where){
@@ -62,6 +65,7 @@ export function createAdvancedChart(table,settings){
   const col=i=>label(table.columns[i],'第 '+(i+1)+' 列名称');
   const readLabels=i=>table.rows.map((row,j)=>label(row[i],'第 '+(j+2)+' 行分类'));
   const readValues=i=>table.rows.map((row,j)=>number(row[i],'第 '+(j+2)+' 行 '+col(i)));
+  if(type==='timeline'||type==='gantt')return chartBlock('echarts',scheduleOption(table,type,root));
   if(type==='ranking'){
     shape(table,[2],40,1,preset.name);const names=readLabels(0),values=readValues(1);unique(names,'排名类别');
     const items=names.map((name,i)=>({name,value:values[i]})).sort((a,b)=>b.value-a.value);
@@ -120,6 +124,14 @@ export function createAdvancedChart(table,settings){
   return chartBlock('echarts',root);
 }
 export const TOPOLOGY_SAMPLE={nodes:'ID,名称,大小\ncore,核心路由,48\nagg,汇聚节点,36\naccess,接入节点,26',links:'来源ID,去向ID,数值\ncore,agg,100\nagg,access,40'};
+export function createTopologyFromTables(title,layout,nodes,links){
+ const cleanNodes=validateNetwork(nodes,'nodes');
+ if(!cleanNodes.rows.length)throw Error('请先导入节点表。节点 ID 会用于匹配连线。');
+ const ids=new Set(cleanNodes.rows.map(row=>row[0]));
+ const cleanLinks=links.rows.length?validateNetwork(links,'links',ids):links;
+ const stringify=t=>JSON.stringify([t.columns,...t.rows]);
+ return createTopology({title,layout,nodes:stringify(cleanNodes),links:cleanLinks.rows.length?stringify(cleanLinks):''});
+}
 export function createTopology(settings){
   const layout=settings.layout;validate(['force','circular'].includes(layout),'拓扑布局无效');
   const table=parseTable(settings.nodes);

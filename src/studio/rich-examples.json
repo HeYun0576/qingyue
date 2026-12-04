@@ -1,0 +1,282 @@
+[
+ {
+  "id": "svg-1",
+  "title": "富文档渲染引擎架构",
+  "group": "架构与原理",
+  "kind": "svg",
+  "source": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"490\" viewBox=\"0 0 960 490\">\n<rect x=\"0\" y=\"0\" width=\"960\" height=\"490\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#D4DFEC\" stroke-width=\"1.5\"/>\n<defs><marker id=\"qy-arch-arrow\" data-studio-arrow=\"1\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"5\" markerHeight=\"5\" orient=\"auto\"><path d=\"M0 0 L10 5 L0 10 Z\" fill=\"#64748B\"/></marker></defs>\n<path data-studio-from=\"arch-0\" data-studio-to=\"arch-1\" data-studio-route=\"elbow\" d=\"M480 121 V133.5 H480 V146\" stroke=\"#64748B\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" marker-end=\"url(#qy-arch-arrow)\"/>\n<path data-studio-from=\"arch-1\" data-studio-to=\"arch-2\" data-studio-route=\"elbow\" d=\"M480 212 V233.5 H126 V255\" stroke=\"#64748B\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path data-studio-from=\"arch-1\" data-studio-to=\"arch-3\" data-studio-route=\"elbow\" d=\"M480 212 V233.5 H362 V255\" stroke=\"#64748B\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path data-studio-from=\"arch-1\" data-studio-to=\"arch-4\" data-studio-route=\"elbow\" d=\"M480 212 V233.5 H598 V255\" stroke=\"#64748B\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path data-studio-from=\"arch-1\" data-studio-to=\"arch-5\" data-studio-route=\"elbow\" d=\"M480 212 V233.5 H834 V255\" stroke=\"#64748B\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path data-studio-from=\"arch-2\" data-studio-to=\"arch-6\" data-studio-route=\"elbow\" d=\"M126 335 V356.5 H480 V378\" stroke=\"#64748B\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path data-studio-from=\"arch-3\" data-studio-to=\"arch-6\" data-studio-route=\"elbow\" d=\"M362 335 V356.5 H480 V378\" stroke=\"#64748B\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" marker-end=\"url(#qy-arch-arrow)\"/>\n<path data-studio-from=\"arch-4\" data-studio-to=\"arch-6\" data-studio-route=\"elbow\" d=\"M598 335 V356.5 H480 V378\" stroke=\"#64748B\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path data-studio-from=\"arch-5\" data-studio-to=\"arch-6\" data-studio-route=\"elbow\" d=\"M834 335 V356.5 H480 V378\" stroke=\"#64748B\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<text x=\"480\" y=\"36\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"25\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">富 Markdown 渲染架构</text>\n<g data-studio-group=\"1\" data-studio-node=\"arch-0\">\n<rect x=\"310\" y=\"55\" width=\"340\" height=\"66\" rx=\"12\" fill=\"#F3F6FA\" stroke=\"#64748B\" stroke-width=\"1.5\"/>\n<text x=\"480.0\" y=\"84.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">Markdown 文档</text>\n<text x=\"480.0\" y=\"111.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">正文 · 资源 · 扩展描述</text>\n</g>\n<g data-studio-group=\"1\" data-studio-node=\"arch-1\">\n<rect x=\"260\" y=\"146\" width=\"440\" height=\"66\" rx=\"12\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"480.0\" y=\"175.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">统一解析与结构校验</text>\n<text x=\"480.0\" y=\"202.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">Markdown-it · 资源索引 · 白名单</text>\n</g>\n<g data-studio-group=\"1\" data-studio-node=\"arch-2\">\n<rect x=\"20\" y=\"255\" width=\"212\" height=\"80\" rx=\"12\" fill=\"#F3F6FA\" stroke=\"#64748B\" stroke-width=\"1.5\"/>\n<text x=\"126.0\" y=\"291.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">文本与公式</text>\n<text x=\"126.0\" y=\"318.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">Markdown / KaTeX</text>\n</g>\n<g data-studio-group=\"1\" data-studio-node=\"arch-3\">\n<rect x=\"256\" y=\"255\" width=\"212\" height=\"80\" rx=\"12\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"362.0\" y=\"291.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">统计图表</text>\n<text x=\"362.0\" y=\"318.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">ECharts</text>\n</g>\n<g data-studio-group=\"1\" data-studio-node=\"arch-4\">\n<rect x=\"492\" y=\"255\" width=\"212\" height=\"80\" rx=\"12\" fill=\"#F4F0FA\" stroke=\"#8966BB\" stroke-width=\"1.5\"/>\n<text x=\"598.0\" y=\"291.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">关系与矢量</text>\n<text x=\"598.0\" y=\"318.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">Mermaid / SVG</text>\n</g>\n<g data-studio-group=\"1\" data-studio-node=\"arch-5\">\n<rect x=\"728\" y=\"255\" width=\"212\" height=\"80\" rx=\"12\" fill=\"#EBF8F5\" stroke=\"#168A87\" stroke-width=\"1.5\"/>\n<text x=\"834.0\" y=\"291.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">交互与指标</text>\n<text x=\"834.0\" y=\"318.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">dashboard / UI</text>\n</g>\n<g data-studio-group=\"1\" data-studio-node=\"arch-6\">\n<rect x=\"200\" y=\"378\" width=\"560\" height=\"78\" rx=\"12\" fill=\"#EBF8F5\" stroke=\"#168A87\" stroke-width=\"1.5\"/>\n<text x=\"480.0\" y=\"413.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">统一阅读、预览与导出</text>\n<text x=\"480.0\" y=\"440.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">主题适配 · 离线运行 · 实例释放 · 安全隔离</text>\n</g>\n</svg>"
+ },
+ {
+  "id": "echarts-2",
+  "title": "基础柱状图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{\"trigger\":\"axis\"},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"xAxis\":{\"type\":\"category\",\"data\":[\"周一\",\"周二\",\"周三\",\"周四\",\"周五\",\"周六\",\"周日\"]},\"yAxis\":{\"type\":\"value\",\"name\":\"Gbps\"},\"series\":[{\"type\":\"bar\",\"name\":\"流量\",\"data\":[120,185,156,230,198,144,178],\"barMaxWidth\":42,\"itemStyle\":{\"borderRadius\":[5,5,0,0]},\"label\":{\"show\":true,\"position\":\"top\"}}]}"
+ },
+ {
+  "id": "echarts-3",
+  "title": "分组柱状图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{\"trigger\":\"axis\"},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"legend\":{\"top\":8},\"xAxis\":{\"type\":\"category\",\"data\":[\"规则检查\",\"接口分析\",\"链路检查\",\"配置核验\"]},\"yAxis\":{\"type\":\"value\",\"name\":\"条\"},\"series\":[{\"type\":\"bar\",\"name\":\"通过\",\"data\":[72,85,91,79],\"barMaxWidth\":30},{\"type\":\"bar\",\"name\":\"待确认\",\"data\":[18,10,6,14],\"barMaxWidth\":30}]}"
+ },
+ {
+  "id": "echarts-4",
+  "title": "堆叠柱状图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{\"trigger\":\"axis\",\"axisPointer\":{\"type\":\"shadow\"}},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"legend\":{\"top\":8},\"xAxis\":{\"type\":\"category\",\"data\":[\"一月\",\"二月\",\"三月\",\"四月\",\"五月\",\"六月\"]},\"yAxis\":{\"type\":\"value\",\"name\":\"份\"},\"series\":[{\"type\":\"bar\",\"name\":\"技术报告\",\"stack\":\"total\",\"data\":[18,25,26,31,29,37]},{\"type\":\"bar\",\"name\":\"分析报告\",\"stack\":\"total\",\"data\":[12,15,20,23,27,30]},{\"type\":\"bar\",\"name\":\"其他\",\"stack\":\"total\",\"data\":[7,10,8,9,11,12]}]}"
+ },
+ {
+  "id": "echarts-5",
+  "title": "水平条形图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{},\"grid\":{\"left\":30,\"right\":44,\"top\":20,\"bottom\":24,\"containLabel\":true},\"xAxis\":{\"type\":\"value\",\"name\":\"项\"},\"yAxis\":{\"type\":\"category\",\"inverse\":true,\"data\":[\"ECharts 图表\",\"图片与附件\",\"Mermaid 流程\",\"安全与导出\",\"主题与阅读\"]},\"series\":[{\"type\":\"bar\",\"data\":[22,16,12,9,7],\"barMaxWidth\":24,\"label\":{\"show\":true,\"position\":\"right\"},\"itemStyle\":{\"borderRadius\":[0,5,5,0]}}]}"
+ },
+ {
+  "id": "echarts-6",
+  "title": "多系列折线图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{\"trigger\":\"axis\"},\"grid\":{\"left\":48,\"right\":26,\"top\":44,\"bottom\":64,\"containLabel\":true},\"legend\":{\"top\":8},\"xAxis\":{\"type\":\"category\",\"data\":[\"08:00\",\"09:00\",\"10:00\",\"11:00\",\"12:00\",\"13:00\",\"14:00\",\"15:00\",\"16:00\",\"17:00\"]},\"yAxis\":{\"type\":\"value\",\"name\":\"ms\"},\"dataZoom\":[{\"type\":\"inside\"},{\"type\":\"slider\",\"height\":20,\"bottom\":10}],\"series\":[{\"type\":\"line\",\"name\":\"直连\",\"smooth\":true,\"data\":[18,21,16,25,22,19,17,21,20,18]},{\"type\":\"line\",\"name\":\"中继\",\"smooth\":true,\"data\":[36,40,38,52,46,42,37,45,43,39]}]}"
+ },
+ {
+  "id": "echarts-7",
+  "title": "面积图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{\"trigger\":\"axis\"},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"xAxis\":{\"type\":\"category\",\"data\":[\"一月\",\"二月\",\"三月\",\"四月\",\"五月\",\"六月\"]},\"yAxis\":{\"type\":\"value\",\"name\":\"Gbps\"},\"series\":[{\"type\":\"line\",\"name\":\"峰值流量\",\"smooth\":true,\"data\":[32,56,48,82,65,91],\"areaStyle\":{\"opacity\":0.18},\"lineStyle\":{\"width\":3},\"symbolSize\":7}]}"
+ },
+ {
+  "id": "echarts-8",
+  "title": "双轴组合图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{\"trigger\":\"axis\"},\"grid\":{\"left\":44,\"right\":48,\"top\":45,\"bottom\":34,\"containLabel\":true},\"legend\":{\"top\":8},\"xAxis\":{\"type\":\"category\",\"data\":[\"一月\",\"二月\",\"三月\",\"四月\",\"五月\",\"六月\"]},\"yAxis\":[{\"type\":\"value\",\"name\":\"Gbps\"},{\"type\":\"value\",\"name\":\"ms\",\"min\":0}],\"series\":[{\"type\":\"bar\",\"name\":\"流量\",\"data\":[32,48,55,64,70,83],\"barMaxWidth\":38},{\"type\":\"line\",\"name\":\"延迟\",\"yAxisIndex\":1,\"smooth\":true,\"data\":[16,17,19,18,24,21]}]}"
+ },
+ {
+  "id": "echarts-9",
+  "title": "环形图 / 饼图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"legend\":{\"bottom\":5},\"series\":[{\"type\":\"pie\",\"radius\":[\"38%\",\"68%\"],\"center\":[\"50%\",\"46%\"],\"data\":[{\"name\":\"正文\",\"value\":20},{\"name\":\"图片\",\"value\":45},{\"name\":\"统计图表\",\"value\":25},{\"name\":\"其他\",\"value\":10}],\"itemStyle\":{\"borderRadius\":4,\"borderWidth\":2,\"borderColor\":\"#FFFFFF\"}}]}"
+ },
+ {
+  "id": "echarts-10",
+  "title": "散点与气泡图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"xAxis\":{\"type\":\"value\",\"name\":\"网络 RTT（ms）\"},\"yAxis\":{\"type\":\"value\",\"name\":\"帧率（FPS）\",\"max\":130},\"series\":[{\"type\":\"scatter\",\"name\":\"测试样本\",\"data\":[{\"value\":[8,118,45],\"symbolSize\":26},{\"value\":[11,115,40],\"symbolSize\":23},{\"value\":[15,105,35],\"symbolSize\":20},{\"value\":[21,92,30],\"symbolSize\":18},{\"value\":[25,83,28],\"symbolSize\":16},{\"value\":[32,71,25],\"symbolSize\":14},{\"value\":[41,65,18],\"symbolSize\":12},{\"value\":[52,49,15],\"symbolSize\":10},{\"value\":[58,38,10],\"symbolSize\":8}],\"itemStyle\":{\"opacity\":0.72}}]}"
+ },
+ {
+  "id": "echarts-11",
+  "title": "雷达图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"legend\":{\"bottom\":5},\"radar\":{\"radius\":\"64%\",\"indicator\":[{\"name\":\"流畅度\",\"max\":100},{\"name\":\"稳定性\",\"max\":100},{\"name\":\"易用性\",\"max\":100},{\"name\":\"画质\",\"max\":100},{\"name\":\"兼容性\",\"max\":100},{\"name\":\"可控性\",\"max\":100}]},\"series\":[{\"type\":\"radar\",\"data\":[{\"name\":\"方案 A\",\"value\":[92,86,75,90,80,88],\"areaStyle\":{\"opacity\":0.13}},{\"name\":\"方案 B\",\"value\":[76,91,92,75,88,70],\"areaStyle\":{\"opacity\":0.12}}]}]}"
+ },
+ {
+  "id": "echarts-12",
+  "title": "热力图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{},\"grid\":{\"left\":45,\"right\":18,\"top\":20,\"bottom\":78,\"containLabel\":true},\"xAxis\":{\"type\":\"category\",\"data\":[\"周一\",\"周二\",\"周三\",\"周四\",\"周五\",\"周六\",\"周日\"]},\"yAxis\":{\"type\":\"category\",\"data\":[\"00—04\",\"04—08\",\"08—12\",\"12—16\",\"16—20\",\"20—24\"]},\"visualMap\":{\"min\":0,\"max\":10,\"calculable\":true,\"orient\":\"horizontal\",\"left\":\"center\",\"bottom\":8,\"inRange\":{\"color\":[\"#EEF7FA\",\"#9AD6D6\",\"#168A87\",\"#174B6B\"]}},\"series\":[{\"type\":\"heatmap\",\"data\":[[0,0,0],[0,1,5],[0,2,10],[0,3,4],[0,4,9],[0,5,3],[1,0,3],[1,1,9],[1,2,4],[1,3,10],[1,4,5],[1,5,0],[2,0,6],[2,1,2],[2,2,9],[2,3,5],[2,4,1],[2,5,8],[3,0,9],[3,1,6],[3,2,3],[3,3,0],[3,4,8],[3,5,5],[4,0,1],[4,1,10],[4,2,8],[4,3,6],[4,4,4],[4,5,2],[5,0,4],[5,1,3],[5,2,2],[5,3,1],[5,4,0],[5,5,10],[6,0,7],[6,1,7],[6,2,7],[6,3,7],[6,4,7],[6,5,7]],\"label\":{\"show\":true}}]}"
+ },
+ {
+  "id": "echarts-13",
+  "title": "箱线图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{\"trigger\":\"item\"},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"xAxis\":{\"type\":\"category\",\"data\":[\"直连\",\"中继 A\",\"中继 B\",\"中继 C\"]},\"yAxis\":{\"type\":\"value\",\"name\":\"延迟（ms）\"},\"series\":[{\"type\":\"boxplot\",\"name\":\"延迟分布\",\"data\":[[8,12,17,22,30],[12,20,28,36,55],[10,14,21,26,39],[20,28,40,53,74]]}]}"
+ },
+ {
+  "id": "echarts-14",
+  "title": "瀑布图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"legend\":{\"top\":8,\"data\":[\"增加\",\"减少\",\"起止值\"]},\"xAxis\":{\"type\":\"category\",\"data\":[\"初始\",\"新增 A\",\"新增 B\",\"成本 A\",\"成本 B\",\"期末\"]},\"yAxis\":{\"type\":\"value\",\"name\":\"单位\"},\"series\":[{\"type\":\"bar\",\"name\":\"辅助基线\",\"stack\":\"waterfall\",\"data\":[0,100,130,140,130,0],\"itemStyle\":{\"color\":\"rgba(0,0,0,0)\"},\"silent\":true},{\"type\":\"bar\",\"name\":\"增加\",\"stack\":\"waterfall\",\"data\":[0,30,20,0,0,0],\"itemStyle\":{\"color\":\"#168A87\"},\"barMaxWidth\":42},{\"type\":\"bar\",\"name\":\"减少\",\"stack\":\"waterfall\",\"data\":[0,0,0,10,10,0],\"itemStyle\":{\"color\":\"#D56B79\"}},{\"type\":\"bar\",\"name\":\"起止值\",\"stack\":\"waterfall\",\"data\":[100,0,0,0,0,130],\"itemStyle\":{\"color\":\"#4678D3\"}}]}"
+ },
+ {
+  "id": "echarts-15",
+  "title": "漏斗图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"legend\":{\"bottom\":5},\"series\":[{\"type\":\"funnel\",\"left\":\"12%\",\"width\":\"76%\",\"top\":22,\"bottom\":55,\"sort\":\"descending\",\"gap\":3,\"data\":[{\"name\":\"访问\",\"value\":1000},{\"name\":\"预览\",\"value\":720},{\"name\":\"编辑\",\"value\":460},{\"name\":\"导出\",\"value\":230}],\"label\":{\"show\":true,\"position\":\"inside\"}}]}"
+ },
+ {
+  "id": "echarts-16",
+  "title": "桑基图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"series\":[{\"type\":\"sankey\",\"left\":28,\"right\":92,\"top\":22,\"bottom\":25,\"nodeWidth\":16,\"nodeGap\":24,\"data\":[{\"name\":\"移动入口\"},{\"name\":\"电信入口\"},{\"name\":\"解析\"},{\"name\":\"缓存\"},{\"name\":\"图表\"},{\"name\":\"文字\"}],\"links\":[{\"source\":\"移动入口\",\"target\":\"解析\",\"value\":60},{\"source\":\"移动入口\",\"target\":\"缓存\",\"value\":15},{\"source\":\"电信入口\",\"target\":\"解析\",\"value\":30},{\"source\":\"电信入口\",\"target\":\"缓存\",\"value\":25},{\"source\":\"解析\",\"target\":\"图表\",\"value\":55},{\"source\":\"解析\",\"target\":\"文字\",\"value\":35},{\"source\":\"缓存\",\"target\":\"图表\",\"value\":20},{\"source\":\"缓存\",\"target\":\"文字\",\"value\":20}],\"lineStyle\":{\"color\":\"source\",\"curveness\":0.5,\"opacity\":0.35}}]}"
+ },
+ {
+  "id": "echarts-17",
+  "title": "仪表盘",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"series\":[{\"type\":\"gauge\",\"min\":0,\"max\":100,\"startAngle\":200,\"endAngle\":-20,\"radius\":\"86%\",\"center\":[\"50%\",\"59%\"],\"progress\":{\"show\":true,\"width\":16,\"roundCap\":true},\"axisLine\":{\"lineStyle\":{\"width\":16,\"color\":[[0.7,\"#9ED7C5\"],[0.9,\"#F0CE8A\"],[1,\"#E6A0A8\"]]}},\"axisTick\":{\"distance\":-22},\"splitLine\":{\"distance\":-25,\"length\":11},\"axisLabel\":{\"distance\":20},\"detail\":{\"fontSize\":30,\"offsetCenter\":[0,\"57%\"]},\"data\":[{\"value\":76,\"name\":\"利用率 (%)\"}]}]}"
+ },
+ {
+  "id": "echarts-18",
+  "title": "矩形树图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"series\":[{\"type\":\"treemap\",\"data\":[{\"name\":\"图片资源\",\"value\":45},{\"name\":\"正文\",\"value\":16},{\"name\":\"图表配置\",\"value\":24},{\"name\":\"历史记录\",\"value\":10},{\"name\":\"其他\",\"value\":5}],\"breadcrumb\":{\"show\":false},\"roam\":false,\"label\":{\"show\":true}}]}"
+ },
+ {
+  "id": "echarts-19",
+  "title": "树状层级图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"series\":[{\"type\":\"tree\",\"top\":\"8%\",\"left\":\"10%\",\"right\":\"23%\",\"bottom\":\"8%\",\"symbolSize\":10,\"expandAndCollapse\":true,\"label\":{\"position\":\"left\",\"verticalAlign\":\"middle\",\"align\":\"right\"},\"leaves\":{\"label\":{\"position\":\"right\",\"verticalAlign\":\"middle\",\"align\":\"left\"}},\"data\":[{\"name\":\"轻阅\",\"children\":[{\"name\":\"文档\",\"children\":[{\"name\":\"解析\"},{\"name\":\"资源\"}]},{\"name\":\"图表\",\"children\":[{\"name\":\"统计\"},{\"name\":\"关系\"}]},{\"name\":\"交互\",\"children\":[{\"name\":\"计算\"},{\"name\":\"导出\"}]}]}]}]}"
+ },
+ {
+  "id": "echarts-20",
+  "title": "旭日图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"series\":[{\"type\":\"sunburst\",\"radius\":[\"12%\",\"85%\"],\"data\":[{\"name\":\"文档\",\"children\":[{\"name\":\"文本\",\"value\":30},{\"name\":\"图片\",\"value\":45}]},{\"name\":\"图形\",\"children\":[{\"name\":\"统计\",\"value\":35},{\"name\":\"逻辑\",\"value\":25},{\"name\":\"交互\",\"value\":15}]}],\"label\":{\"rotate\":\"radial\"},\"itemStyle\":{\"borderWidth\":2,\"borderColor\":\"#FFFFFF\"}}]}"
+ },
+ {
+  "id": "echarts-21",
+  "title": "K 线图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{\"trigger\":\"axis\"},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"xAxis\":{\"type\":\"category\",\"data\":[\"D1\",\"D2\",\"D3\",\"D4\",\"D5\",\"D6\",\"D7\",\"D8\"]},\"yAxis\":{\"type\":\"value\",\"name\":\"价格\",\"scale\":true},\"series\":[{\"type\":\"candlestick\",\"data\":[[20,24,18,26],[24,22,20,27],[22,28,21,30],[28,31,26,34],[31,29,28,33],[29,35,27,38],[35,32,30,37],[32,37,31,39]]}]}"
+ },
+ {
+  "id": "echarts-22",
+  "title": "直方图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{},\"grid\":{\"left\":54,\"right\":28,\"top\":46,\"bottom\":38,\"containLabel\":true},\"xAxis\":{\"type\":\"category\",\"data\":[\"0–10\",\"10–20\",\"20–30\",\"30–40\",\"40–50\",\"50–60\",\"60–70\"]},\"yAxis\":{\"type\":\"value\",\"name\":\"样本数\"},\"series\":[{\"type\":\"bar\",\"name\":\"频数\",\"barWidth\":\"98%\",\"data\":[5,18,32,26,12,5,2],\"itemStyle\":{\"borderColor\":\"#FFFFFF\",\"borderWidth\":1}}]}"
+ },
+ {
+  "id": "echarts-23",
+  "title": "帕累托图",
+  "group": "统计图表",
+  "kind": "echarts",
+  "source": "{\"color\":[\"#4678D3\",\"#168A87\",\"#E2A34A\",\"#8966BB\",\"#D56B79\",\"#5D8CAD\"],\"tooltip\":{\"trigger\":\"axis\"},\"grid\":{\"left\":40,\"right\":45,\"top\":44,\"bottom\":35,\"containLabel\":true},\"legend\":{\"top\":8},\"xAxis\":{\"type\":\"category\",\"data\":[\"网络\",\"编码\",\"解码\",\"渲染\",\"其他\"]},\"yAxis\":[{\"type\":\"value\",\"name\":\"次数\"},{\"type\":\"value\",\"name\":\"累积占比 (%)\",\"min\":0,\"max\":100}],\"series\":[{\"type\":\"bar\",\"name\":\"故障次数\",\"data\":[40,25,15,12,8],\"barMaxWidth\":40},{\"type\":\"line\",\"name\":\"累积占比\",\"yAxisIndex\":1,\"data\":[40,65,80,92,100],\"symbolSize\":7}]}"
+ },
+ {
+  "id": "graph-24",
+  "title": "网络拓扑图 · 环形布局",
+  "group": "网络与关系",
+  "kind": "graph",
+  "source": "{\"title\":\"城域网模拟拓扑\",\"layout\":\"circular\",\"nodes\":[{\"id\":\"r1\",\"name\":\"核心路由 A\",\"symbolSize\":48},{\"id\":\"r2\",\"name\":\"核心路由 B\",\"symbolSize\":48},{\"id\":\"a1\",\"name\":\"汇聚 01\",\"symbolSize\":36},{\"id\":\"a2\",\"name\":\"汇聚 02\",\"symbolSize\":36},{\"id\":\"b1\",\"name\":\"接入 01\",\"symbolSize\":26},{\"id\":\"b2\",\"name\":\"接入 02\",\"symbolSize\":26},{\"id\":\"b3\",\"name\":\"接入 03\",\"symbolSize\":26},{\"id\":\"b4\",\"name\":\"接入 04\",\"symbolSize\":26}],\"links\":[{\"source\":\"r1\",\"target\":\"r2\"},{\"source\":\"r1\",\"target\":\"a1\"},{\"source\":\"r2\",\"target\":\"a2\"},{\"source\":\"r1\",\"target\":\"a2\"},{\"source\":\"r2\",\"target\":\"a1\"},{\"source\":\"a1\",\"target\":\"b1\"},{\"source\":\"a1\",\"target\":\"b2\"},{\"source\":\"a2\",\"target\":\"b3\"},{\"source\":\"a2\",\"target\":\"b4\"}]}"
+ },
+ {
+  "id": "graph-25",
+  "title": "知识关系图 · 力导向布局",
+  "group": "网络与关系",
+  "kind": "graph",
+  "source": "{\"title\":\"富文档能力关系\",\"layout\":\"force\",\"nodes\":[{\"id\":\"root\",\"name\":\"富 Markdown\",\"symbolSize\":54},{\"id\":\"image\",\"name\":\"图片存储\",\"symbolSize\":38},{\"id\":\"charts\",\"name\":\"图表引擎\",\"symbolSize\":38},{\"id\":\"render\",\"name\":\"阅读渲染\",\"symbolSize\":38},{\"id\":\"data\",\"name\":\"数据结构\",\"symbolSize\":28},{\"id\":\"svg\",\"name\":\"矢量图\",\"symbolSize\":28},{\"id\":\"safe\",\"name\":\"安全校验\",\"symbolSize\":28},{\"id\":\"export\",\"name\":\"文档导出\",\"symbolSize\":28},{\"id\":\"history\",\"name\":\"历史恢复\",\"symbolSize\":28}],\"links\":[{\"source\":\"root\",\"target\":\"image\"},{\"source\":\"root\",\"target\":\"charts\"},{\"source\":\"root\",\"target\":\"render\"},{\"source\":\"image\",\"target\":\"history\"},{\"source\":\"image\",\"target\":\"export\"},{\"source\":\"charts\",\"target\":\"data\"},{\"source\":\"charts\",\"target\":\"svg\"},{\"source\":\"charts\",\"target\":\"safe\"},{\"source\":\"render\",\"target\":\"safe\"},{\"source\":\"render\",\"target\":\"export\"}]}"
+ },
+ {
+  "id": "mermaid-26",
+  "title": "流程图 / 决策树",
+  "group": "流程与技术图",
+  "kind": "mermaid",
+  "source": "flowchart TD\n A[用户提出问题] --> B[Agent 分析需求]\n B --> C{是否需要查询数据}\n C -->|是| D[MCP 工具查询]\n C -->|否| E[直接分析]\n D --> F[数据校验与处理]\n E --> G[生成回答]\n F --> G\n G --> H{选择呈现方式}\n H --> I[Markdown 文本]\n H --> J[数据图表]\n H --> K[架构与交互图]"
+ },
+ {
+  "id": "mermaid-27",
+  "title": "时序图 · 客户端与服务端",
+  "group": "流程与技术图",
+  "kind": "mermaid",
+  "source": "sequenceDiagram\n participant U as 用户\n participant C as 主控端\n participant S as 被控端\n participant G as GPU 编码器\n U->>C: 输入鼠标指令\n C->>S: 发送控制消息\n S->>S: 执行并采集屏幕\n S->>G: 提交视频帧\n G-->>S: 返回编码数据\n S-->>C: 实时串流\n C-->>U: 解码与显示"
+ },
+ {
+  "id": "mermaid-28",
+  "title": "甘特图 · 版本开发计划",
+  "group": "流程与技术图",
+  "kind": "mermaid",
+  "source": "gantt\n title QingYue 模拟开发计划\n dateFormat YYYY-MM-DD\n axisFormat %m-%d\n section 图片资源\n 存储设计 :a1, 2026-11-01, 3d\n 内嵌与去重 :a2, after a1, 4d\n section 图表引擎\n 渲染接入 :b1, 2026-11-03, 7d\n 导出与安全 :b2, after b1, 4d\n section 验证\n 集中测试 :c1, after b2, 4d\n beta 构建 :milestone, c2, after c1, 0d"
+ },
+ {
+  "id": "mermaid-29",
+  "title": "状态机图 · 任务生命周期",
+  "group": "流程与技术图",
+  "kind": "mermaid",
+  "source": "stateDiagram-v2\n [*] --> Queued\n Queued --> Running: 开始\n Running --> Completed: 成功\n Running --> Failed: 失败\n Failed --> Queued: 重试\n Running --> Cancelled: 取消\n Completed --> [*]\n Cancelled --> [*]\n state \"待处理\" as Queued\n state \"执行中\" as Running\n state \"已完成\" as Completed\n state \"失败\" as Failed\n state \"已取消\" as Cancelled"
+ },
+ {
+  "id": "mermaid-30",
+  "title": "UML 类图 · 文档资源抽象",
+  "group": "流程与技术图",
+  "kind": "mermaid",
+  "source": "classDiagram\n class MarkdownDocument {\n   +String title\n   +String body\n   +save()\n   +render()\n }\n class AssetManager {\n   +addImage()\n   +deduplicate()\n   +serialize()\n }\n class Renderer {\n   +parse()\n   +validate()\n   +renderBlock()\n }\n MarkdownDocument *-- AssetManager\n MarkdownDocument --> Renderer"
+ },
+ {
+  "id": "mermaid-31",
+  "title": "ER 数据关系图",
+  "group": "流程与技术图",
+  "kind": "mermaid",
+  "source": "erDiagram\n DOCUMENT ||--o{ ASSET : contains\n DOCUMENT ||--o{ SNAPSHOT : versions\n DOCUMENT ||--o{ CHART : describes\n DOCUMENT {\n   string id PK\n   string title\n }\n ASSET {\n   string hash PK\n   string mime\n }\n CHART {\n   string id PK\n   string type\n }\n SNAPSHOT {\n   string id PK\n   string timestamp\n }"
+ },
+ {
+  "id": "mermaid-32",
+  "title": "思维导图",
+  "group": "流程与技术图",
+  "kind": "mermaid",
+  "source": "mindmap\n root((富 Markdown))\n   阅读\n     主题与目录\n     数学公式\n   图文\n     图片内嵌\n     矢量图\n   图表\n     统计分析\n     网络拓扑\n   交互\n     滑块计算\n     数据仪表盘"
+ },
+ {
+  "id": "mermaid-33",
+  "title": "时间轴",
+  "group": "流程与技术图",
+  "kind": "mermaid",
+  "source": "timeline\n title 富文档演进示例\n 1.x : Markdown 阅读 : 外部图片资源\n 2.0 beta : 内嵌图片 : 数据图表 : 交互组件\n 后续计划 : 高级图表编辑 : 兼容导出 : 大型资源容器"
+ },
+ {
+  "id": "svg-34",
+  "title": "P2P、单节点中继与分布式加速网络",
+  "group": "架构与原理",
+  "kind": "svg",
+  "source": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"620\" viewBox=\"0 0 960 620\">\n<rect x=\"0\" y=\"0\" width=\"960\" height=\"620\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#D4DFEC\" stroke-width=\"1.5\"/>\n<text x=\"480\" y=\"37\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"26\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">三种远程连接架构</text>\n<rect x=\"18\" y=\"57\" width=\"924\" height=\"160\" rx=\"12\" fill=\"#F7F9FC\" stroke=\"#D4DFEC\" stroke-width=\"1.5\"/>\n<text x=\"39\" y=\"86\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"19\" fill=\"#24364D\" text-anchor=\"start\" font-weight=\"600\">01 · 公网 P2P 直连</text>\n<rect x=\"18\" y=\"236\" width=\"924\" height=\"160\" rx=\"12\" fill=\"#F7F9FC\" stroke=\"#D4DFEC\" stroke-width=\"1.5\"/>\n<text x=\"39\" y=\"265\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"19\" fill=\"#24364D\" text-anchor=\"start\" font-weight=\"600\">02 · 单节点中继</text>\n<rect x=\"18\" y=\"415\" width=\"924\" height=\"160\" rx=\"12\" fill=\"#F7F9FC\" stroke=\"#D4DFEC\" stroke-width=\"1.5\"/>\n<text x=\"39\" y=\"444\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"19\" fill=\"#24364D\" text-anchor=\"start\" font-weight=\"600\">03 · 分布式加速网络（参考原理）</text>\n<rect x=\"45\" y=\"115\" width=\"155\" height=\"67\" rx=\"12\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"122.5\" y=\"144.5\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">主控端</text>\n<text x=\"122.5\" y=\"171.5\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">客户端</text>\n<rect x=\"760\" y=\"115\" width=\"155\" height=\"67\" rx=\"12\" fill=\"#F4F0FA\" stroke=\"#8966BB\" stroke-width=\"1.5\"/>\n<text x=\"837.5\" y=\"144.5\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">被控端</text>\n<text x=\"837.5\" y=\"171.5\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">服务端</text>\n<rect x=\"45\" y=\"295\" width=\"155\" height=\"67\" rx=\"12\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"122.5\" y=\"324.5\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">主控端</text>\n<text x=\"122.5\" y=\"351.5\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">客户端</text>\n<rect x=\"760\" y=\"295\" width=\"155\" height=\"67\" rx=\"12\" fill=\"#F4F0FA\" stroke=\"#8966BB\" stroke-width=\"1.5\"/>\n<text x=\"837.5\" y=\"324.5\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">被控端</text>\n<text x=\"837.5\" y=\"351.5\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">服务端</text>\n<rect x=\"45\" y=\"474\" width=\"155\" height=\"67\" rx=\"12\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"122.5\" y=\"503.5\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">主控端</text>\n<text x=\"122.5\" y=\"530.5\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">客户端</text>\n<rect x=\"760\" y=\"474\" width=\"155\" height=\"67\" rx=\"12\" fill=\"#F4F0FA\" stroke=\"#8966BB\" stroke-width=\"1.5\"/>\n<text x=\"837.5\" y=\"503.5\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">被控端</text>\n<text x=\"837.5\" y=\"530.5\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">服务端</text>\n<path d=\"M200 148 L265 148 L335 125 L405 166 L480 125 L555 166 L625 125 L695 148 L760 148\" stroke=\"#BD822E\" stroke-width=\"3\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-dasharray=\"8 5\"/>\n<text x=\"480\" y=\"111\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"16\" fill=\"#BD822E\" text-anchor=\"middle\" font-weight=\"400\">运营商公网路由</text>\n<text x=\"480\" y=\"202\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">可能绕路、拥塞或产生抖动</text>\n<rect x=\"383\" y=\"288\" width=\"194\" height=\"80\" rx=\"12\" fill=\"#FFF5E5\" stroke=\"#BD822E\" stroke-width=\"1.5\"/>\n<text x=\"480.0\" y=\"324.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">中继服务器</text>\n<text x=\"480.0\" y=\"351.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">单点转发 / Relay</text>\n<path d=\"M200 328 L383 328\" stroke=\"#BD822E\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M374.5 333.2 L383 328 L374.5 322.8\" stroke=\"#BD822E\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path d=\"M577 328 L760 328\" stroke=\"#BD822E\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M751.5 333.2 L760 328 L751.5 322.8\" stroke=\"#BD822E\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<text x=\"480\" y=\"389\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">链路受服务器线路、位置和带宽影响</text>\n<rect x=\"243\" y=\"471\" width=\"155\" height=\"72\" rx=\"12\" fill=\"#EBF8F5\" stroke=\"#168A87\" stroke-width=\"1.5\"/>\n<text x=\"320.5\" y=\"503.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">接入节点 A</text>\n<text x=\"320.5\" y=\"530.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">就近接入</text>\n<rect x=\"562\" y=\"471\" width=\"155\" height=\"72\" rx=\"12\" fill=\"#EBF8F5\" stroke=\"#168A87\" stroke-width=\"1.5\"/>\n<text x=\"639.5\" y=\"503.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">接入节点 B</text>\n<text x=\"639.5\" y=\"530.0\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">就近出口</text>\n<path d=\"M200 507 L243 507\" stroke=\"#168A87\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M234.5 512.2 L243 507 L234.5 501.8\" stroke=\"#168A87\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path d=\"M398 507 L562 507\" stroke=\"#168A87\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M553.5 512.2 L562 507 L553.5 501.8\" stroke=\"#168A87\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path d=\"M717 507 L760 507\" stroke=\"#168A87\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M751.5 512.2 L760 507 L751.5 501.8\" stroke=\"#168A87\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<text x=\"480\" y=\"489\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#168A87\" text-anchor=\"middle\" font-weight=\"400\">优质互联</text>\n<text x=\"480\" y=\"568\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">实时探测 · 动态选路 · 跨网优化</text>\n</svg>"
+ },
+ {
+  "id": "svg-35",
+  "title": "FEC 前向纠错原理图",
+  "group": "架构与原理",
+  "kind": "svg",
+  "source": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"352\" viewBox=\"0 0 960 352\">\n<rect x=\"0\" y=\"0\" width=\"960\" height=\"352\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#D4DFEC\" stroke-width=\"1.5\"/>\n<text x=\"480\" y=\"39\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"24\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">FEC · 以 10 个原始数据包和 2 个纠错包为例</text>\n<text x=\"25\" y=\"95\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"17\" fill=\"#64748B\" text-anchor=\"start\" font-weight=\"400\">发送端</text>\n<rect x=\"130\" y=\"78\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"157.5\" y=\"110\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">1</text>\n<rect x=\"195\" y=\"78\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"222.5\" y=\"110\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">2</text>\n<rect x=\"260\" y=\"78\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"287.5\" y=\"110\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">3</text>\n<rect x=\"325\" y=\"78\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"352.5\" y=\"110\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">4</text>\n<rect x=\"390\" y=\"78\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"417.5\" y=\"110\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">5</text>\n<rect x=\"455\" y=\"78\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"482.5\" y=\"110\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">6</text>\n<rect x=\"520\" y=\"78\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"547.5\" y=\"110\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">7</text>\n<rect x=\"585\" y=\"78\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"612.5\" y=\"110\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">8</text>\n<rect x=\"650\" y=\"78\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"677.5\" y=\"110\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">9</text>\n<rect x=\"715\" y=\"78\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"742.5\" y=\"110\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">10</text>\n<rect x=\"780\" y=\"78\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EBF8F5\" stroke=\"#168A87\" stroke-width=\"1.5\"/>\n<text x=\"807.5\" y=\"110\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#168A87\" text-anchor=\"middle\" font-weight=\"600\">F1</text>\n<rect x=\"845\" y=\"78\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EBF8F5\" stroke=\"#168A87\" stroke-width=\"1.5\"/>\n<text x=\"872.5\" y=\"110\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#168A87\" text-anchor=\"middle\" font-weight=\"600\">F2</text>\n<text x=\"25\" y=\"226\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"17\" fill=\"#64748B\" text-anchor=\"start\" font-weight=\"400\">接收端</text>\n<rect x=\"130\" y=\"209\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"157.5\" y=\"241\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">1</text>\n<rect x=\"195\" y=\"209\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"222.5\" y=\"241\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">2</text>\n<rect x=\"260\" y=\"209\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#FCEEF0\" stroke=\"#D56B79\" stroke-width=\"1.5\"/>\n<text x=\"287.5\" y=\"241\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#D56B79\" text-anchor=\"middle\" font-weight=\"600\">×</text>\n<path d=\"M268 251 L307 218\" stroke=\"#D56B79\" stroke-width=\"1.2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-dasharray=\"3 3\"/>\n<rect x=\"325\" y=\"209\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"352.5\" y=\"241\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">4</text>\n<rect x=\"390\" y=\"209\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"417.5\" y=\"241\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">5</text>\n<rect x=\"455\" y=\"209\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"482.5\" y=\"241\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">6</text>\n<rect x=\"520\" y=\"209\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#FCEEF0\" stroke=\"#D56B79\" stroke-width=\"1.5\"/>\n<text x=\"547.5\" y=\"241\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#D56B79\" text-anchor=\"middle\" font-weight=\"600\">×</text>\n<path d=\"M528 251 L567 218\" stroke=\"#D56B79\" stroke-width=\"1.2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-dasharray=\"3 3\"/>\n<rect x=\"585\" y=\"209\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"612.5\" y=\"241\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">8</text>\n<rect x=\"650\" y=\"209\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"677.5\" y=\"241\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">9</text>\n<rect x=\"715\" y=\"209\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"742.5\" y=\"241\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#4678D3\" text-anchor=\"middle\" font-weight=\"600\">10</text>\n<rect x=\"780\" y=\"209\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EBF8F5\" stroke=\"#168A87\" stroke-width=\"1.5\"/>\n<text x=\"807.5\" y=\"241\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#168A87\" text-anchor=\"middle\" font-weight=\"600\">F1</text>\n<rect x=\"845\" y=\"209\" width=\"55\" height=\"52\" rx=\"7\" fill=\"#EBF8F5\" stroke=\"#168A87\" stroke-width=\"1.5\"/>\n<text x=\"872.5\" y=\"241\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#168A87\" text-anchor=\"middle\" font-weight=\"600\">F2</text>\n<path d=\"M480 145 L480 193\" stroke=\"#64748B\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M474.8 184.5 L480 193 L485.2 184.5\" stroke=\"#64748B\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<text x=\"510\" y=\"175\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"16\" fill=\"#64748B\" text-anchor=\"start\" font-weight=\"400\">传输中丢失 3、7 号数据包</text>\n<text x=\"480\" y=\"307\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"21\" fill=\"#168A87\" text-anchor=\"middle\" font-weight=\"600\">利用纠错数据恢复丢包，避免等待部分重传</text>\n<text x=\"480\" y=\"332\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"14\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">实际恢复能力取决于编码块与丢包模式；本图仅用于说明原理。</text>\n</svg>"
+ },
+ {
+  "id": "svg-36",
+  "title": "单文件图片存储的前后对比",
+  "group": "架构与原理",
+  "kind": "svg",
+  "source": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"960\" height=\"400\" viewBox=\"0 0 960 400\">\n<rect x=\"0\" y=\"0\" width=\"960\" height=\"400\" rx=\"16\" fill=\"#FFFFFF\" stroke=\"#D4DFEC\" stroke-width=\"1.5\"/>\n<text x=\"480\" y=\"39\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"25\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">传统附件目录 → 自包含 Markdown</text>\n<rect x=\"28\" y=\"64\" width=\"403\" height=\"303\" rx=\"12\" fill=\"#F7F9FC\" stroke=\"#D4DFEC\" stroke-width=\"1.5\"/>\n<rect x=\"529\" y=\"64\" width=\"403\" height=\"303\" rx=\"12\" fill=\"#F1FAF7\" stroke=\"#B6DCD0\" stroke-width=\"1.5\"/>\n<text x=\"229\" y=\"97\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"22\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">传统方式</text>\n<text x=\"730\" y=\"97\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"22\" fill=\"#168A87\" text-anchor=\"middle\" font-weight=\"600\">轻阅内嵌方式</text>\n<rect x=\"67\" y=\"124\" width=\"324\" height=\"59\" rx=\"12\" fill=\"#EFF4FC\" stroke=\"#4678D3\" stroke-width=\"1.5\"/>\n<text x=\"229\" y=\"160\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"20\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">网络分析报告.md</text>\n<rect x=\"67\" y=\"205\" width=\"324\" height=\"117\" rx=\"12\" fill=\"#FFF5E5\" stroke=\"#BD822E\" stroke-width=\"1.5\"/>\n<text x=\"229\" y=\"232\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"18\" fill=\"#BD822E\" text-anchor=\"middle\" font-weight=\"600\">网络分析报告.assets</text>\n<rect x=\"100\" y=\"251\" width=\"74\" height=\"49\" rx=\"6\" fill=\"#FFFFFF\" stroke=\"#DBB77A\" stroke-width=\"1.5\"/>\n<path d=\"M107 293 L125 270 L139 284 L152 266 L166 293\" stroke=\"#BD822E\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<rect x=\"194\" y=\"251\" width=\"74\" height=\"49\" rx=\"6\" fill=\"#FFFFFF\" stroke=\"#DBB77A\" stroke-width=\"1.5\"/>\n<path d=\"M201 293 L219 270 L233 284 L246 266 L260 293\" stroke=\"#BD822E\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<rect x=\"288\" y=\"251\" width=\"74\" height=\"49\" rx=\"6\" fill=\"#FFFFFF\" stroke=\"#DBB77A\" stroke-width=\"1.5\"/>\n<path d=\"M295 293 L313 270 L327 284 L340 266 L354 293\" stroke=\"#BD822E\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path d=\"M443 216 L515 216\" stroke=\"#168A87\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M506.5 221.2 L515 216 L506.5 210.8\" stroke=\"#168A87\" stroke-width=\"2.4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<rect x=\"565\" y=\"124\" width=\"331\" height=\"198\" rx=\"10\" fill=\"#FFFFFF\" stroke=\"#168A87\" stroke-width=\"1.5\"/>\n<text x=\"730\" y=\"158\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"20\" fill=\"#24364D\" text-anchor=\"middle\" font-weight=\"600\">网络分析报告.md</text>\n<path d=\"M590 180 H870\" stroke=\"#64748B\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path d=\"M590 193 H848\" stroke=\"#64748B\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<path d=\"M590 206 H826\" stroke=\"#64748B\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<rect x=\"590\" y=\"242\" width=\"74\" height=\"53\" rx=\"6\" fill=\"#EBF8F5\" stroke=\"#168A87\" stroke-width=\"1.5\"/>\n<path d=\"M597 285 L616 260 L630 278 L643 258 L656 285\" stroke=\"#168A87\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<rect x=\"682\" y=\"242\" width=\"74\" height=\"53\" rx=\"6\" fill=\"#EBF8F5\" stroke=\"#168A87\" stroke-width=\"1.5\"/>\n<path d=\"M689 285 L708 260 L722 278 L735 258 L748 285\" stroke=\"#168A87\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<rect x=\"774\" y=\"242\" width=\"74\" height=\"53\" rx=\"6\" fill=\"#EBF8F5\" stroke=\"#168A87\" stroke-width=\"1.5\"/>\n<path d=\"M781 285 L800 260 L814 278 L827 258 L840 285\" stroke=\"#168A87\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n<text x=\"229\" y=\"350\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#64748B\" text-anchor=\"middle\" font-weight=\"400\">复制或移动需携带资源目录</text>\n<text x=\"730\" y=\"350\" font-family=\"Microsoft YaHei, sans-serif\" font-size=\"15\" fill=\"#168A87\" text-anchor=\"middle\" font-weight=\"400\">正文与图片一起流转</text>\n</svg>"
+ },
+ {
+  "id": "dashboard-37",
+  "title": "网络运行监控面板",
+  "group": "仪表盘",
+  "kind": "dashboard",
+  "source": "{\"title\":\"网络运行监控中心 · 模拟\",\"metrics\":[{\"label\":\"在线设备\",\"value\":\"132 / 133\",\"detail\":\"在线率 99.25%\",\"progress\":99.25},{\"label\":\"平均网络延迟\",\"value\":12.8,\"unit\":\"ms\",\"detail\":\"示例统计\"},{\"label\":\"实时流量\",\"value\":86.4,\"unit\":\"Gbps\",\"detail\":\"当前吞吐量\"},{\"label\":\"异常告警\",\"value\":3,\"unit\":\"项\",\"detail\":\"其中 1 项严重\"},{\"label\":\"电信出口利用率\",\"value\":\"68%\",\"progress\":68},{\"label\":\"移动出口利用率\",\"value\":\"84%\",\"progress\":84},{\"label\":\"联通出口利用率\",\"value\":\"32%\",\"progress\":32},{\"label\":\"城域骨干利用率\",\"value\":\"47%\",\"progress\":47}]}"
+ },
+ {
+  "id": "dashboard-38",
+  "title": "文档测试概览",
+  "group": "仪表盘",
+  "kind": "dashboard",
+  "source": "{\"title\":\"QingYue · 示例文档概览\",\"metrics\":[{\"label\":\"统计图表\",\"value\":22,\"unit\":\"个\"},{\"label\":\"拓扑图\",\"value\":2,\"unit\":\"个\"},{\"label\":\"Mermaid\",\"value\":8,\"unit\":\"个\"},{\"label\":\"SVG 示意\",\"value\":4,\"unit\":\"个\"},{\"label\":\"交互计算\",\"value\":2,\"unit\":\"个\"},{\"label\":\"资源状态\",\"value\":\"内嵌\",\"detail\":\"不依赖桌面附件目录\"}]}"
+ },
+ {
+  "id": "qingyue-ui-39",
+  "title": "远程串流带宽计算器",
+  "group": "交互模拟器",
+  "kind": "qingyue-ui",
+  "source": "{\"title\":\"串流带宽配置估算器\",\"inputs\":[{\"id\":\"rate\",\"label\":\"视频码率\",\"min\":5,\"max\":120,\"step\":5,\"value\":40,\"unit\":\"Mbps\"},{\"id\":\"fec\",\"label\":\"FEC 冗余比例\",\"min\":0,\"max\":50,\"step\":5,\"value\":20,\"unit\":\"%\"}],\"outputs\":[{\"label\":\"理论带宽\",\"expr\":{\"op\":\"*\",\"args\":[{\"var\":\"rate\"},{\"op\":\"+\",\"args\":[1,{\"op\":\"/\",\"args\":[{\"var\":\"fec\"},100]}]}]},\"decimals\":1,\"unit\":\"Mbps\"},{\"label\":\"建议预留带宽\",\"expr\":{\"op\":\"*\",\"args\":[{\"op\":\"*\",\"args\":[{\"var\":\"rate\"},{\"op\":\"+\",\"args\":[1,{\"op\":\"/\",\"args\":[{\"var\":\"fec\"},100]}]}]},1.25]},\"decimals\":1,\"unit\":\"Mbps\"},{\"label\":\"额外纠错开销\",\"expr\":{\"op\":\"*\",\"args\":[{\"var\":\"rate\"},{\"op\":\"/\",\"args\":[{\"var\":\"fec\"},100]}]},\"decimals\":1,\"unit\":\"Mbps\"}]}"
+ },
+ {
+  "id": "qingyue-ui-40",
+  "title": "远程操作延迟模拟器",
+  "group": "交互模拟器",
+  "kind": "qingyue-ui",
+  "source": "{\"title\":\"远程桌面端到端延迟估算\",\"inputs\":[{\"id\":\"rtt\",\"label\":\"网络 RTT\",\"min\":1,\"max\":100,\"step\":1,\"value\":20,\"unit\":\"ms\"},{\"id\":\"encode\",\"label\":\"视频编码延迟\",\"min\":1,\"max\":30,\"step\":1,\"value\":5,\"unit\":\"ms\"},{\"id\":\"decode\",\"label\":\"视频解码延迟\",\"min\":1,\"max\":30,\"step\":1,\"value\":3,\"unit\":\"ms\"},{\"id\":\"fps\",\"label\":\"串流帧率\",\"min\":30,\"max\":240,\"step\":30,\"value\":120,\"unit\":\"FPS\"}],\"outputs\":[{\"label\":\"估算总延迟\",\"expr\":{\"op\":\"+\",\"args\":[{\"op\":\"+\",\"args\":[{\"var\":\"rtt\"},{\"var\":\"encode\"}]},{\"op\":\"+\",\"args\":[{\"var\":\"decode\"},{\"op\":\"/\",\"args\":[1000,{\"var\":\"fps\"}]}]}]},\"decimals\":1,\"unit\":\"ms\"},{\"label\":\"单帧时间间隔\",\"expr\":{\"op\":\"/\",\"args\":[1000,{\"var\":\"fps\"}]},\"decimals\":2,\"unit\":\"ms\"}]}"
+ }
+]

@@ -13,7 +13,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
  if(!win.webContents.getURL().includes('index.html'))return;
  const run=js=>win.webContents.executeJavaScript(js),delay=ms=>new Promise(r=>setTimeout(r,ms));
  async function wait(js){for(let i=0;i<240;i++){if(await run(js))return;await delay(150);}throw Error('Timed out: '+js);}
- async function click(s){const code=JSON.stringify(s);await run("(()=>{const d=document.querySelector("+code+")?.closest('details.studio-legacy-tools');if(d)d.open=true})()");await wait("(()=>{const e=document.querySelector("+code+");return e&&!e.disabled&&e.getBoundingClientRect().width>0})()");await run("document.querySelector("+code+").click()");}
+ async function click(s){const code=JSON.stringify(s);await run("(()=>{const d=document.querySelector("+code+")?.closest('details.studio-command-menu');if(d&&document.querySelector("+code+")?.tagName!=='SUMMARY')d.open=true})()");await wait("(()=>{const e=document.querySelector("+code+");return e&&!e.disabled&&e.getBoundingClientRect().width>0})()");await run("document.querySelector("+code+").click()");}
  async function close(){if(await run("!document.querySelector('#utility-modal').hidden"))await click('#utility-close');}
  async function capture(name,task,primary=''){
   await delay(400);
@@ -38,12 +38,14 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   win.setContentSize(1440,900);await delay(500);
   await click('[data-mode=split]');await wait("!!document.querySelector('#preview .qy-chart-canvas svg')");
   await capture('01-split','初次打开富 Markdown，分栏阅读与编辑');
-  if(!await run("(()=>{const rail=document.querySelector('#studio-rail'),top=document.querySelector('.top-actions');return ['studio-button','studio-arrange-button','creative-button','assets-button','studio-publish-button','settings-button','help-button'].every(id=>rail.contains(document.getElementById(id))&&!top.contains(document.getElementById(id)))&&document.querySelector('#studio-command-menu').contains(document.querySelector('#history-button'))})()"))throw Error('Duplicate top/rail controls remain');
-  if(!await run("!!document.querySelector('#studio-rail')&&document.querySelector('#studio-rail [data-studio-nav=document]').classList.contains('active')"))throw Error('Studio shell navigation missing');
+  if(!await run("(()=>{const rail=document.querySelector('#studio-rail'),doc=document.querySelector('.studio-document-actions'),work=document.querySelector('.studio-workspace-actions');return [...rail.querySelectorAll('[data-studio-module]')].map(b=>b.dataset.studioModule).join(',')==='templates,charts,whiteboard,mindmap,assets'&&document.querySelector('#studio-insert-panel').hidden&&['speech-button','bookmark-button','annotation-button','studio-shell-properties'].every(id=>doc.contains(document.getElementById(id)))&&work.querySelectorAll('button').length===9&&work.contains(document.getElementById('studio-publish-button'))&&['settings-button','studio-workspace-avatar'].every(id=>document.querySelector('.studio-document-rail').contains(document.getElementById(id)))&&!document.querySelector('.studio-document-rail details')})()"))throw Error('Studio workspace and document command scopes are not separated');
+  if(!await run("!!document.querySelector('#studio-rail')&&document.querySelector('.studio-workspace-actions [data-studio-nav=document]').classList.contains('active')"))throw Error('Studio shell navigation missing');
   await click('[data-mode=preview]');await capture('02-reading','阅读报告、查找创作入口');
   if(!await run("getComputedStyle(document.querySelector('.editor-pane')).display==='none'&&document.querySelector('#preview h1').getBoundingClientRect().bottom<innerHeight"))throw Error('Reading mode must hide the source editor and keep the document in the viewport');
   await click('#studio-visual-button');await wait("document.querySelector('#preview').dataset.studioVisualReady==='true'");
-  await capture('03-visual','进入可视化编辑，识别可编辑范围','#studio-visual-add-paragraph');
+  await capture('03-visual','进入可视化编辑，识别可编辑范围','#studio-visual-add-heading');
+  if(!await run("document.querySelector('#studio-inspector').hidden&&document.querySelector('#outline-panel').getAttribute('aria-hidden')==='true'"))throw Error('Writing starts without side inspectors');
+  await click('#studio-shell-properties');
   if(!await run("getComputedStyle(document.querySelector('.editor-pane')).display==='none'&&document.querySelector('#preview h1').getBoundingClientRect().bottom<innerHeight"))throw Error('Visual creation mode must hide the source editor and keep editable content in the viewport');
   const heading=await run("(()=>{const r=document.querySelector('#preview h1[data-studio-visual-target]').getBoundingClientRect();return {x:Math.round(r.x+18),y:Math.round(r.y+r.height/2)}})()");
   win.webContents.sendInputEvent({type:'mouseDown',x:heading.x,y:heading.y,button:'left',clickCount:1});
@@ -102,9 +104,9 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   await click('#shortcut-settings-button');await capture('14-shortcuts','快捷键配置','#shortcut-save');
   await close();
   // Home navigation keeps the document open and can return to the exact tab.
-  await click('#studio-rail [data-studio-nav=home]');await wait("document.querySelector('.app-shell').dataset.studioHome==='true'");
+  await click('.studio-workspace-actions [data-studio-nav=home]');await wait("document.querySelector('.app-shell').dataset.studioHome==='true'");
   await capture('18-home-open-tab','主页保留当前文档','#empty-new');
-  await click('#studio-rail [data-studio-nav=document]');await wait("document.querySelector('.app-shell').dataset.studioHome==='false'&&document.querySelector('#preview').dataset.studioVisualReady==='true'");
+  await click('.studio-workspace-actions [data-studio-nav=document]');await wait("document.querySelector('.app-shell').dataset.studioHome==='false'&&document.querySelector('#preview').dataset.studioVisualReady==='true'");
   // Empty workspace, clean source; confirm no creation operations were written.
   await click('#document-tabs .document-tab.active .tab-close');await wait("!document.querySelector('#document-tabs .document-tab')");
   await capture('15-empty','新用户空工作区与下一步引导','#empty-new');

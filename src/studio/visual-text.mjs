@@ -31,13 +31,19 @@ function normalizeRuns(runs){
   return result;
 }
 function containsUnescapedSpecial(raw){
-  let slashes=0;
-  for(const c of raw){
-    if(c==='\\'){slashes++;continue;}
-    if((c==='['||c==='$')&&slashes%2===0)return true;
-    slashes=0;
-  }
-  return false;
+  // Keep math, footnotes, wiki links and reference-style links source-only.
+  // Literal placeholders in built-in templates are ordinary text; the full
+  // document token check below also catches shortcut references like [Name].
+  const plain=raw.replace(/\\[\x21-\x7e]/g,' ');
+  return /\$|\[\^|\[\[|\]\s*\[/.test(plain)||/\\\\\[/.test(raw);
+}
+const supportedToken=token=>['text','code_inline'].includes(token.type)||/^(strong|em|s)_(open|close)$/.test(token.type);
+function supportedInline(token,heading=false){
+  if(token?.type!=='inline'||!Array.isArray(token.children))return false;
+  const children=token.children;
+  // Ignore the permalink the renderer itself injected, not a user link.
+  const start=heading&&children[0]?.type==='link_open'&&children[0].attrs?.some(([key,value])=>key==='class'&&value==='header-anchor')&&children[1]?.meta?.isPermalinkSymbol&&children[2]?.type==='link_close'?3:0;
+  return children.slice(start).every(supportedToken);
 }
 export function readInlineRuns(raw){
   // Reference-style links and footnotes depend on document-wide definitions.
@@ -97,9 +103,10 @@ function rowsOfTable(lines,start,end){
 export function visualTextTargets(source,parse){
   source=normal(source);
   if(source.length>1024*1024)return [];
+  const tokens=parse(source);
   let cards;
-  try{cards=scanDocument(source,parse);}catch{return [];}
-  const tokens=parse(source),lines=source.split('\n'),offsets=[0];
+  try{cards=scanDocument(source,parse,{scope:'workspace',tokens});}catch{return [];}
+  const lines=source.split('\n'),offsets=[0];
   for(let i=0;i<lines.length;i++)offsets.push(offsets[i]+lines[i].length+(i<lines.length-1?1:0));
   const targets=[];
   function add(kind,line,start,end,raw,extra={},runs=readInlineRuns(raw)){
@@ -115,13 +122,17 @@ export function visualTextTargets(source,parse){
     if(!card)continue;
     if(t.level===0&&t.type==='table_open'&&card.kind==='table_open'){
       const rows=rowsOfTable(lines,a,b);if(!rows)continue;
-      rows.forEach((row,i)=>{if(i===1)return;row.forEach((cell,column)=>add('cell',line,cell.start,cell.end,cell.raw,{row:i===0?0:i-1,column,sourceLine:a+i}));});
+      const inlines=[];for(let j=n+1;j<tokens.length&&tokens[j].type!=='table_close';j++)if(tokens[j].type==='inline')inlines.push(tokens[j]);
+      if(inlines.length!==(rows.length-1)*rows[0].length)continue;
+      rows.forEach((row,i)=>{if(i===1)return;row.forEach((cell,column)=>{
+        if(supportedInline(inlines[(i===0?0:i-1)*row.length+column]))add('cell',line,cell.start,cell.end,cell.raw,{row:i===0?0:i-1,column,sourceLine:a+i});
+      });});
       continue;
     }
     if(lines.slice(a+1,b).some(s=>s.trim()))continue;
     if(t.level===0&&t.type==='heading_open'&&card.kind==='heading_open'){
       const m=raw.match(/^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*$/);
-      if(!m||/\s+#+\s*$/.test(m[1]))continue;
+      if(!m||!supportedInline(tokens[n+1],true)||/\s+#+\s*$/.test(m[1]))continue;
       const start=raw.indexOf(m[1],raw.indexOf('#')+1);
       add('heading',line,start,start+m[1].length,m[1]);continue;
     }
@@ -135,14 +146,28 @@ export function visualTextTargets(source,parse){
       if(image&&inline?.type==='inline'&&inline.children?.length===1&&inline.children[0].type==='image'&&!/[*_\x60~<>\[]/.test(image[1])){
         add('image',line,start+2,start+2+image[1].length,image[1],{},image[1]?[{text:image[1],marks:[]}]:[]);continue;
       }
-      add('paragraph',line,start,start+content.length,content);continue;
+      if(supportedInline(inline))add('paragraph',line,start,start+content.length,content);continue;
+    }
+    if(t.type==='paragraph_open'&&t.level===1&&card.kind==='blockquote_open'){
+      const m=raw.match(/^ {0,3}>[ \t]*(\S(?:.*?\S)?)[ \t]*$/);
+      if(!m||!supportedInline(tokens[n+1]))continue;
+      const end=raw.trimEnd().length;
+      add('quote',line,end-m[1].length,end,m[1]);continue;
     }
     if(t.type==='list_item_open'&&t.level===1&&['bullet_list_open','ordered_list_open'].includes(card.kind)){
       const m=raw.match(/^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+(\S(?:.*?\S)?)[ \t]*$/);
-      if(!m||/^\[[ xX]\](?:\s|$)/.test(m[1]))continue;
-      const start=raw.length-raw.trimEnd().length; // preserve trailing blanks
-      const end=raw.length-start,from=end-m[1].length;
-      add('list',line,from,end,m[1]);
+      if(!m||tokens[n+1]?.type!=='paragraph_open')continue;
+      const check=m[1].match(/^\[[ xX]\][ \t]+(\S(?:.*?\S)?)$/),inline=tokens[n+2];
+      const end=raw.trimEnd().length;
+      if(check){
+        const value=check[1],runs=readInlineRuns(value);
+        // The task-list renderer places plain content in the checkbox label;
+        // a formatted task uses its existing source editor instead.
+        if(runs?.every(run=>!run.marks.length)&&(supportedInline(inline)||(inline?.type==='inline'&&inline.children?.every(token=>supportedToken(token)||token.type==='html_inline'&&/^<(?:input class="task-list-item-checkbox"|label class="task-list-item-label")/.test(token.content)))))
+          add('task',line,end-value.length,end,value,{checkAt:offsets[a]+raw.indexOf(m[1])+1,checked:check[0][1].toLowerCase()==='x'},runs);
+        continue;
+      }
+      if(supportedInline(inline))add('list',line,end-m[1].length,end,m[1]);
     }
   }
   return targets;
@@ -152,10 +177,19 @@ export function applyVisualTextEdit(source,parse,target,input){
   const current=visualTextTargets(source,parse).find(t=>t.key===target.key);
   if(!current||current.raw!==target.raw||current.start!==target.start||current.end!==target.end)throw Error('内容定位已变化，请重新选择编辑块');
   const runs=normalizeRuns(input);
+  if(typeof target.toggle==='boolean'){
+    if(current.kind!=='task'||!Number.isSafeInteger(current.checkAt)||current.checked!==target.checked||!equalRuns(runs,current.runs))throw Error('待办项已变化，请重新选择');
+    const start=current.checkAt,text=target.toggle?'x':' ';
+    const next=source.slice(0,start)+text+source.slice(start+1);
+    const result=visualTextTargets(next,parse).find(item=>item.key===current.key);
+    if(shape(parse(next))!==shape(parse(source))||result?.checked!==target.toggle)throw Error('无法安全更新待办状态');
+    return {source:next,start,end:start+1,text};
+  }
   if(equalRuns(runs,current.runs))return {source,start:current.start,end:current.end,text:current.raw};
   const plain=runs.map(r=>r.text).join('');
   if(!plain.trim()&&!['cell','image'].includes(current.kind))throw Error('空白段落请通过文档编排删除');
   if(plain!==plain.trim()&&current.kind!=='image')throw Error('请去掉行首和行尾空白');
+  if(current.kind==='task'&&runs.some(r=>r.marks.length))throw Error('待办文字只支持普通单行文字');
   if(current.kind==='cell'&&plain.includes('|'))throw Error('含竖线的复杂表格请使用源码模式');
   if(current.kind==='image'&&(runs.some(r=>r.marks.length)||/[\[\]\\*_~\x60<>]/.test(plain)))throw Error('图片说明仅支持普通单行文字；复杂说明请使用源码模式');
   const priorShape=shape(parse(source));

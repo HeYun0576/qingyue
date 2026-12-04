@@ -5,11 +5,15 @@ const {readOfficeBytes}=require('./office-budget.cjs');
 const {writeVersioned,digest}=require('./file-revision.cjs');
 const ExcelJS = require('exceljs');
 const {
-  AlignmentType, Document, HeadingLevel, ImageRun, LevelFormat, Packer, Paragraph, Header, Footer, PageNumber, PageOrientation,
+  AlignmentType, Document, HeadingLevel, ImageRun, LevelFormat, Packer, Paragraph, PageBreak, Header, Footer, PageNumber, PageOrientation,
   ShadingType, Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType,
 } = require('docx');
 
 const WORD_FONT = 'Microsoft YaHei';
+// Declare a real East Asian font on each desktop. Some readers can show
+// punctuation but drop entire CJK runs when an unavailable family is inherited.
+const WORD_CJK_FONT = process.platform === 'darwin' ? 'PingFang SC' : process.platform === 'linux' ? 'Noto Sans CJK SC' : WORD_FONT;
+const WORD_TEXT_FONTS = { ascii: WORD_FONT, hAnsi: WORD_FONT, cs: WORD_FONT, eastAsia: WORD_CJK_FONT };
 const A4_CONTENT_WIDTH = 9026;
 
 function officeStats(resolved, stats) {
@@ -24,13 +28,14 @@ function wordRuns(runs = []) {
   }));
 }
 
-function buildWordDocument(blocks = [], publication = null) {
-  const p=publication?.settings, geometry=publication?.geometry, accent=publication?.accent||'3370FF';
+function buildWordDocument(blocks = [], publication = null, pageLayout = null) {
+  const p=publication?.settings, geometry=publication?.geometry??pageLayout?.geometry, orientation=p?.orientation??pageLayout?.orientation, accent=publication?.accent||'3370FF';
   const width=geometry?.contentWidthTwips||A4_CONTENT_WIDTH;
   const children = [];
   const headingSizes=p?[Math.round(p.fontPt*3.2),Math.round(p.fontPt*2.65),Math.round(p.fontPt*2.35)]:[32,26,24];
   let imageBytes = 0;
   for (const block of blocks) {
+    if (block.type==='page-break'){children.push(new Paragraph({spacing:{before:0,after:0},children:[new PageBreak()]}));continue;}
     if (block.type === 'image') {
       if (typeof block.data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(block.data) || block.data.length > 12 * 1024 * 1024) throw new Error('Word 图片格式或大小无效');
       const bytes = Buffer.from(block.data,'base64');
@@ -47,6 +52,9 @@ function buildWordDocument(blocks = [], publication = null) {
       const baseWidth = Math.floor(width / columnCount);
       const columnWidths = Array.from({ length: columnCount }, (_unused, index) => index === columnCount - 1 ? width - baseWidth * (columnCount - 1) : baseWidth);
       const rows = (block.rows || []).map((row, rowIndex) => new TableRow({
+        // The first row is already styled as a heading; give it Word's
+        // semantic repeat-on-continuation flag as well.
+        tableHeader: rowIndex === 0 ? true : undefined,
         children: Array.from({ length: columnCount }, (_unused, cellIndex) => {
           const cell = row[cellIndex] || { text: '' };
           const runs = (cell.runs || [{ text: cell.text || '' }]).map((run) => rowIndex === 0 ? { ...run, bold: true } : run);
@@ -71,7 +79,7 @@ function buildWordDocument(blocks = [], publication = null) {
   if (!children.length) children.push(new Paragraph(''));
   if(p){
     const front=[];
-    const centered=(text,size,bold=false,color='252A34',before=0,after=200)=>new Paragraph({alignment:AlignmentType.CENTER,spacing:{before,after},children:[new TextRun({text,size,bold,color,font:WORD_FONT})]});
+    const centered=(text,size,bold=false,color='252A34',before=0,after=200)=>new Paragraph({alignment:AlignmentType.CENTER,spacing:{before,after},children:[new TextRun({text,size,bold,color,font:WORD_TEXT_FONTS})]});
     if(p.cover){
       if(p.logoPng){const bytes=Buffer.from(p.logoPng,'base64');if(bytes.length<24||!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('封面 Logo PNG 格式无效');const w=bytes.readUInt32BE(16),h=bytes.readUInt32BE(20);if(!w||!h||w>4096||h>4096)throw Error('封面 Logo 尺寸无效');const ratio=Math.min(1,180/w,90/h);front.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{before:1200,after:300},children:[new ImageRun({type:'png',data:bytes,transformation:{width:Math.max(1,Math.round(w*ratio)),height:Math.max(1,Math.round(h*ratio))}})]}));}
       if(p.organization)front.push(centered(p.organization,24,false,'64748B',p.logoPng?0:1800));
@@ -87,21 +95,20 @@ function buildWordDocument(blocks = [], publication = null) {
     if(p.cover||p.toc&&headings.length)front.push(new Paragraph({pageBreakBefore:true,spacing:{after:0},children:[new TextRun('')]}));
     children.unshift(...front);
   }
-  const page=geometry?{size:{width:Math.min(geometry.widthTwips,geometry.heightTwips),height:Math.max(geometry.widthTwips,geometry.heightTwips),orientation:p.orientation==='landscape'?PageOrientation.LANDSCAPE:PageOrientation.PORTRAIT},margin:{top:geometry.marginTwips,right:geometry.marginTwips,bottom:geometry.marginTwips,left:geometry.marginTwips,header:Math.round(geometry.marginTwips*.48),footer:Math.round(geometry.marginTwips*.48)}}:{size:{width:11906,height:16838},margin:{top:1440,right:1440,bottom:1440,left:1440,header:708,footer:708}};
+  const page=geometry?{size:{width:Math.min(geometry.widthTwips,geometry.heightTwips),height:Math.max(geometry.widthTwips,geometry.heightTwips),orientation:orientation==='landscape'?PageOrientation.LANDSCAPE:PageOrientation.PORTRAIT},margin:{top:geometry.marginTwips,right:geometry.marginTwips,bottom:geometry.marginTwips,left:geometry.marginTwips,header:Math.round(geometry.marginTwips*.48),footer:Math.round(geometry.marginTwips*.48)}}:{size:{width:11906,height:16838},margin:{top:1440,right:1440,bottom:1440,left:1440,header:708,footer:708}};
   const section={properties:{page},children};
   if(p?.header)section.headers={default:new Header({children:[new Paragraph({children:[new TextRun({text:p.header,size:18,color:'64748B'})]})]})};
   if(p&&(p.footer||p.pageNumbers))section.footers={default:new Footer({children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[...(p.footer?[new TextRun({text:p.footer+'   ',size:18,color:'64748B'})]:[]),...(p.pageNumbers?[new TextRun({children:[PageNumber.CURRENT],size:18,color:'64748B'}),new TextRun({text:' / ',size:18}),new TextRun({children:[PageNumber.TOTAL_PAGES],size:18,color:'64748B'})]:[])]})]})};
   return new Document({
     styles: {
       default: {
-        document: { run: { font: WORD_FONT, size: p?p.fontPt*2:22, color: '252A34' }, paragraph: { spacing: { after: 120, line: p?Math.round(240*p.lineHeight):276 } } },
+        document: { run: { font: WORD_TEXT_FONTS, size: p?p.fontPt*2:22, color: '252A34' }, paragraph: { spacing: { after: 120, line: p?Math.round(240*p.lineHeight):276 } } },
+        // Override the built-ins here instead of writing duplicate Heading IDs.
+        heading1: { run: { font: WORD_TEXT_FONTS, size: headingSizes[0], bold: true, color: accent }, paragraph: { spacing: { before: 320, after: 160 }, keepNext: true } },
+        heading2: { run: { font: WORD_TEXT_FONTS, size: headingSizes[1], bold: true, color: accent }, paragraph: { spacing: { before: 240, after: 120 }, keepNext: true } },
+        heading3: { run: { font: WORD_TEXT_FONTS, size: headingSizes[2], bold: true, color: p?accent:'1F4D78' }, paragraph: { spacing: { before: 160, after: 80 }, keepNext: true } },
+        ...(p?Object.fromEntries([4,5,6].map(level=>['heading'+level,{run:{font:WORD_TEXT_FONTS,size:Math.round(p.fontPt*(level===4?2.2:2)),bold:true,color:accent},paragraph:{outlineLevel:level-1,spacing:{before:120,after:80},keepNext:true}}])):{}),
       },
-      paragraphStyles: [
-        { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: WORD_FONT, size: headingSizes[0], bold: true, color: accent }, paragraph: { spacing: { before: 320, after: 160 }, keepNext: true } },
-        { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: WORD_FONT, size: headingSizes[1], bold: true, color: accent }, paragraph: { spacing: { before: 240, after: 120 }, keepNext: true } },
-        { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: WORD_FONT, size: headingSizes[2], bold: true, color: p?accent:'1F4D78' }, paragraph: { spacing: { before: 160, after: 80 }, keepNext: true } },
-        ...(p?[4,5,6].map(level=>({id:'Heading'+level,name:'Heading '+level,basedOn:'Normal',next:'Normal',quickFormat:true,run:{font:WORD_FONT,size:Math.round(p.fontPt*(level===4?2.2:2)),bold:true,color:accent},paragraph:{outlineLevel:level-1,spacing:{before:120,after:80},keepNext:true}})):[]),
-      ],
     },
     numbering: { config: [
       { reference: 'qingyue-numbering', levels: [0, 1, 2, 3].map((level) => ({
@@ -147,12 +154,21 @@ async function readDocx(filePath) {
   return {...officeStats(resolved,stats),revision:digest(buffer),html:result.value,warnings:result.messages.map(message=>message.message)};
 }
 
-async function writeDocx(filePath,blocks,settings,expectedRevision) {
+async function writeDocx(filePath,blocks,settings,expectedRevision,pageLayout) {
   const resolved = path.resolve(filePath);
-  let publication=null;
-  if(settings!==undefined){const spec=await import('./studio-publication.mjs');const p=spec.normalizePublication(settings);publication={settings:p,geometry:spec.publicationGeometry(p),accent:spec.PUBLICATION_COLORS[p.accent].slice(1).toUpperCase()};}
+  let publication=null,paper=null;
+  if(settings!==undefined||pageLayout!==undefined){
+    const spec=await import('./studio-publication.mjs');
+    if(settings!==undefined){
+      const p=spec.normalizePublication(settings);
+      publication={settings:p,geometry:spec.publicationGeometry(p),accent:spec.PUBLICATION_COLORS[p.accent].slice(1).toUpperCase()};
+    }else{
+      const p=spec.normalizePublication({...spec.PUBLICATION_PRESETS.minimal,title:'页面排版',paper:pageLayout?.paper,orientation:pageLayout?.orientation,marginMm:pageLayout?.marginMm});
+      paper={geometry:spec.publicationGeometry(p),orientation:p.orientation};
+    }
+  }
   if(!Array.isArray(blocks)||blocks.length>10000||Buffer.byteLength(JSON.stringify(blocks))>48*1024*1024)throw Error('Word 导出规模超限');
-  const buffer=await Packer.toBuffer(buildWordDocument(blocks,publication));
+  const buffer=await Packer.toBuffer(buildWordDocument(blocks,publication,paper));
   if(buffer.length>25*1024*1024)throw Error('Word 导出超过25 MiB');
   return writeVersioned(resolved,buffer,expectedRevision);
 }
@@ -166,6 +182,18 @@ async function readXlsx(filePath) {
   const sheets=workbook.worksheets.map(worksheet=>{
     const rowCount = Math.min(Math.max(worksheet.rowCount, 1), 500);
     const columnCount = Math.min(Math.max(worksheet.columnCount, 1), 100);
+    const truncated=worksheet.rowCount>rowCount||worksheet.columnCount>columnCount;
+    let chartDataTruncated=false;
+    // A styled but empty far-away cell extends Excel's display dimensions.
+    // Keep the worksheet display cap, but don't mistake styles for omitted data.
+    if(truncated)worksheet.eachRow(row=>{
+      if(chartDataTruncated)return;
+      row.eachCell((cell,column)=>{
+        if(chartDataTruncated||row.number<=rowCount&&column<=columnCount)return;
+        const value=cell.value;
+        if(value!==null&&value!==undefined&&(typeof value!=='string'||value.trim()))chartDataTruncated=true;
+      });
+    });
     const rows = [];
     for (let row = 1; row <= rowCount; row += 1) {
       const cells = [];
@@ -173,7 +201,16 @@ async function readXlsx(filePath) {
         const cell = worksheet.getCell(row, column);
         const fg = cell.fill?.fgColor?.argb;
         const color = cell.font?.color?.argb;
-        cells.push({ value: excelCellText(cell.value), style: {
+        const data=cell.value;
+        const isFormula=cell.type===ExcelJS.ValueType.Formula;
+        // ExcelJS omits zero/false on cell.value's formula copy, but cell.result retains them.
+        const result=isFormula?cell.result:undefined;
+        // Preserve the expression for the workbook editor. Charts can consume a saved
+        // result, but must never execute Excel formulas or guess missing results.
+        const cachedFormulaResult=(result instanceof Date&&Number.isFinite(result.getTime())
+          ||typeof result==='number'&&Number.isFinite(result)
+          ||typeof result==='string'||typeof result==='boolean')?excelCellText(result):null;
+        cells.push({ value: excelCellText(data), ...(isFormula?{cachedFormulaResult}:{}), style: {
           bold: Boolean(cell.font?.bold), italic: Boolean(cell.font?.italic), align: cell.alignment?.horizontal || '',
           fill: fg && fg.length >= 6 ? `#${fg.slice(-6)}` : '', color: color && color.length >= 6 ? `#${color.slice(-6)}` : '',
         } });
@@ -182,7 +219,7 @@ async function readXlsx(filePath) {
     }
     return {
       name: worksheet.name, rowCount, columnCount,
-      truncated: worksheet.rowCount > rowCount || worksheet.columnCount > columnCount,
+      truncated, ...(truncated?{chartDataTruncated}:{}),
       widths: Array.from({ length: columnCount }, (_unused, index) => Math.min(36, Math.max(8, worksheet.getColumn(index + 1).width || 12))), rows,
     };
   });

@@ -1,6 +1,8 @@
+import {MAX_MERMAID_BLOCKS,validateMermaidSource} from '../renderer/diagram-guard.mjs';
 import {chartOption,calculatorSpec,parseRichJson} from '../renderer/rich-spec.mjs';
 const kinds=new Set(['echarts','graph','dashboard','qingyue-ui','svg','mermaid']);
 const normal=s=>s.replace(/\r\n?/g,'\n');
+const byLocation=(a,b)=>a.line-b.line||Number(b.severity==='error')-Number(a.severity==='error');
 const err=e=>e instanceof Error?e.message:String(e);
 const closed=(lines,t)=>{const [a,b]=t.map||[];if(a===undefined||b===undefined||b-a<2)return false;const open=lines[a]?.match(/^[ \t>]*(\x60{3,}|~{3,})/),end=lines[b-1]?.match(/^[ \t>]*(\x60{3,}|~{3,})[ \t]*$/);return !!(open&&end&&open[1][0]===end[1][0]&&end[1].length>=open[1].length);};
 function href(token,key){return token.attrGet?.(key)??token.attrs?.find(pair=>pair[0]===key)?.[1]??'';}
@@ -72,5 +74,34 @@ export function checkPublication(source,tokens,{assetIds=[],validateSvg}={}){
     }
   }
   if(!headingCount&&source.trim())add('warning','no-heading',1,'正文没有 Markdown 标题，无法生成目录');
-  return issues.sort((a,b)=>a.line-b.line||(a.severity==='error'?-1:1));
+  return issues.sort(byLocation);
+}
+
+// Use precisely the same input guard and cap as the actual renderer. The caller
+// supplies a local syntax parser; checking never renders or fetches resources.
+export async function checkPublicationMermaid(tokens,canParse,isCurrent=()=>true){
+ const findings=[];let count=0;
+ for(const token of tokens){
+  if(token.type!=='fence'||token.info?.trim().split(/\s+/)[0]!=='mermaid')continue;
+  if(!isCurrent())throw Error('正文已变化，请重新检查。');
+  const line=(token.map?.[0]??0)+1;
+  if(++count>MAX_MERMAID_BLOCKS){
+   findings.push({severity:'error',code:'mermaid-limit',line,message:'Mermaid 图表超过每篇 '+MAX_MERMAID_BLOCKS+' 个的渲染上限。'});
+   break;
+  }
+  let guarded;
+  try{guarded=validateMermaidSource(token.content);}
+  catch(error){
+   findings.push({severity:'error',code:'mermaid-config',line,message:err(error)});
+   continue;
+  }
+  const valid=await canParse(guarded);
+  if(!isCurrent())throw Error('正文已变化，请重新检查。');
+  if(!valid)findings.push({severity:'error',code:'mermaid-syntax',line,message:'Mermaid 图表语法无效，当前文档无法正常渲染此图。'});
+ }
+ return findings;
+}
+export function combinePublicationIssues(structural,mermaid){
+ const issues=[...structural,...mermaid];
+ return [...issues.filter(x=>x.severity==='error'),...issues.filter(x=>x.severity!=='error')].slice(0,200).sort(byLocation);
 }

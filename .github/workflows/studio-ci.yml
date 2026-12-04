@@ -1,7 +1,9 @@
 name: Studio development verification
 on:
   push:
-    branches: ['studio/0.1.0', 'studio/0.2.0-creation-experience', 'studio/unified-workspace-v1']
+    branches: ['main']
+  pull_request:
+    branches: ['main']
   workflow_dispatch:
 permissions:
   contents: read
@@ -175,6 +177,10 @@ jobs:
         run: pnpm exec electron tests/studio-scenes-smoke.cjs
         env:
           QINGYUE_EDITION: lite
+      - name: Studio AI authoring regression (isolated, local fixture)
+        run: pnpm exec electron scripts/verify-studio-ai-authoring.cjs
+      - name: Studio AI target references (isolated, local fixture)
+        run: pnpm exec electron scripts/verify-studio-ai-references.cjs
       - run: pnpm run build:tauri
       - name: Verify edition bundle isolation
         run: node scripts/verify-studio-isolation.cjs

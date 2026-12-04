@@ -1,9 +1,10 @@
+import {documentTableRows} from './document-pagination';
 import {visualTextTargets,applyVisualTextEdit,type VisualParse,type VisualTarget,type InlineMark,type InlineRun} from './visual-text.mjs';
 import './studio.css';
 
 export type VisualController={flush:()=>boolean;dispose:()=>void;contains:(target:Node|null)=>boolean;editing:()=>boolean;start:(key:string,offset?:number)=>boolean};
 function element(tag:string,className?:string,text?:string){const el=document.createElement(tag);if(className)el.className=className;if(text!==undefined)el.textContent=text;return el;}
-const labelFor:Record<VisualTarget['kind'],string>={heading:'标题',paragraph:'正文',list:'列表项',cell:'单元格',image:'图片说明'};
+const labelFor:Record<VisualTarget['kind'],string>={heading:'标题',paragraph:'正文',list:'列表项',cell:'单元格',image:'图片说明',quote:'引用',task:'待办文字'};
 function renderRuns(host:HTMLElement,runs:InlineRun[]){
   for(const run of runs){
     let child:Node=document.createTextNode(run.text);
@@ -60,7 +61,7 @@ export function mountStudioVisualEditor(root:HTMLElement,options:{source:string;
     const controls=element('span','studio-visual-controls'),field=element('span','studio-visual-field'),status=element('span','studio-visual-status','点击其他内容自动应用 · Esc 取消');
     status.setAttribute('role','status');field.contentEditable='true';field.setAttribute('role','textbox');field.setAttribute('aria-label','可视化'+labelFor[target.kind]);field.spellcheck=false;
     renderRuns(field,target.runs);
-    if(target.kind!=='image'){
+    if(!['image','task'].includes(target.kind)){
       for(const [cmd,text,title] of [['bold','B','粗体'],['italic','I','斜体'],['strikeThrough','S','删除线'],['removeFormat','清除','清除格式']]){
         const button=document.createElement('button');button.type='button';button.className='studio-visual-format';button.textContent=text;button.title=title;button.setAttribute('aria-label',title);
         button.addEventListener('mousedown',event=>event.preventDefault());
@@ -97,19 +98,31 @@ export function mountStudioVisualEditor(root:HTMLElement,options:{source:string;
       selection.removeAllRanges();selection.addRange(range);
     }
   }
+  const tableRows=new Map<number,HTMLTableRowElement[]>();
   for(const target of targets){
     let host:HTMLElement|null=null;
     if(target.kind==='cell'){
-      const table=root.querySelector<HTMLTableElement>('table[data-qy-line="'+target.line+'"]');
-      const rows=table?.querySelectorAll<HTMLTableRowElement>(':scope > thead > tr,:scope > tbody > tr');
+      const rows=tableRows.get(target.line)??documentTableRows(root,target.line);
+      tableRows.set(target.line,rows);
       host=rows?.[target.row??-1]?.cells[target.column??-1]||null;
     }else{
-      const tags=target.kind==='heading'?'h1,h2,h3,h4,h5,h6':target.kind==='list'?'li':'p';
+      const tags=target.kind==='heading'?'h1,h2,h3,h4,h5,h6':target.kind==='list'||target.kind==='task'?'li':'p';
       for(const item of root.querySelectorAll<HTMLElement>(tags)){
         if(Number(item.dataset.qyLine)===target.line){host=item;break;}
       }
     }
     if(!host||host.closest('.qy-rich-block,.mermaid-diagram,.footnotes')||host.querySelector('.studio-visual-trigger'))continue;
+    if(target.kind==='task'){
+      const input=host.querySelector<HTMLInputElement>('input.task-list-item-checkbox'),label=host.querySelector<HTMLElement>('label.task-list-item-label');
+      if(!input||!label)continue;
+      const toggle=()=>{
+        if(!flush()||!options.isCurrent()){input.checked=!!target.checked;return;}
+        try{options.apply({...target,toggle:input.checked},target.runs);}
+        catch(error){input.checked=!!target.checked;options.report(String(error),true);}
+      };
+      input.addEventListener('change',toggle);unbind.push(()=>input.removeEventListener('change',toggle));
+      host=label;
+    }
     if(target.kind==='image'&&!host.querySelector('img'))continue;
     if(target.kind!=='image'){
       if(host.querySelector('a:not(.header-anchor),img,input,button,.katex,svg,math,ul,ol,table,pre'))continue;

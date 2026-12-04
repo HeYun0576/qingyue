@@ -41,6 +41,7 @@ interface DocxFile extends OfficeFileBase {
 
 interface ExcelCellData {
   value: string;
+  cachedFormulaResult?: string | null;
   style: { bold: boolean; italic: boolean; align: string; fill: string; color: string };
 }
 
@@ -49,6 +50,7 @@ interface ExcelSheetData {
   rowCount: number;
   columnCount: number;
   truncated: boolean;
+  chartDataTruncated?: boolean;
   widths: number[];
   rows: ExcelCellData[][];
 }
@@ -58,6 +60,26 @@ interface XlsxFile extends OfficeFileBase {
 }
 
 interface StudioAssetRecord { id:string; name:string; mimeType:string; size:number; createdAt:number; }
+interface StudioAiProfile {
+  id: string;
+  name: string;
+  mode: 'local' | 'cloud';
+  baseUrl: string;
+  model: string;
+  hasKey: boolean;
+  keyStorage: 'none' | 'session' | 'secure';
+  keyByteLength?: number;
+}
+interface StudioAiProfileInput {
+  id?: string;
+  name: string;
+  mode: StudioAiProfile['mode'];
+  baseUrl: string;
+  model: string;
+  apiKey?: string;
+  clearKey?: boolean;
+}
+interface StudioAiProgress {requestId:string;phase:'connecting'|'receiving'|'retrying';}
 interface Window {
   qingyue: {
     takeStartupFiles(): Promise<string[]>;
@@ -65,7 +87,16 @@ interface Window {
     archiveSession(): Promise<boolean>;
     loadArchivedSession(): Promise<unknown>;
     openDialog(): Promise<string | null>;
+    openChartDataDialog?(): Promise<string | null>;
     openImageDialog(): Promise<string | null>;
+    studioAiListProfiles?(): Promise<StudioAiProfile[]>;
+    studioAiSaveProfile?(input:StudioAiProfileInput): Promise<StudioAiProfile>;
+    studioAiDeleteProfile?(id:string): Promise<boolean>;
+    studioAiDiscoverModels?(input:Pick<StudioAiProfileInput,'id'|'mode'|'baseUrl'|'apiKey'>): Promise<string[]>;
+    studioAiTestProfile?(id:string): Promise<{ok:true}>;
+    studioAiRun?(input:{profileId:string;requestId:string}&({intent:{prompt:string};context?:never;chat?:never;meeting?:never}|{context:unknown;chat?:never;meeting?:never;intent?:never}|{chat:{prompt:string;history:{role:'user'|'assistant';content:string}[]};context?:never;meeting?:never;intent?:never}|{meeting:{prompt:string};context?:never;chat?:never;intent?:never})): Promise<unknown>;
+    studioAiCancel?(requestId:string): Promise<boolean>;
+    onStudioAiProgress?(callback:(progress:StudioAiProgress)=>void):()=>void;
     listStudioAssets(): Promise<StudioAssetRecord[]>;
     importStudioAsset(filePath:string): Promise<StudioAssetRecord>;
     readStudioAsset(id:string): Promise<{id:string;name:string;mimeType:string;size:number;bytes:Uint8Array}>;
@@ -83,7 +114,7 @@ interface Window {
     readDocumentImage(payload: { documentPath: string; reference: string }): Promise<Uint8Array>;
     attachFile(payload: { source: string; documentPath: string }): Promise<{ path: string; name: string; relative: string }>;
     readDocx(filePath: string): Promise<DocxFile>;
-    writeDocx(payload: { path: string; blocks: unknown[]; expectedRevision?:string; publication?: import('../electron/studio-publication.mjs').PublicationSettings }): Promise<OfficeFileBase>;
+    writeDocx(payload: { path: string; blocks: unknown[]; expectedRevision?:string; pageLayout?: import('./studio/pagination-plan.mjs').PagePreferences; publication?: import('../electron/studio-publication.mjs').PublicationSettings }): Promise<OfficeFileBase>;
     readXlsx(filePath: string): Promise<XlsxFile>;
     writeXlsx(payload: { path: string; sourcePath: string; expectedRevision?:string; changes: Array<{ sheetName: string; row: number; column: number; value: string }> }): Promise<OfficeFileBase>;
     loadTree(root: string): Promise<{ root: string; items: Array<{ type: 'file' | 'directory'; name: string; path: string; relative: string; depth: number }>; truncated: boolean }>;
@@ -100,6 +131,9 @@ interface Window {
     openExternal(url: string): Promise<void>;
     setFullscreen(enabled: boolean): Promise<void>;
     getFullscreen(): Promise<boolean>;
+    getStudioTray?(): Promise<{supported:boolean;enabled:boolean}>;
+    setStudioTray?(enabled:boolean): Promise<{supported:boolean;enabled:boolean}>;
+    quitStudio?(): Promise<void>;
     setDirty(dirty: boolean): void;
     respondToClose(allow: boolean): void;
     getAssociationStatus(): Promise<AssociationStatus>;

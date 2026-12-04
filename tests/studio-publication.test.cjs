@@ -24,3 +24,20 @@ test('professional Word publication produces cover, outline, page geometry and h
     assert.match(header,/页眉/);assert.match(footer,/页脚/);assert.match(footer,/PAGE/);
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test('standard Word page layout uses paper geometry without adding publication content',async()=>{
+  const {writeDocx,readDocx}=require('../electron/office.cjs');
+  const JSZip=require(require.resolve('jszip',{paths:[path.dirname(require.resolve('exceljs'))]}));
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'qy-layout-word-'));
+  try{
+    const dest=path.join(dir,'layout.docx');
+    const content=[{type:'heading',level:1,runs:[{text:'仅保留原文标题'}]},{type:'paragraph',runs:[{text:'正文继续可编辑'}]}];
+    await writeDocx(dest,content,undefined,undefined,{paper:'Letter',orientation:'landscape',marginMm:25});
+    const result=await readDocx(dest);assert.match(result.html,/仅保留原文标题/);assert.match(result.html,/正文继续可编辑/);assert.doesNotMatch(result.html,/页面排版|目录/);
+    const zip=await JSZip.loadAsync(await fs.readFile(dest));const xml=await zip.file('word/document.xml').async('string');
+    assert.match(xml,/<w:pgSz w:w="15840" w:h="12240" w:orient="landscape"\/>/);
+    assert.match(xml,/<w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417"/);
+    assert.ok(!Object.keys(zip.files).some(name=>/^word\/(?:header|footer)\d+\.xml$/.test(name)));
+    await assert.rejects(writeDocx(path.join(dir,'bad.docx'),content,undefined,undefined,{paper:'A4',orientation:'portrait',marginMm:0}),/页边距/);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

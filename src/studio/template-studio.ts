@@ -1,5 +1,7 @@
 import { DOCUMENT_TEMPLATES, BLOCK_TEMPLATES, TEMPLATE_CATEGORIES, scanDocument, composeTemplateBlocks, type DocumentTemplate, type BlockTemplate, type ParseDocument } from './document-layout.mjs';
 import { renderRichBlocks, disposeRichBlocks } from '../renderer/rich-renderer';
+import {refreshWorkspaceSnippet} from './workspace-blocks.mjs';
+import {splitEmbeddedAssets,serializeEmbeddedAssets} from '../../electron/embedded-assets.mjs';
 import './studio.css';
 
 type TemplateRecord=DocumentTemplate;
@@ -21,6 +23,29 @@ function readCustom():TemplateRecord[]{
  try{const raw=localStorage.getItem(STORE_KEY);if(!raw||raw.length>5*1024*1024)return [];const parsed=JSON.parse(raw);if(!Array.isArray(parsed))return [];
  return parsed.filter(item=>item&&typeof item.id==='string'&&item.id.startsWith('custom-')&&typeof item.name==='string'&&typeof item.category==='string'&&typeof item.description==='string'&&typeof item.body==='string'&&new TextEncoder().encode(item.body).length<=MAX_BODY).slice(0,MAX_CUSTOM).map(item=>({...item,structure:Array.isArray(item.structure)?item.structure.filter((value:unknown)=>typeof value==='string'):[],tags:Array.isArray(item.tags)?item.tags.filter((value:unknown)=>typeof value==='string'):[]}));
  }catch{return [];}
+}
+export function mountTemplateSidebar(host:HTMLElement,use:(item:TemplateRecord)=>void,insert:(body:string,name:string)=>void,drag:(e:DragEvent,value:string,name:string)=>void,end:()=>void,manage:()=>void){
+ const filters=document.createElement('div');filters.className='studio-gallery-filters';
+ const select=document.createElement('select'),search=document.createElement('input');
+ select.setAttribute('aria-label','模板分类');search.type='search';search.placeholder='搜索模板';search.setAttribute('aria-label','搜索模板');
+ for(const category of ['全部',...TEMPLATE_CATEGORIES.filter(c=>c!=='全部'),'我的模板'])select.add(new Option(category,category));
+ const list=document.createElement('div');list.className='studio-sidebar-tiles';const status=document.createElement('small');status.setAttribute('role','status');
+ const manageButton=document.createElement('button');manageButton.type='button';manageButton.className='button ghost';manageButton.textContent='管理我的模板';manageButton.onclick=manage;
+ filters.append(select,search);host.append(filters,status,list,manageButton);
+ const render=()=>{
+  const q=search.value.trim().toLocaleLowerCase(),category=select.value;
+  const entries=[...DOCUMENT_TEMPLATES,...readCustom()].filter(t=>(category==='全部'||(category==='我的模板'?t.id.startsWith('custom-'):t.category===category))&&(t.name+' '+t.description+' '+(t.tags||[]).join(' ')).toLocaleLowerCase().includes(q));
+  list.replaceChildren();status.textContent=entries.length?entries.length+' 份文档模板':'没有匹配模板';
+  for(const item of entries){
+   const card=document.createElement('article');card.draggable=true;card.dataset.sidebarTemplate=item.id;
+   const title=document.createElement('strong'),text=document.createElement('p'),outline=document.createElement('small');title.textContent=item.name;text.textContent=item.description;outline.textContent=(item.structure||[]).slice(0,4).join(' · ');
+   const actions=document.createElement('div'),apply=document.createElement('button'),make=document.createElement('button');
+   apply.type=make.type='button';apply.className='button ghost';make.className='button primary';apply.textContent='插入正文';make.textContent='新建文档';apply.onclick=()=>insert(item.body,item.name);make.onclick=()=>use(item);
+   actions.append(apply,make);card.append(title,text,outline,actions);list.append(card);
+   card.ondragstart=e=>{if((e.target as HTMLElement).closest('button')){e.preventDefault();return;}drag(e,item.body,item.name);};card.ondragend=end;
+  }
+ };
+ select.onchange=search.oninput=render;render();
 }
 export function mountTemplateStudio(host:HTMLElement,options:Options):()=>void{
  host.innerHTML='<div class="studio-template-studio">'+
@@ -102,7 +127,9 @@ export function mountTemplateStudio(host:HTMLElement,options:Options):()=>void{
    const handle=document.createElement('span');handle.className='studio-template-drag-handle';handle.textContent='⠿';handle.title='拖动排序';
    const select=document.createElement('button');select.type='button';select.className='studio-template-block-select';const title=document.createElement('strong');title.textContent=block.name;const desc=document.createElement('span');desc.textContent=block.category+' · '+block.body.trim().split('\n')[0].slice(0,48);select.append(title,desc);select.addEventListener('click',()=>{selectedId=block.id;renderStructure();renderBlockEditor();});
    const actions=document.createElement('div');actions.className='studio-template-block-controls';
-   [['↑',()=>moveBlock(index,Math.max(0,index-1)),index===0],['↓',()=>moveBlock(index,Math.min(blocks.length-1,index+1)),index===blocks.length-1],['×',()=>removeBlock(block.id),false]].forEach(([label,action,disabled])=>{const button=document.createElement('button');button.type='button';button.textContent=String(label);button.disabled=Boolean(disabled);button.addEventListener('click',action as ()=>void);actions.append(button);});
+   for(const [glyph,label,action,disabled] of [['↑','上移模块',()=>moveBlock(index,Math.max(0,index-1)),index===0],['↓','下移模块',()=>moveBlock(index,Math.min(blocks.length-1,index+1)),index===blocks.length-1],['⧉','复制模块',()=>copyBlock(index),false],['×','删除模块',()=>removeBlock(block.id),false]] as const){
+    const button=document.createElement('button');button.type='button';button.textContent=glyph;button.title=label;button.setAttribute('aria-label',label);button.disabled=disabled;button.addEventListener('click',action);actions.append(button);
+   }
    card.append(handle,select,actions);card.addEventListener('dragstart',event=>{event.dataTransfer?.setData('application/x-qy-template-block',block.id);if(event.dataTransfer)event.dataTransfer.effectAllowed='move';});card.addEventListener('dragover',event=>{event.preventDefault();card.classList.add('drop-target');});card.addEventListener('dragleave',()=>card.classList.remove('drop-target'));card.addEventListener('drop',event=>{event.preventDefault();event.stopPropagation();card.classList.remove('drop-target');const moduleId=event.dataTransfer?.getData('application/x-qy-template-module'),blockId=event.dataTransfer?.getData('application/x-qy-template-block');if(moduleId)addModule(moduleId,index);else if(blockId)moveBlockById(blockId,index);});root.append(card);
   });
   if(!blocks.length){const empty=document.createElement('div');empty.className='studio-template-empty';empty.textContent='从左侧拖入标准模块，开始搭建文档结构。';root.append(empty);}
@@ -121,6 +148,18 @@ export function mountTemplateStudio(host:HTMLElement,options:Options):()=>void{
  }
  function scheduleBuilderPreview(){window.clearTimeout(builderTimer);builderTimer=window.setTimeout(()=>{if(!disposed)renderBuilderPreview();},220);}
  function addModule(id:string,index=blocks.length){const item=BLOCK_TEMPLATES.find(block=>block.id===id);if(!item)return;const block={id:uid(),name:item.name,category:item.category,description:item.description,body:item.body};blocks.splice(Math.max(0,Math.min(index,blocks.length)),0,block);selectedId=block.id;markDirty();renderStructure();renderBlockEditor();renderBuilderPreview();}
+ function copyBlock(index:number){
+  const item=blocks[index];if(!item)return;
+  try{
+   const {body,assets}=splitEmbeddedAssets(item.body);
+   // Independent local identifiers let both copies reopen as native scenes.
+   const raw=refreshWorkspaceSnippet(body.replace(/\r\n?/g,'\n'),source=>options.parse(serializeEmbeddedAssets(source,assets)),()=>crypto.randomUUID().replaceAll('-',''));
+   const block={...item,id:uid(),body:serializeEmbeddedAssets(raw,assets)};
+   const next=[...blocks];next.splice(index+1,0,block);
+   if(new TextEncoder().encode(fullBody(next)).length>MAX_BODY)throw Error('模板内容超过 1 MiB');
+   blocks=next;selectedId=block.id;markDirty();renderStructure();renderBlockEditor();renderBuilderPreview();
+  }catch(error){window.alert(String(error));}
+ }
  function moveBlock(from:number,to:number){if(from===to||!blocks[from])return;const [item]=blocks.splice(from,1);blocks.splice(Math.max(0,Math.min(to,blocks.length)),0,item);selectedId=item.id;markDirty();renderStructure();renderBlockEditor();renderBuilderPreview();}
  function moveBlockById(id:string,to:number){const from=blocks.findIndex(block=>block.id===id);if(from>=0)moveBlock(from,to);}
  function removeBlock(id:string){const index=blocks.findIndex(block=>block.id===id);if(index<0)return;blocks.splice(index,1);selectedId=blocks[Math.min(index,blocks.length-1)]?.id||null;markDirty();renderStructure();renderBlockEditor();renderBuilderPreview();}

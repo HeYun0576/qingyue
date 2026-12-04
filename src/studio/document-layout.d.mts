@@ -2,8 +2,8 @@ export type LayoutToken={level:number;type:string;map:number[]|null;info:string}
 export type ParseDocument=(source:string)=>readonly LayoutToken[];
 export type DocumentCard={start:number;end:number;raw:string;kind:string;info:string;line:number;movable:boolean;label:string};
 export type LayoutOperation={type:'move';index:number;to:number}|{type:'replace';index:number;snippet:string}|{type:'delete';index:number}|{type:'insert';index:number|null;snippet:string};
-export function scanDocument(source:string,parse:ParseDocument):DocumentCard[];
-export function arrangeDocument(source:string,parse:ParseDocument,operation:LayoutOperation):{source:string;selected:number};
+export function scanDocument(source:string,parse:ParseDocument,options?:{scope?:'arranger'|'workspace';tokens?:readonly LayoutToken[]}):DocumentCard[];
+export function arrangeDocument(source:string,parse:ParseDocument,operation:LayoutOperation,options?:{scope?:'arranger'|'workspace'}):{source:string;selected:number};
 export function composeTemplateBlocks(blocks:readonly {body:string}[]):string;
 export type DocumentTemplate={id:string;name:string;category:string;description:string;body:string;structure?:string[];tags?:string[]};
 export type BlockTemplate={id:string;name:string;category:string;description:string;body:string};

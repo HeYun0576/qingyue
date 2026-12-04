@@ -6,7 +6,7 @@ type HighlightRegistry = {set(name:string,value:HighlightInstance):void;delete(n
 const registry=()=> (CSS as unknown as {highlights:HighlightRegistry}).highlights;
 const HighlightCtor=()=> (window as unknown as {Highlight:new (...ranges:Range[])=>HighlightInstance}).Highlight;
 let paintedRanges:RangeHit[]|null=null;
-const excluded='script,style,button,input,textarea,select,option,[hidden],.header-anchor,.copy-code,.katex-mathml,.qy-chart-canvas,svg,.qy-rich-export,pre code.language-mermaid,pre code.language-echarts,pre code.language-graph,pre code.language-svg,pre code.language-dashboard,pre code.language-qingyue-ui';
+const excluded='script,style,button,input,textarea,select,option,[hidden],.header-anchor,.copy-code,.katex-mathml,.qy-chart-canvas,svg,.qy-rich-export,.studio-table-repeated-header,pre code.language-mermaid,pre code.language-echarts,pre code.language-graph,pre code.language-svg,pre code.language-dashboard,pre code.language-qingyue-ui';
 const block='p,li,td,th,pre,h1,h2,h3,h4,h5,h6,blockquote,div,section,figcaption,dt,dd,summary,article';
 type Segment={node:Text;start:number;end:number};
 export type RangeHit={range:Range;line:number|null};

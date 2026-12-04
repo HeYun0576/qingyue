@@ -1,3 +1,4 @@
+import {normalizeExportPageBreaks,exportPageBreakCss} from '../renderer/export-page-breaks';
 import {normalizePublication,publicationStyle,publicationGeometry,headingNumbers,PUBLICATION_PRESETS,PUBLICATION_COLORS,escapePublicationText,type PublicationSettings,type PublicationStyle} from '../../electron/studio-publication.mjs';
 import {rasterizeVisual} from '../renderer/export-images';
 import {prepareImage} from '../assets/images';
@@ -65,6 +66,7 @@ export async function preparePublicationSnapshot(fragment:DocumentFragment,rende
     root.querySelectorAll<HTMLElement>('.qy-rich-error,.mermaid-error').forEach(e=>warn(e.textContent||'图表渲染失败'));
     const clone=root.cloneNode(true) as HTMLElement;
     clone.removeAttribute('class');
+    normalizeExportPageBreaks(clone);
     clone.querySelectorAll('.header-anchor,.copy-code,.audio-error').forEach(e=>e.remove());
     staticRichExport(clone);
     clone.querySelectorAll('.qy-calculator-input input,button,select,textarea').forEach(e=>e.remove());
@@ -143,7 +145,7 @@ export function buildPublication(snapshot:Snapshot,settings:PublicationSettings)
   outer.append(body);
   if(p.watermark)outer.append(node('div',p.watermark,'studio-publication-watermark'));
   const css=':root{color-scheme:light}*{box-sizing:border-box}body{margin:0;background:#edf0f4;color:#252a34;font-family:"Microsoft YaHei","Segoe UI",Arial,sans-serif;font-size:'+p.fontPt+'pt;line-height:'+p.lineHeight+'}.studio-publication-page{width:'+g.widthMm+'mm;max-width:100%;padding:'+p.marginMm+'mm;margin:0 auto;background:#fff;overflow-wrap:anywhere}h1,h2,h3,h4,h5,h6{color:'+accent+';line-height:1.3;break-after:avoid;page-break-after:avoid}h1{font-size:1.9em}h2{font-size:1.48em;border-bottom:1px solid #d7dce5;padding-bottom:.3em}h3{font-size:1.22em}p{margin:.7em 0;orphans:2;widows:2}.studio-publication-cover{min-height:'+Math.max(100,g.contentHeightMm-10)+'mm;display:flex;flex-direction:column;justify-content:center;break-after:page;page-break-after:always}.studio-publication-logo{width:auto;max-width:160px;max-height:80px;object-fit:contain;margin:0 0 1.2em!important}.studio-publication-watermark{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-28deg);font-size:44pt;font-weight:700;color:#64748b;opacity:.10;z-index:10;pointer-events:none;white-space:nowrap;max-width:90vw;overflow:hidden}.studio-publication-rule{width:52px;height:5px;background:'+accent+';margin:16px 0}.studio-publication-title{font-size:2.8em;margin:.3em 0;color:'+accent+'}.studio-publication-subtitle{font-size:1.35em;color:#475569;margin:0 0 2em}.studio-publication-organization,.studio-publication-meta{color:#64748b}.studio-publication-compact-title{font-size:1.7em;color:'+accent+';font-weight:700;border-bottom:2px solid '+accent+';padding-bottom:.6em;margin-bottom:1em}.studio-publication-toc{margin:0 0 2em;break-after:page;page-break-after:always}.studio-publication-toc a{display:block;color:#334155;text-decoration:none;padding:3px 0}.studio-toc-level-2{margin-left:1em}.studio-toc-level-3{margin-left:2em}.studio-toc-level-4,.studio-toc-level-5,.studio-toc-level-6{margin-left:3em}table{border-collapse:collapse;width:100%;table-layout:fixed;margin:1em 0}thead{display:table-header-group}tr{break-inside:avoid}th,td{border:1px solid #d6dde7;padding:.45em .6em;vertical-align:top;overflow-wrap:anywhere}th{background:#edf1f6;text-align:left}blockquote{margin:1em 0;border-left:3px solid '+accent+';padding:.4em 1em;background:#f4f6fa}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6fa;border:1px solid #e1e6ed;padding:12px;border-radius:5px}code{font-family:Consolas,monospace}img,svg{max-width:100%;height:auto;display:block;margin:auto}.qy-chart-canvas{width:100%;height:auto;overflow:visible}.qy-rich-block,.mermaid-diagram{padding:12px;border:1px solid #dfe5ec;border-radius:8px;margin:1em 0;break-inside:avoid}.qy-metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}.qy-metric{border:1px solid #e1e6ed;padding:9px;border-radius:5px}.qy-metric-label{display:block;color:#64748b;font-size:.85em}.qy-metric-value{display:block;font-size:1.35em}.qy-calculator-input{display:flex;justify-content:space-between;gap:12px}.studio-publication-caption{text-align:center;color:#475569;font-size:.9em;break-after:avoid}.studio-publication-notice,.qy-rich-error,.mermaid-error{color:#9a3412}a{color:'+accent+'}math{max-width:100%;overflow-wrap:anywhere}@page{size:'+p.paper+' '+p.orientation+';margin:'+p.marginMm+'mm}@media print{body{background:#fff}.studio-publication-page{width:auto;max-width:none;padding:0;margin:0}a{text-decoration:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}';
-  const html='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src data:; style-src &#39;unsafe-inline&#39;; font-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;"><title>'+esc(p.title)+'</title><style>'+css+'</style></head><body>'+outer.outerHTML+'</body></html>';
+  const html='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; img-src data:; style-src &#39;unsafe-inline&#39;; font-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;"><title>'+esc(p.title)+'</title><style>'+css+exportPageBreakCss+'</style></head><body>'+outer.outerHTML+'</body></html>';
   if(new TextEncoder().encode(html).length>48*1024*1024)throw Error('出版 HTML 超过 48 MiB，请拆分文档');
   return {html,body,headings,settings:p};
 }
@@ -153,7 +155,7 @@ const STORE='qingyue-studio-publication-styles-v1';
 function loadStyles():SavedStyle[]{
   try{const value:unknown=JSON.parse(localStorage.getItem(STORE)||'[]');if(!Array.isArray(value))return [];return value.slice(0,12).flatMap(v=>{try{if(typeof v?.name!=='string'||!v.name.trim()||v.name.length>50)return [];return [{name:v.name,style:publicationStyle(v.style)}];}catch{return [];}});}catch{return [];}
 }
-export function mountStudioPublisher(host:HTMLElement,options:{title:string;registerExit?:(guard:()=>('clean'|'dirty'|'busy'))=>void;preflight:()=>PublicationIssue[];locate:(line:number)=>void;prepare:()=>Promise<Snapshot>;deliver:(format:Delivery,output:ReturnType<typeof buildPublication>)=>Promise<boolean>}):()=>void{
+export function mountStudioPublisher(host:HTMLElement,options:{title:string;registerExit?:(guard:()=>('clean'|'dirty'|'busy'))=>void;preflight:()=>PublicationIssue[]|Promise<PublicationIssue[]>;locate:(line:number)=>void;prepare:()=>Promise<Snapshot>;deliver:(format:Delivery,output:ReturnType<typeof buildPublication>)=>Promise<boolean>}):()=>void{
   let disposed=false,revision=0,busy=false,loaded:Snapshot|null=null,pending:Promise<Snapshot>|null=null;
   let changed=false,initialized=false;options.registerExit?.(()=>busy?'busy':changed?'dirty':'clean');
   let output:ReturnType<typeof buildPublication>|null=null,styles=loadStyles(),logoPng='',logoRevision=0,issues:PublicationIssue[]=[];
@@ -223,7 +225,9 @@ export function mountStudioPublisher(host:HTMLElement,options:{title:string;regi
     if(busy)return;const started=++revision;busy=true;output=null;controls();report('正在准备本地资源和排版…');
     try{
       const settings=read();
-      issues=options.preflight();el<HTMLInputElement>('override').checked=false;
+      const checked=await options.preflight();
+      if(disposed||revision!==started)return;
+      issues=checked;el<HTMLInputElement>('override').checked=false;
       const check=el('check');check.replaceChildren();const errors=issues.filter(i=>i.severity==='error').length;
       check.append(node('strong',issues.length?'出版前检查：'+errors+' 项错误 · '+(issues.length-errors)+' 项提醒':'出版前检查：未发现结构或资源配置问题'));
       for(const issue of issues){const row=node('div',undefined,'studio-pub-check-row '+issue.severity);row.append(node('span',(issue.severity==='error'?'错误':'提醒')+' · 第 '+issue.line+' 行：'+issue.message));const jump=document.createElement('button');jump.type='button';jump.className='button ghost';jump.textContent='定位';jump.addEventListener('click',()=>options.locate(issue.line));row.append(jump);check.append(row);}

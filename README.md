@@ -12,9 +12,9 @@ Portable, offline Markdown & text reader/editor for Windows — split-pane editi
 
 *完整版 1.3.3 实际界面，使用仓库内的公开示例文档。点击图片可查看原图。*
 
-## Studio 开发分支
+## Lite 与 Studio
 
-本分支开始落实 Lite 阅读、Studio 创作的双产品方向。Studio 0.9.0-alpha.1 尚处开发验证阶段，本阶段集中修复安全、可靠性、渲染性能及安装升级问题，详见 [双产品研发与验收规范](docs/STUDIO-ROADMAP.md)。运行 `pnpm dev:studio` 体验独立创作构建；稳定版发布不变。
+`main` 同时维护 Lite 阅读版和 Studio 创作版，两者保留独立构建。Studio 当前包含 dev-203 的开发验证代码，并非新的稳定发布。运行 `pnpm dev:studio` 体验创作；用 `pnpm build:lite` 或 `pnpm build:tauri` 验证 Lite。提交到 `main` 的合并请求会同时跑 Studio 与 Lite 回归。
 
 ## 2.0 新功能
 

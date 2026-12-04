@@ -4,7 +4,7 @@ const data=()=>import('../src/studio/studio-spec.mjs');
 test('every advanced preset compiles to the unchanged shared v1 chart validator',async()=>{
   const {ADVANCED_CHARTS,createAdvancedChart}=await load(),{parseTable}=await data();
   const {chartOption}=await import('../src/renderer/rich-spec.mjs');
-  assert.equal(ADVANCED_CHARTS.length,8);
+  assert.equal(ADVANCED_CHARTS.length,10);
   for(const p of ADVANCED_CHARTS){const block=createAdvancedChart(parseTable(p.sample),{type:p.id,title:'Test '+p.name});assert.equal(block.kind,'echarts');assert.ok(chartOption(block.source).series.length);assert.ok(block.markdown.includes(block.source));}
 });
 test('advanced charts preserve data, ranges, and actual shared-axis linkage',async()=>{
@@ -34,4 +34,48 @@ test('topology tables validate references and roundtrip simple graphs without dr
   assert.throws(()=>createTopology({...TOPOLOGY_SAMPLE,title:'',layout:'force',links:'S,T\ncore,missing'}));
   assert.throws(()=>createTopology({...TOPOLOGY_SAMPLE,title:'',layout:'force',nodes:'ID,N\nx,A\nx,B'}));
   assert.deepEqual(JSON.parse(createTopology({title:'',layout:'force',nodes:'ID,N\nx,A',links:''}).source).links,[]);
+});
+
+test('timeline reads permuted headers and validates actual calendar dates',async()=>{
+ const {createAdvancedChart}=await load(),{parseTable,ChartCellError}=await data();
+ const build=raw=>JSON.parse(createAdvancedChart(parseTable(raw),{type:'timeline',title:''}).source);
+ const s=build('日期,事件,备注\n2028/3/1,交接,甲\n2028-02-29 00:00:00,审批,乙\n2028-03-01,复盘,丙');
+ assert.deepEqual(s.yAxis.data,['审批','交接','复盘']);assert.deepEqual(s.series[0].data.map(d=>d.value),[['2028-02-29',0],['2028-03-01',1],['2028-03-01',2]]);
+ assert.throws(()=>build('事件,日期\n审批,2026-02-30'),e=>e instanceof ChartCellError&&e.row===0&&e.column===1&&/有效日期/.test(e.message));
+ assert.throws(()=>build('事件,时间,日期\n审批,2026-05-01,2026-05-02'),/有多列对应/);
+ assert.throws(()=>build('事件,备注\n审批,已过'),/表头缺少「日期」/);
+});
+test('gantt includes the end date and packaged Excel templates round-trip',async()=>{
+ const {createAdvancedChart}=await load(),{parseTable,tableFromRows,ChartCellError}=await data();
+ const {readXlsx}=require('../electron/office.cjs'),path=require('node:path');
+ const build=raw=>JSON.parse(createAdvancedChart(parseTable(raw),{type:'gantt',title:''}).source);
+ const s=build('结束日期,任务,开始日期\n2026-12-03,单日验收,2026-12-03');
+ assert.deepEqual(s.series[0].data[0].coords,[['2026-12-03',0],['2026-12-04',0]]);
+ assert.throws(()=>build('任务,开始日期,结束日期\n验收,2026-12-04,2026-12-01'),e=>e instanceof ChartCellError&&e.column===2&&/不能早于/.test(e.message));
+ for(const type of ['timeline','gantt']){
+   const w=await readXlsx(path.resolve(__dirname,'../src/studio/schedule-templates',type+'.xlsx'));
+   assert.equal(w.sheets[1].name,'填写说明');
+   const table=tableFromRows(w.sheets[0].rows.map(row=>row.map(cell=>cell.value)));
+   assert.equal(JSON.parse(createAdvancedChart(table,{type,title:''}).source).series[0].data.length,4);
+   const {normalizeScheduleDates}=await import('../src/studio/schedule-chart.mjs');
+   assert.match(table.rows[0][1],/ 00:00:00$/);
+   assert.match(normalizeScheduleDates(table,type).rows[0][1],/^\d{4}-\d{2}-\d{2}$/);
+ }
+});
+
+test('topology matches columns by name and reports the exact broken endpoint',async()=>{
+  const {createTopologyFromTables}=await load(),{parseTable}=await data(),{NetworkCellError}=await import('../src/studio/network-table.mjs');
+  const nodes=parseTable('名称,ID,忽略\n核心,0017,x\n汇聚,0018,y'),links=parseTable('target,weight,source\n0018,12,0017');
+  const {nodes:created,links:edges}=JSON.parse(createTopologyFromTables('网络','circular',nodes,links).source);
+  assert.deepEqual(created.map(n=>n.id),['0017','0018']);assert.deepEqual(edges,[{source:'0017',target:'0018',value:12}]);
+  assert.throws(()=>createTopologyFromTables('网络','circular',nodes,parseTable('target,source\n没登记,0017')),e=>e instanceof NetworkCellError&&e.section==='links'&&e.row===0&&e.column===0);
+  assert.throws(()=>createTopologyFromTables('网络','circular',parseTable('ID,名称\n1,一\n1,二'),links),e=>e.section==='nodes'&&e.row===1&&e.column===0);
+  assert.deepEqual(JSON.parse(createTopologyFromTables('网络','circular',nodes,{columns:['来源ID','去向ID'],rows:[]}).source).links,[]);
+});
+test('sankey pinpoints the edge that closes a cycle or has invalid flow',async()=>{
+ const {validateNetwork}=await import('../src/studio/network-table.mjs'),{parseTable,ChartCellError}=await data();
+ const build=text=>validateNetwork(parseTable(text),'sankey');
+ const good=build('流量,去向,来源\n3,B,A\n2,C,B');assert.deepEqual(good.rows,[['A','B','3'],['B','C','2']]);
+ assert.throws(()=>build('流量,去向,来源\n3,B,A\n2,C,B\n1,A,C'),e=>e instanceof ChartCellError&&e.row===2&&e.column===1&&/循环/.test(e.message));
+ assert.throws(()=>build('流量,去向,来源\n0,B,A'),e=>e.row===0&&e.column===0&&/大于/.test(e.message));
 });

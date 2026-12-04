@@ -7,9 +7,9 @@ module.exports={
   electronDist:'node_modules/electron/dist',
   asar:true,
   directories:{output:'release/studio'},
-  files:[{from:'dist-studio',to:'dist',filter:['**/*']},'electron/**/*','build/icon.png','package.json'],
-  win:{icon:'build/icon.ico',target:['nsis','portable']},
+  files:[{from:'dist-studio',to:'dist',filter:['**/*']},'electron/**/*','build/studio-icon.png','build/studio-icon.ico','package.json'],
+  win:{icon:'build/studio-icon.ico',target:['nsis','portable']},
   publish:null,
   portable:{artifactName:'QingYue-Studio-0.9.0-alpha.1-Portable-x64.exe',requestExecutionLevel:'user'},
-  nsis:{artifactName:'QingYue-Studio-0.9.0-alpha.1-Setup-x64.exe',oneClick:false,perMachine:false,allowToChangeInstallationDirectory:true,createDesktopShortcut:true,createStartMenuShortcut:true,shortcutName:'轻阅 Studio',deleteAppDataOnUninstall:false}
+  nsis:{artifactName:'QingYue-Studio-0.9.0-alpha.1-Setup-x64.exe',oneClick:false,perMachine:false,allowToChangeInstallationDirectory:true,createDesktopShortcut:true,createStartMenuShortcut:true,shortcutName:'轻阅 Studio',installerIcon:'build/studio-icon.ico',uninstallerIcon:'build/studio-icon.ico',installerHeaderIcon:'build/studio-icon.ico',deleteAppDataOnUninstall:false}
 };

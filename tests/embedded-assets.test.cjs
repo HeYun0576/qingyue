@@ -36,3 +36,13 @@ test('a previous resource-marker example in the body does not swallow the last t
   const stored = serializeEmbeddedAssets(body,new Map([[id,uri]]));
   assert.equal(splitEmbeddedAssets(stored).body,body);
 });
+
+test('image usage reports the actual encoded budget and conservatively detects references',async()=>{
+ const {embeddedAssetUsage}=await asset;
+ const codeOnly='qy-image-'+'b'.repeat(64),unused='qy-image-'+'c'.repeat(64);
+ const resources=new Map([[id,uri],[codeOnly,uri],[unused,uri]]);
+ const source='![image]['+id.toUpperCase()+']\n\n`'+codeOnly+'`';
+ assert.deepEqual(embeddedAssetUsage(source,resources),{total:3,encodedBytes:3*uri.length,binaryBytes:9,unusedEncodedBytes:uri.length,unusedIds:[unused]});
+ assert.equal(resources.size,3);
+ assert.deepEqual(embeddedAssetUsage(''),{total:0,encodedBytes:0,binaryBytes:0,unusedEncodedBytes:0,unusedIds:[]});
+});

@@ -30,7 +30,7 @@ export function chartOption(source, kind = 'echarts') {
   if (kind === 'graph' && Array.isArray(data.nodes) && Array.isArray(data.links)) {
     const nodes = data.nodes.map(n => {
       if (!n || typeof n !== 'object' || typeof n.id !== 'string') throw new Error('拓扑节点必须包含 id');
-      return {id: n.id, name: typeof n.name === 'string' ? n.name : n.id, value: n.value, category: n.category, symbolSize: typeof n.symbolSize === 'number' ? Math.min(80, Math.max(8, n.symbolSize)) : 28, x: n.x, y: n.y};
+      return {id: n.id, name: typeof n.name === 'string' ? n.name : n.id, value: n.value, category: n.category, ...(typeof n.symbol==='string'&&['circle','roundRect','diamond','triangle'].includes(n.symbol)?{symbol:n.symbol}:{}), ...(typeof n.itemStyle?.color==='string'&&/^#[a-f\d]{6}$/i.test(n.itemStyle.color)?{itemStyle:{color:n.itemStyle.color}}:{}), symbolSize: typeof n.symbolSize === 'number' ? Math.min(80, Math.max(8, n.symbolSize)) : 28, x: n.x, y: n.y};
     });
     const ids = new Set(nodes.map(n => n.id));
     if (ids.size !== nodes.length || nodes.length > 500 || data.links.length > 2000) throw new Error('拓扑节点重复或数量超过限制');
@@ -38,7 +38,7 @@ export function chartOption(source, kind = 'echarts') {
       if (!l || !ids.has(l.source) || !ids.has(l.target)) throw new Error('拓扑链路端点不存在');
       return {source:l.source, target:l.target, value:l.value};
     });
-    data = {title: {text: typeof data.title === 'string' ? data.title : '关系拓扑'}, tooltip: {}, series: [{type:'graph',layout: data.layout === 'circular' ? 'circular' : 'force',roam:true,draggable:true,label:{show:true},force:{repulsion:180,edgeLength:[60,160]},data:nodes,links}]};
+    data = {...(Array.isArray(data.color)&&data.color.every(c=>typeof c==='string'&&/^#[a-f\d]{6}$/i.test(c))?{color:data.color}:{}),title: {text: typeof data.title === 'string' ? data.title : '关系拓扑'}, tooltip: {}, series: [{type:'graph',layout: data.layout === 'circular' ? 'circular' : 'force',roam:true,draggable:true,left:48,right:48,top:62,bottom:42,label:{show:true,position:'bottom',distance:6,width:90,overflow:'truncate'},force:{repulsion:180,edgeLength:[60,160]},data:nodes,links}]};
   }
   for (const k of Object.keys(data)) if (!rootKeys.has(k)) throw new Error('不支持的图表配置字段: ' + k);
   const series = Array.isArray(data.series) ? data.series : data.series ? [data.series] : [];
@@ -59,6 +59,11 @@ export function calculatorSpec(source) {
   const ids = new Set();
   for (const input of data.inputs) {
     if (!input || typeof input.id !== 'string' || !/^[a-z][a-z0-9_]{0,31}$/i.test(input.id) || ids.has(input.id) || !number(input.min) || !number(input.max) || !number(input.value) || input.min >= input.max || input.value < input.min || input.value > input.max || input.step !== undefined && (!number(input.step) || input.step <= 0)) throw new Error('计算器输入参数无效');
+    const step=input.step??1;
+    if(step<=0||step>input.max-input.min)throw new Error('计算器步长须大于 0 且不超过区间');
+    const position=(input.value-input.min)/step;
+    if(!Number.isFinite(position)||Math.abs(position)>1e12||Math.abs(position-Math.round(position))>1e-8)
+      throw new Error('计算器默认值须和最小值、步长对齐');
     ids.add(input.id);
   }
   for (const output of data.outputs) {

@@ -5,3 +5,4 @@ export type TopologySettings={title:string;layout:string;nodes:string;links:stri
 export function createAdvancedChart(table:Table,settings:{type:string;title:string}):RichBlock;
 export function createTopology(settings:TopologySettings):RichBlock;
 export function topologyTables(source:string):TopologySettings|null;
+export function createTopologyFromTables(title:string,layout:string,nodes:Table,links:Table):RichBlock;

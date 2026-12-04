@@ -61,3 +61,21 @@ export function addEmbeddedAsset(assets, id, uri) {
   assets.set(id, uri);
   return true;
 }
+
+/** Treat even a literal ID in a code example as in use; cleanup should never
+ * remove a resource if its identifier is still present anywhere in the body. */
+export function embeddedAssetUsage(body,assets){
+ const mentioned=new Set();
+ if(assets?.size)for(const match of body.matchAll(/qy-image-[a-f0-9]{64}/gi)){
+  const id=match[0].toLowerCase();
+  if(assets.has(id))mentioned.add(id);
+  if(mentioned.size===assets.size)break;
+ }
+ let encodedBytes=0,binaryBytes=0,unusedEncodedBytes=0;
+ const unusedIds=[];
+ for(const [id,uri] of assets||[]){
+  encodedBytes+=uri.length;binaryBytes+=imageBytes(uri);
+  if(!mentioned.has(id)){unusedIds.push(id);unusedEncodedBytes+=uri.length;}
+ }
+ return {total:assets?.size??0,encodedBytes,binaryBytes,unusedEncodedBytes,unusedIds};
+}

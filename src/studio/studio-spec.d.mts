@@ -4,7 +4,14 @@ export type RichBlock = {kind:RichKind;source:string;markdown:string};
 export type EditableComponent={kind:RichKind;source:string;label:string;startLine:number;endLine:number;original:string};
 export const MAX_SOURCE:number;
 export function tableFromRows(input:unknown):Table;
+export function isChartWorksheetTruncated(sheet:ExcelSheetData):boolean;
+export function assertFullChartWorksheet(sheet:ExcelSheetData):void;
+export function xlsxChartRows(sheet:ExcelSheetData):string[][];
+export function xlsxChartFormulaNote(sheet:ExcelSheetData):string;
 export function parseTable(raw:string,format?:string):Table;
+export class ChartCellError extends Error {row:number;column:number;}
+export function hasChartData(table:Table,type:string):boolean;
+export function suggestChartFields(table:Table,type:string):{category:number;value:number};
 export function createChart(table:Table,settings:{type:string;title:string;category:number;value:number;values?:number[];filter?:{column:number;mode:string;query:string};aggregate?:string;sort?:string;legend?:boolean;colors?:string[];stack?:boolean;smooth?:boolean}):RichBlock;
 export function createDashboard(table:Table,title:string):RichBlock;
 export type CalculatorFields={label:string;unit:string;min:string;max:string;value:string;step:string};

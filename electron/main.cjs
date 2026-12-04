@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, shell, protocol, net, Menu, screen } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell, protocol, net, Menu, screen, Tray, safeStorage, session } = require('electron');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -16,7 +16,8 @@ const {trustedSender,staticPrintHtml}=require('./window-security.cjs');
 const { isLite, isPackagedStudio, appName: editionName, dataDirectory: editionDataDirectory, updateChannel: editionUpdateChannel } = require('./edition.cjs');
 const isStudio = isPackagedStudio || (!app.isPackaged && !isLite && process.env.QINGYUE_EDITION === 'studio');
 const studioAssets=isStudio?require('./studio-assets.cjs').createStudioAssetStore(()=>app.getPath('userData'),fileAccess):null;
-const appName = isStudio ? '轻阅 Studio' : editionName;
+const studioAi=isStudio?require('./studio-ai.cjs').createStudioAiTransport({getDataPath:()=>app.getPath('userData'),safeStorage,resolveRoute:require('./studio-ai-proxy.cjs').createElectronAiProxy(session)}):null;
+const appName = isStudio ? '轻阅studio' : editionName;
 const dataDirectory = isStudio ? 'QingYueStudio-Data' : editionDataDirectory;
 const updateChannel = isStudio ? 'studio' : editionUpdateChannel;
 if(isStudio && process.platform==='win32')app.setAppUserModelId('com.local.qingyue.studio');
@@ -39,7 +40,13 @@ const isPortableRuntime = Boolean(portableDir || process.env.PORTABLE_EXECUTABLE
 if (portableDir) app.setPath('userData', path.join(portableDir, dataDirectory));
 else if (legacyUnpackedPortable) app.setPath('userData', path.join(unpackedPortableDir, dataDirectory));
 else if (app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), dataDirectory));
-else if (isStudio) app.setPath('userData', path.join(app.getPath('userData'), 'QingYueStudio-Dev'));
+else if (isStudio) {
+  // Unpacked developer launches may keep settings on the local project volume.
+  const devRoot=process.env.QINGYUE_STUDIO_DEV_ROOT;
+  const home=devRoot&&path.isAbsolute(devRoot)?path.join(devRoot,'data'):path.join(app.getPath('userData'),'QingYueStudio-Dev');
+  fs.mkdirSync(home,{recursive:true});
+  app.setPath('userData',home);
+}
 
 let mainWindow;
 let expectedRendererUrl='';
@@ -61,6 +68,12 @@ let sessionWriteQueue = Promise.resolve();
 let updaterModule;
 let windowStateTimer;
 let lastNormalBounds;
+const studioBookIcon=path.join(__dirname,'..','build',process.platform==='win32'?'studio-icon.ico':'studio-icon.png');
+const studioTray=isStudio?require('./studio-tray.cjs').createStudioTray({
+  supported:process.platform==='win32',getWindow:()=>mainWindow,icon:studioBookIcon,
+  createTray:icon=>new Tray(icon),buildMenu:items=>Menu.buildFromTemplate(items),
+  requestQuit:()=>app.quit(),preferencesFile:()=>path.join(app.getPath('userData'),'studio-tray.json'),
+}):null;
 const updateState = { status: 'idle', version: null, percent: 0, transferred: 0, total: 0, message: '' };
 
 function windowStateFile() {
@@ -205,7 +218,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     backgroundColor: '#f5f6f8',
-    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    icon: isStudio?studioBookIcon:path.join(__dirname, '..', 'build', 'icon.png'),
     show: true,
     autoHideMenuBar: true,
     title: appName,
@@ -214,6 +227,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      ...(isStudio?{additionalArguments:['--qy-studio-ai']}:{}),
     },
   });
 
@@ -222,7 +236,9 @@ function createWindow() {
   mainWindow.webContents.on('will-navigate',event=>event.preventDefault());
   mainWindow.webContents.on('will-redirect',event=>event.preventDefault());
   mainWindow.webContents.on('will-attach-webview',event=>event.preventDefault());
-  mainWindow.webContents.on('did-start-loading', () => { rendererReady = false; });
+  const rendererUnavailable=()=>{rendererReady=false;studioTray?.cancelClose();studioAi?.cancelAll();};
+  mainWindow.webContents.on('did-start-loading',rendererUnavailable);
+  mainWindow.webContents.on('render-process-gone',rendererUnavailable);
   mainWindow.on('move', scheduleWindowStateSave);
   mainWindow.on('resize', scheduleWindowStateSave);
   mainWindow.once('ready-to-show', () => { if (savedWindow.maximized) mainWindow.maximize(); });
@@ -230,9 +246,11 @@ function createWindow() {
   mainWindow.on('leave-full-screen', () => mainWindow.webContents.send('window:fullscreen-changed', false));
   mainWindow.on('close', (event) => {
     saveWindowState();
+    const flush=()=>mainWindow.webContents.send('app:request-close');
+    if(studioTray){studioTray.onClose(event,{allowClose,rendererReady,flush});return;}
     if (allowClose || !rendererReady) return;
     event.preventDefault();
-    mainWindow.webContents.send('app:request-close');
+    flush();
   });
 
   const devUrl=!app.isPackaged&&process.env.VITE_DEV_SERVER_URL;
@@ -253,7 +271,8 @@ if (!gotLock) {
 } else {
   app.on('second-instance', (_event, argv) => {
     void queueFiles(extractFilePaths(argv));
-    if (mainWindow) {
+    if(studioTray){studioTray.show();return;}
+    if (mainWindow&&!mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();
       mainWindow.focus();
@@ -272,9 +291,12 @@ if (!gotLock) {
     });
     await queueFiles(initialFiles);
     createWindow();
+    studioTray?.restore();
   });
 }
 
+app.on('before-quit',()=>studioTray?.beforeQuit());
+app.on('will-quit',()=>{studioTray?.dispose();studioAi?.cancelAll();});
 app.on('window-all-closed', () => app.quit());
 
 function takePendingFiles() {
@@ -299,6 +321,18 @@ handleMain('dialog:open', async () => {
 
 });
 
+handleMain('dialog:open-chart-data', async () => {
+  if(!isStudio)throw Error('图表导入仅在 Studio 中可用');
+  const result=await dialog.showOpenDialog(mainWindow,{
+    title:'导入图表数据',
+    properties:['openFile'],
+    filters:[{name:'图表数据（CSV、TSV、JSON、Excel）',extensions:['csv','tsv','json','xlsx']}],
+  });
+  if(result.canceled||!result.filePaths[0])return null;
+  if(!['.csv','.tsv','.json','.xlsx'].includes(path.extname(result.filePaths[0]).toLowerCase()))throw Error('请选择 CSV、TSV、JSON 或 XLSX 文件');
+  return fileAccess.selectedFile(result.filePaths[0]);
+});
+
 handleMain('dialog:open-image', async () => {
   if(!isStudio)throw Error('素材库仅在 Studio 中可用');
   const result=await dialog.showOpenDialog(mainWindow,{
@@ -311,6 +345,18 @@ handleMain('dialog:open-image', async () => {
   await mediaAccess.allowMedia(selected);
   return selected;
 });
+
+if(studioAi){
+ handleMain('studio-ai:list-profiles',()=>studioAi.listProfiles());
+ handleMain('studio-ai:save-profile',(_event,input)=>studioAi.saveProfile(input));
+ handleMain('studio-ai:delete-profile',(_event,id)=>studioAi.deleteProfile(id));
+ handleMain('studio-ai:discover-models',(_event,input)=>studioAi.discoverModels(input));
+ handleMain('studio-ai:test-profile',(_event,id)=>studioAi.testProfile(id));
+ handleMain('studio-ai:run',(event,input)=>studioAi.run(input,progress=>{
+  if(trustedSender(event,mainWindow,expectedRendererUrl))event.sender.send('studio-ai:progress',progress);
+ }));
+ handleMain('studio-ai:cancel',(_event,id)=>studioAi.cancel(id));
+}
 
 handleMain('studio-assets:list',()=>{if(!isStudio)throw Error('素材库仅在 Studio 中可用');return studioAssets.list();});
 handleMain('studio-assets:import',(_event,payload)=>{if(!isStudio)throw Error('素材库仅在 Studio 中可用');return studioAssets.importFile(payload?.path);});
@@ -466,8 +512,8 @@ handleMain('office:read-docx', async (_event, filePath) => {
 });
 
 handleMain('office:write-docx', async (_event, payload) => {
-  if(payload.publication!==undefined&&!isStudio)throw Error('专业出版仅在 Studio 可用');
-  const target=await fileAccess.write(payload.path),result=await office().writeDocx(target,payload.blocks,payload.publication,payload.expectedRevision);await fileAccess.written(target,true);return result;
+  if((payload.publication!==undefined||payload.pageLayout!==undefined)&&!isStudio)throw Error('专业出版和页面排版仅在 Studio 可用');
+  const target=await fileAccess.write(payload.path),result=await office().writeDocx(target,payload.blocks,payload.publication,payload.expectedRevision,payload.pageLayout);await fileAccess.written(target,true);return result;
 });
 
 handleMain('office:read-xlsx', async (_event, filePath) => {
@@ -507,7 +553,13 @@ handleMain('session:archived', async () => {
   await sessionWriteQueue.catch(()=>undefined);
   return authorizeSessionMedia(await workspace.loadArchivedSession(app.getPath('userData')));
 });
-handleMain('history:save', (_event, payload) => workspace.saveHistory(app.getPath('userData'), payload));
+handleMain('history:save', async (_event, payload) => {
+ try{return await workspace.saveHistory(app.getPath('userData'), payload);}
+ catch(error){
+  if(error?.code)throw Error('未能保存本地历史记录。正文不会因此被覆盖，请先保存文档。');
+  throw error;
+ }
+});
 handleMain('history:list', (_event, identity) => workspace.listHistory(app.getPath('userData'), identity));
 handleMain('history:read', (_event, payload) => workspace.readHistory(app.getPath('userData'), payload.identity, payload.file));
 
@@ -567,12 +619,21 @@ handleMain('shell:open-external', (_event, url) => {
 });
 handleMain('window:set-fullscreen', (_event, enabled) => mainWindow.setFullScreen(Boolean(enabled)));
 handleMain('window:get-fullscreen', () => mainWindow.isFullScreen());
+handleMain('studio-tray:state',()=>studioTray?.state()??{supported:false,enabled:false});
+handleMain('studio-tray:update',(_event,value)=>{
+  if(!studioTray)throw Error('仅 Studio 支持系统托盘设置');
+  return studioTray.update(value);
+});
+handleMain('studio-tray:quit',()=>{
+  if(!studioTray?.state().supported)throw Error('当前版本不支持系统托盘');
+  setImmediate(()=>studioTray.quit());
+});
 onMain('app:set-dirty', (_event, dirty) => { isDirty = Boolean(dirty); });
 onMain('app:close-response', (_event, allow) => {
   if (allow) {
     allowClose = true;
     mainWindow.close();
-  }
+  }else studioTray?.cancelClose();
 });
 handleMain('registry:status', () => isStudio ? {registered:false} : getAssociationStatus(executablePath()));
 handleMain('registry:register', async () => {

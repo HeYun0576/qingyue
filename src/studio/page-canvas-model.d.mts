@@ -1,0 +1,14 @@
+export type CanvasChartKind='echarts'|'graph'|'dashboard'|'qingyue-ui'|'mermaid'|'svg';
+export type CanvasRef={index:number;line:number;hash:string};
+export type CanvasItem={id:string;kind:'text'|'rect'|'ellipse'|'chart'|'markdown';x:number;y:number;width:number;height:number;text:string;fill:string;chartKind?:CanvasChartKind;chartSource?:string;ref?:CanvasRef;markdownSource?:string;locked?:true};
+export type CanvasPage={id:string;title:string;width:number;height:number;items:CanvasItem[]};
+export type PageCanvasDocument={version:1;shared?:true;pages:CanvasPage[]};
+export type CanvasAlign='left'|'center'|'right'|'top'|'middle'|'bottom';
+export const PAGE_CANVAS_LIMITS:Readonly<{pages:number;itemsPerPage:number;items:number;sourceBytes:number;chartBytes:number;textChars:number}>;
+export function newPageCanvas():PageCanvasDocument;
+export function newCanvasPage(title?:string):CanvasPage;
+export function validatePageCanvas(input:unknown,options?:{hydrate?:boolean}):PageCanvasDocument;
+export function validatePageCanvasChart(kind:unknown,source:unknown):string;
+export function splitPageCanvas(source:string):{body:string;canvas:PageCanvasDocument|null;error?:string};
+export function serializePageCanvas(body:string,canvas:PageCanvasDocument|null):string;
+export function alignCanvasItems(page:CanvasPage,ids:Iterable<string>,align:CanvasAlign):CanvasPage;

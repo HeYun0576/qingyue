@@ -1,0 +1,12 @@
+type Schema=readonly [string,readonly (readonly [string,string,string,(readonly (readonly [string,string])[])?])[]];
+export const diagramSchemas:Record<string,Record<string,Schema>>;
+export type ExtraRow={type:string;values:Record<string,string>;eventItems?:string[]};
+export type ExtraDiagram={family:string;rows:ExtraRow[];accent:string;dateFormat:string;axisFormat:string};
+export function timelineItems(r:ExtraRow):string[];
+export function setTimelineItems(r:ExtraRow,items:string[]):ExtraRow;
+export function parseExtraDiagram(s:string):ExtraDiagram|null;
+export function writeExtraDiagram(doc:ExtraDiagram):string;
+export type ExtraCanvasShape='task'|'milestone'|'section'|'event'|'event-item'|'branch'|'class'|'entity'|'field'|'method';
+export function extraCanvasStructure(d:ExtraDiagram):{types:readonly (readonly [ExtraCanvasShape,string])[];connect:boolean;newLabel:string}|null;
+export function appendExtraCanvasObject(d:ExtraDiagram,shape:ExtraCanvasShape,anchor?:number):string;
+export function appendExtraCanvasConnection(d:ExtraDiagram,a:number,b:number):string;
