@@ -26,11 +26,30 @@ const server=http.createServer(async(req,res)=>{
     assert.equal(req.url,'/v1/chat/completions');
     const pieces=[];for await (const piece of req)pieces.push(piece);
     const {messages}=JSON.parse(Buffer.concat(pieces));
-    const ctx=JSON.parse(messages[1].content), {blocks,scope,prompt}=ctx;
-    calls.push({prompt,scope,types:blocks.map(b=>b.type)});
+    const user=messages.at(-1);
+    assert.equal(user.role,'user');
+    const respond=value=>{
+      const content=JSON.stringify(value);
+      res.writeHead(200,{'content-type':'text/event-stream'});
+      const frame=(delta,reason)=>'data: '+JSON.stringify({choices:[{delta,finish_reason:reason}]})+'\n\n';
+      res.end(frame({content},null)+frame({},'stop')+'data: [DONE]\n\n');
+    };
+    if(!user.content.startsWith('{')){
+      // Intent gets just these two messages and exactly the current user text.
+      const expected=[initial,code,prose,chart,modifyChart,modifyFlow,stale];
+      assert.ok(expected.includes(user.content));
+      assert.deepEqual(messages.map(m=>m.role),['system','user']);
+      assert.match(messages[0].content,/这一步只看到用户本轮的话/);
+      const prompt=user.content;
+      calls.push({phase:'intent',prompt});
+      return respond({kind:'edit',action:prompt===initial?'create':'modify',target:{kind:prompt===initial?'document':'selected'}});
+    }
+    const ctx=JSON.parse(user.content), {blocks,scope,prompt}=ctx;
+    calls.push({phase:'context',prompt,scope,types:blocks.map(b=>b.type)});
     let operations;
     if(prompt===initial){
-      assert.equal(ctx.canAppend,true);
+      assert.equal(ctx.canAppend,true);assert.equal(ctx.restriction,'create-content');assert.equal(scope,'document');assert.deepEqual(blocks,[]);
+      assert.equal(calls.at(-2)?.phase,'intent');
       operations=[{type:'append',text:base+'。\n\n'+neighbor+'。'},{type:'insertCode',language:'python',text:'print(10)'},{type:'insertChartFromPrompt',chart:'bar',title:'销量',columns:['月份','销量'],rows:[['一月',10],['二月',20]]},{type:'insertFlowchart',nodes:[{id:'A',label:'接单'},{id:'B',label:'复核'}],edges:[{from:'A',to:'B'}]}];
     } else {
       assert.equal(scope,'current');assert.equal(blocks.length,1);
@@ -54,10 +73,7 @@ const server=http.createServer(async(req,res)=>{
       }
       else throw Error('Unexpected editing request');
     }
-    const content=JSON.stringify({kind:'edit',summary:'隔离回归用例',operations});
-    res.writeHead(200,{'content-type':'text/event-stream'});
-    const frame=(delta,reason)=>'data: '+JSON.stringify({choices:[{delta,finish_reason:reason}]})+'\n\n';
-    res.end(frame({content},null)+frame({},'stop')+'data: [DONE]\n\n');
+    respond({kind:'edit',summary:'隔离回归用例',operations});
   } catch(e){calls.push({fixtureError:e.message});res.writeHead(400);res.end();}
 });
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -107,6 +123,13 @@ async function finish(ok,error){
   stage='discard late result after selection changes';await click(paragraph(base));
   const late=send(stale).then(()=>false,()=>true);await until(()=>!!delayed);await click(paragraph(neighbor));delayed();
   assert.equal(await late,true);assert.ok(await run('!!('+paragraph(base)+')&&!!('+paragraph(neighbor)+')&&!document.querySelector("#preview").textContent.includes("过期结果不应入文")'));checks.push(stage);
-  assert.equal(calls.length,7);await finish(true);
+  assert.ok(!calls.some(c=>c.fixtureError));
+  assert.equal(calls.filter(c=>c.phase==='intent'&&c.prompt===initial).length,1);
+  for(const required of [initial,code,prose,chart,modifyChart,stale]){
+    assert.equal(calls.filter(c=>c.phase==='context'&&c.prompt===required).length,1,required);
+  }
+  // A deterministic flow label replacement may be completed locally.
+  assert.ok(calls.filter(c=>c.phase==='context'&&c.prompt===modifyFlow).length<=1);
+  await finish(true);
 })().catch(e=>finish(false,e.message));
 setTimeout(()=>finish(false,'Global timeout'),110000).unref();
