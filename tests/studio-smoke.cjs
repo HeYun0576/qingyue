@@ -13,7 +13,7 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     const run=async js=>{try{return await win.webContents.executeJavaScript(js);}catch(error){throw new Error('Renderer script failed: '+js+'\n'+String(error));}};
     async function wait(js){for(let i=0;i<240;i++){if(await run(js))return;const sceneError=await run("document.querySelector('.creative-host[data-scene-error]')?.dataset.sceneError||''");if(sceneError)throw Error('Creative scene rejected: '+sceneError);await new Promise(r=>setTimeout(r,250));}throw new Error('Timed out: '+js);}
     await wait("document.querySelector('.app-shell')?.dataset.ready==='true'");
-    await run("document.querySelector('[data-mode=split]').click();document.querySelector('#studio-button').click()");
+    await run("document.querySelector('[data-mode=split]').click()");await run("(()=>{const b=document.querySelector('[data-studio-module=charts]');if(b.getAttribute('aria-expanded')!=='true')b.click()})()");await wait("!!document.querySelector('#studio-chart-workbench')");await run("document.querySelector('#studio-chart-workbench').click()");
     await wait("!!document.querySelector('#studio-preview-button')");
     await run("document.querySelector('#studio-preview-button').click()");
     await wait("document.querySelector('#studio-insert-button')?.disabled===false && !!document.querySelector('#studio-preview .qy-chart-canvas svg')");
@@ -31,7 +31,7 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     for(let i=0;i<100&&!fs.readFileSync(fixture,'utf8').includes('Updated chart');i++)await new Promise(r=>setTimeout(r,100));
     const saved=fs.readFileSync(fixture,'utf8');assert.ok(saved.includes('Updated chart')&&saved.includes('Read and create.'));assert.equal((saved.match(/Updated chart/g)||[]).length,1);
     for(const mode of ['dashboard','calculator']){
-      await run("document.querySelector('#studio-button').click()");
+      await run("(()=>{const b=document.querySelector('[data-studio-module=charts]');if(b.getAttribute('aria-expanded')!=='true')b.click()})()");await wait("!!document.querySelector('#studio-chart-workbench')");await run("document.querySelector('#studio-chart-workbench').click()");
       await wait("!!document.querySelector('#studio-kind') && !document.querySelector('#utility-modal').hidden");
       await run("(()=>{const k=document.querySelector('#studio-kind');k.value="+JSON.stringify(mode)+";k.dispatchEvent(new Event('change',{bubbles:true}));if(k.value==='dashboard')document.querySelector('#studio-sample').click();if(k.value==='calculator'){document.querySelector('#studio-add-input').click();document.querySelector('#studio-add-output').click();}document.querySelector('#studio-preview-button').click()})()");
       await wait("document.querySelector('#studio-insert-button')?.disabled===false");
@@ -40,7 +40,7 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     }
     assert.equal(await run("document.querySelectorAll('#preview .qy-rich-error').length"),0);
     await wait("document.querySelectorAll('#preview .qy-calculator-input input').length===3");
-    await run("document.querySelector('#studio-arrange-button').click()");
+    await run("(()=>{const b=document.querySelector('[data-studio-module=templates]');if(b.getAttribute('aria-expanded')!=='true')b.click()})()");await wait("[...document.querySelectorAll('#studio-insert-panel button')].some(b=>b.textContent==='管理我的模板')");await run("[...document.querySelectorAll('#studio-insert-panel button')].find(b=>b.textContent==='管理我的模板').click()");
     await wait("!!document.querySelector('#studio-template-arranger')&&!document.querySelector('#utility-modal').hidden");
     assert.ok(await run("document.querySelectorAll('.studio-template-card').length>=9&&document.querySelector('#studio-template-preview').textContent.includes('行动清单')"));
     await run("(()=>{document.querySelector('[data-template-tab=build]').click();window.qyTemplateCount=document.querySelectorAll('.studio-template-block-card').length;const transfer=new DataTransfer();transfer.setData('application/x-qy-template-module','code');document.querySelectorAll('.studio-template-block-card')[1].dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}))})()");
@@ -62,7 +62,7 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     assert.ok(await run("window.qyTemplatePrompts===4&&document.querySelector('#studio-template-name').value==='尚未保存的新名字'"),'cancel using a gallery card preserves draft');
     await run("(()=>{window.confirm=()=>true;document.querySelector('[data-template-tab=build]').click();document.querySelector('#studio-template-from-current').click()})()");
     await wait("document.querySelector('#studio-template-builder-document').textContent.includes('Read and create.')&&!!document.querySelector('#studio-template-builder-document .qy-chart-canvas svg')");
-    await run("(()=>{document.querySelector('#utility-close').click();window.confirm=window.qyTemplateConfirm;document.querySelector('#studio-arrange-button').click()})()");
+    await run("(()=>{document.querySelector('#utility-close').click();window.confirm=window.qyTemplateConfirm})()");await run("(()=>{const b=document.querySelector('[data-studio-module=templates]');if(b.getAttribute('aria-expanded')!=='true')b.click()})()");await wait("[...document.querySelectorAll('#studio-insert-panel button')].some(b=>b.textContent==='管理我的模板')");await run("[...document.querySelectorAll('#studio-insert-panel button')].find(b=>b.textContent==='管理我的模板').click()");
     await wait("!!document.querySelector('#studio-template-arranger')&&!document.querySelector('#utility-modal').hidden");
     await run("(()=>{document.querySelector('#studio-template-arranger').click()})()");
     await wait("!!document.querySelector('#studio-arrange-apply')&&!document.querySelector('#utility-modal').hidden");
@@ -78,7 +78,7 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     await run("document.querySelector('#save-button').click()");
     for(let i=0;i<100&&!fs.readFileSync(fixture,'utf8').includes('qingyue-ui');i++)await new Promise(r=>setTimeout(r,100));
     const arranged=fs.readFileSync(fixture,'utf8');assert.ok(arranged.indexOf('Updated chart')<arranged.indexOf('Read and create.'));assert.ok(arranged.includes('qingyue-ui'));
-    await run("document.querySelector('#creative-button').click();document.querySelector('#creative-mindmap').click()");
+    await run("document.querySelector('[data-studio-module=mindmap]').click()");await wait("!!document.querySelector('[data-mindmap-layout]')");await run("document.querySelector('[data-mindmap-layout]').click()");
     await wait("!!document.querySelector('#studio-mindmap-insert')&&!!document.querySelector('#mindmap-host svg')");
     await run("document.querySelector('#studio-mindmap-insert').click()");
     await wait("document.querySelectorAll('#preview .qy-chart-canvas svg').length>=2");

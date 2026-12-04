@@ -33,7 +33,7 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     await wait("document.querySelector('.app-shell')?.dataset.ready==='true'");
     win.setContentSize(1440,1000);
     await run("document.querySelector('[data-mode=preview]').click()");await wait(imageReady);
-    await run("document.querySelector('#studio-arrange-button').click()");
+    await run("(()=>{const b=document.querySelector('[data-studio-module=templates]');if(b.getAttribute('aria-expanded')!=='true')b.click()})()");await wait("[...document.querySelectorAll('#studio-insert-panel button')].some(b=>b.textContent==='管理我的模板')");await run("[...document.querySelectorAll('#studio-insert-panel button')].find(b=>b.textContent==='管理我的模板').click()");
     await wait("!!document.querySelector('#studio-template-from-current')");
     await run("document.querySelector('#studio-template-arranger').click()");
     await wait("!!document.querySelector('#studio-arrange-render')");
@@ -57,7 +57,7 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     await wait("document.querySelector('#utility-modal').hidden");
     openSelection=blank;await run("document.querySelector('#open-button').click()");
     await wait("document.querySelector('#filename')?.textContent==='without-assets.md'");
-    await run("document.querySelector('#studio-arrange-button').click()");
+    await run("(()=>{const b=document.querySelector('[data-studio-module=templates]');if(b.getAttribute('aria-expanded')!=='true')b.click()})()");await wait("[...document.querySelectorAll('#studio-insert-panel button')].some(b=>b.textContent==='管理我的模板')");await run("[...document.querySelectorAll('#studio-insert-panel button')].find(b=>b.textContent==='管理我的模板').click()");
     await wait("[...document.querySelectorAll('.studio-template-card h3')].some(title=>title.textContent==='source（副本模板）')");
     await run("[...document.querySelectorAll('.studio-template-card')].find(card=>card.querySelector('h3')?.textContent==='source（副本模板）').click()");
     await assertStudioImages('#studio-template-preview');

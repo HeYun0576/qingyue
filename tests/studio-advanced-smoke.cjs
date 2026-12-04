@@ -18,12 +18,12 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
   if(lite){
     await wait("document.querySelectorAll('#preview .qy-chart-canvas svg').length===9");
     assert.equal(await run("document.querySelectorAll('#preview .qy-rich-error').length"),0);
-    assert.equal(await run("!!document.querySelector('#studio-button')"),false);
+    assert.equal(await run("!!document.querySelector('[data-studio-module=charts]')"),false);
     assert.ok(await run("document.querySelector('#preview').textContent.includes('Updated topology node')"));
   }else{
     const presets=['ranking','radar','heatmap','funnel','gauge','candlestick','sankey','linked'];
     async function openComposer(kind){
-      await run("document.querySelector('#studio-button').click()");
+      await run("(()=>{const b=document.querySelector('[data-studio-module=charts]');if(b.getAttribute('aria-expanded')!=='true')b.click()})()");await wait("!!document.querySelector('#studio-chart-workbench')");await run("document.querySelector('#studio-chart-workbench').click()");
       await wait("!!document.querySelector('#studio-kind')&&!document.querySelector('#utility-modal').hidden");
       await run("(()=>{const k=document.querySelector('#studio-kind');k.value="+JSON.stringify(kind)+";k.dispatchEvent(new Event('change',{bubbles:true}));})()");
     }

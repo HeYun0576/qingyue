@@ -38,7 +38,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   win.setContentSize(1440,900);await delay(500);
   await click('[data-mode=split]');await wait("!!document.querySelector('#preview .qy-chart-canvas svg')");
   await capture('01-split','初次打开富 Markdown，分栏阅读与编辑');
-  if(!await run("(()=>{const rail=document.querySelector('#studio-rail'),doc=document.querySelector('.studio-document-actions'),work=document.querySelector('.studio-workspace-actions');return [...rail.querySelectorAll('[data-studio-module]')].map(b=>b.dataset.studioModule).join(',')==='templates,charts,whiteboard,mindmap,assets'&&document.querySelector('#studio-insert-panel').hidden&&['speech-button','bookmark-button','annotation-button','studio-shell-properties'].every(id=>doc.contains(document.getElementById(id)))&&work.querySelectorAll('button').length===9&&work.contains(document.getElementById('studio-publish-button'))&&['settings-button','studio-workspace-avatar'].every(id=>document.querySelector('.studio-document-rail').contains(document.getElementById(id)))&&!document.querySelector('.studio-document-rail details')})()"))throw Error('Studio workspace and document command scopes are not separated');
+  if(!await run("(()=>{const rail=document.querySelector('#studio-rail'),doc=document.querySelector('.studio-document-actions'),work=document.querySelector('.studio-workspace-actions');return [...rail.querySelectorAll('[data-studio-module]')].map(b=>b.dataset.studioModule).join(',')==='templates,charts,whiteboard,mindmap,assets,ai'&&document.querySelector('#studio-insert-panel').hidden&&['speech-button','bookmark-button','annotation-button','studio-shell-properties'].every(id=>doc.contains(document.getElementById(id)))&&work.querySelectorAll('[data-studio-module]').length===0&&['help-button','studio-publish-button'].every(id=>work.contains(document.getElementById(id)))&&['home','document'].every(key=>work.querySelector('[data-studio-nav='+key+']'))&&['settings-button','studio-workspace-avatar'].every(id=>document.querySelector('.studio-document-rail').contains(document.getElementById(id)))&&!document.querySelector('.studio-document-rail details')})()"))throw Error('Studio workspace and document command scopes are not separated');
   if(!await run("!!document.querySelector('#studio-rail')&&document.querySelector('.studio-workspace-actions [data-studio-nav=document]').classList.contains('active')"))throw Error('Studio shell navigation missing');
   await click('[data-mode=preview]');await capture('02-reading','阅读报告、查找创作入口');
   if(!await run("getComputedStyle(document.querySelector('.editor-pane')).display==='none'&&document.querySelector('#preview h1').getBoundingClientRect().bottom<innerHeight"))throw Error('Reading mode must hide the source editor and keep the document in the viewport');
@@ -55,7 +55,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   if(!await run("document.querySelector('#studio-inline-actions').contains(document.querySelector('.studio-visual-apply'))&&getComputedStyle(document.querySelector('.studio-visual-editor')).display==='inline'&&!document.querySelector('#preview .studio-visual-controls')"))throw Error('Inline editor still duplicates formatting in document');
   if(!await run("!document.querySelector('#studio-inspector').hidden&&document.querySelector('#studio-inspector-kind').textContent.includes('标题')"))throw Error('Inspector did not follow actual selected block');
   await click('.studio-visual-cancel');
-  await click('#studio-button');await wait("!!document.querySelector('#studio-preview-button')");
+  await run("(()=>{const b=document.querySelector('[data-studio-module=charts]');if(b.getAttribute('aria-expanded')!=='true')b.click()})()");await wait("!!document.querySelector('#studio-chart-workbench')");await run("document.querySelector('#studio-chart-workbench').click()");await wait("!!document.querySelector('#studio-preview-button')");
   await capture('05-composer-default','打开组件停靠编辑区，正文保持可见','#studio-preview-button');
   if(!await run("document.querySelector('.app-shell').dataset.studioSurface==='dock'&&document.querySelector('#utility-modal .utility-card').getAttribute('role')==='region'&&getComputedStyle(document.querySelector('.preview-pane')).visibility==='visible'"))throw Error('Component edit is not docked into document workspace');
   await click('#studio-preview-button');await wait("document.querySelector('#studio-insert-button').disabled===false&&!!document.querySelector('#studio-preview svg')");
@@ -68,7 +68,7 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   await run("window.qyDraftPrompts=0;window.confirm=()=>{window.qyDraftPrompts++;return false};document.querySelector('#studio-title').value='保留草稿';document.querySelector('#studio-title').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#utility-close').click()");
   if(!await run("window.qyDraftPrompts===1&&!document.querySelector('#utility-modal').hidden&&document.querySelector('#studio-title').value==='保留草稿'"))throw Error('Cancelling navigation must keep component draft');
   await run("window.confirm=()=>true;document.querySelector('#utility-close').click()");await wait("document.querySelector('#utility-modal').hidden");win.setContentSize(1440,900);await delay(300);
-  await click('#studio-arrange-button');await wait("!!document.querySelector('#studio-template-use')&&!document.querySelector('#studio-template-use').disabled");
+  await run("(()=>{const b=document.querySelector('[data-studio-module=templates]');if(b.getAttribute('aria-expanded')!=='true')b.click()})()");await wait("[...document.querySelectorAll('#studio-insert-panel button')].some(b=>b.textContent==='管理我的模板')");await run("[...document.querySelectorAll('#studio-insert-panel button')].find(b=>b.textContent==='管理我的模板').click()");await wait("!!document.querySelector('#studio-template-use')&&!document.querySelector('#studio-template-use').disabled");
   if(!await run("document.querySelectorAll('.studio-template-card').length>=9&&document.querySelector('#studio-template-preview').textContent.includes('行动清单')"))throw Error('Template gallery must show a complete document');
   await capture('20-template-gallery','完整文档模板分类、卡片与整篇预览','#studio-template-use');
   await click('[data-template-tab=build]');
@@ -90,12 +90,12 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
   if(!await run("document.querySelector('.app-shell').dataset.studioSurface==='page'&&document.querySelector('#utility-modal .utility-card').getAttribute('role')==='region'"))throw Error('Publication still modal');
   if(!await run("(()=>{const a=document.querySelector('#studio-pub-viewport').getBoundingClientRect(),b=document.querySelector('#studio-pub-page-stage').getBoundingClientRect();return b.width<=a.width&&b.height<=a.height&&document.querySelector('#studio-pub-zoom').textContent.includes('%')})()"))throw Error('Fit-page publication preview exceeds its viewport');
   await close();
-  await click('#creative-button');await capture('11-creative-menu','白板、导图等创作入口');
+  await click('[data-studio-module=whiteboard]');await wait("!document.querySelector('#studio-insert-panel').hidden");await capture('11-creative-menu','侧栏创作入口');
   await close();
-  await click('#creative-button');await click('#creative-whiteboard');await wait("document.querySelector('#whiteboard-host')?.dataset.sceneReady==='true'");
+  await run("[...document.querySelectorAll('#studio-insert-panel button')].find(b=>b.textContent.includes('新建空白白板')).click()");await wait("document.querySelector('#whiteboard-host')?.dataset.sceneReady==='true'");
   await capture('16-whiteboard','离线白板与实际画布属性','#whiteboard-save');
   await close();
-  await click('#creative-button');await click('#creative-mindmap');await wait("!!document.querySelector('#mindmap-host svg')&&!!document.querySelector('#studio-map-count')");
+  await click('[data-studio-module=mindmap]');await wait("!!document.querySelector('[data-mindmap-layout]')");await click('[data-mindmap-layout]');await wait("!!document.querySelector('#mindmap-host svg')&&!!document.querySelector('#studio-map-count')");
   await capture('17-mindmap','思维导图与实际节点属性','#mindmap-save');
   await close();
   await click('#settings-button');await wait("!document.querySelector('#settings-modal').hidden");

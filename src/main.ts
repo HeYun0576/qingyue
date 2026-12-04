@@ -3775,6 +3775,9 @@ function setStudioWritingDropLabel(label:string|null){
 function clearStudioDropTarget(){studioDropMarker?.remove();studioDropMarker=null;setStudioWritingDropLabel(null);}
 function studioDropLine(x:number,y:number,target:Element){
  if(target.closest('#preview')){
+  // A drop on a source code block must not become a nearby insertion.
+  // Rich blocks retain their own visual boundary; only raw Markdown code is excluded.
+  if(target.closest('pre')&&!target.closest('.qy-rich-block'))return null;
   const hit=studioPagination?.documentBlockAt(preview,target);
   if(hit&&preview.contains(hit)){
    const visual=studioPagination?.documentBlockFragment(preview,target)??hit,rect=visual.getBoundingClientRect();
