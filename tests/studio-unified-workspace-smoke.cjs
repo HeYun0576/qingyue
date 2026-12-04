@@ -11,10 +11,10 @@ let done=false;
 const timer=setTimeout(()=>finish(new Error('Studio workspace smoke timeout')),120000);
 function finish(error){if(done)return;done=true;clearTimeout(timer);if(error)console.error(error);else console.log('Studio workspace smoke: module switch, protected and valid drop, modal cancel/confirm, exact placement, undo, redo, CRLF save and bookmark persistence');app.exit(error?1:0);}
 app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load',async()=>{
- const run=script=>win.webContents.executeJavaScript(script);
+ const run=async script=>{try{return await win.webContents.executeJavaScript(script);}catch(error){throw Error('Renderer script failed: '+script+'\n'+error);}};
  const quote=JSON.stringify, delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  const wait=async script=>{for(let i=0;i<150;i++){if(await run(script))return;await delay(100);}throw new Error('Timed out: '+script);};
- const click=selector=>run('document.querySelector('+quote(selector)+').click()');
+ const click=async selector=>{await wait('!!document.querySelector('+quote(selector)+')');return run('document.querySelector('+quote(selector)+').click()');};
  const key=(key,mod={})=>run('document.activeElement.dispatchEvent(new KeyboardEvent("keydown",'+quote({key,bubbles:true,cancelable:true,...mod})+'))');
  const capture=async name=>fs.writeFileSync(path.join(out,name+'.png'),(await win.webContents.capturePage()).toPNG());
  const ui=()=>run("JSON.stringify([document.querySelector('#filename').textContent,document.querySelector('#cursor-status').textContent,document.querySelector('#preview-scroll').scrollTop])");

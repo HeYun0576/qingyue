@@ -21,10 +21,10 @@ app.on('browser-window-created',(_event,win)=>win.webContents.once('did-finish-l
     await wait("!!document.querySelector('#preview .qy-chart-canvas svg')");
     await wait("!!document.querySelector('#preview .studio-edit-rich')");
     await run("document.querySelector('#preview .studio-edit-rich').click()");
-    await wait("!!document.querySelector('#studio-edit-section')&&!document.querySelector('#studio-edit-section').hidden");
-    await run("(()=>{document.querySelector('#studio-edit-title').value='Updated chart';document.querySelector('#studio-apply-properties').click();document.querySelector('#studio-preview-button').click()})()");
-    await wait("document.querySelector('#studio-insert-button')?.disabled===false");
-    await run("document.querySelector('#studio-insert-button').click()");
+    await wait("document.querySelector('[data-example-insert]')?.disabled===false");
+    await run("document.querySelector('[data-example-tab=data]').click();(()=>{const f=[...document.querySelectorAll('.studio-gallery-chart-form label')].find(el=>el.querySelector('span')?.textContent==='图表标题').querySelector('input');f.closest('details').open=true;f.value='Updated chart';f.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-example-refresh]').click()})()");
+    await wait("document.querySelector('[data-example-insert]')?.disabled===false&&document.querySelector('.studio-example-preview')?.textContent.includes('Updated chart')");
+    await run("document.querySelector('[data-example-insert]').click()");
     await wait("document.querySelector('#preview .qy-chart-canvas svg')?.textContent.includes('Updated chart')");
     assert.equal(await run("document.querySelectorAll('#preview .qy-chart-canvas svg').length"),1);
     await run("document.querySelector('#save-button').click()");
