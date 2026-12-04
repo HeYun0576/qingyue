@@ -38,7 +38,7 @@ export function chartOption(source, kind = 'echarts') {
       if (!l || !ids.has(l.source) || !ids.has(l.target)) throw new Error('拓扑链路端点不存在');
       return {source:l.source, target:l.target, value:l.value};
     });
-    data = {...(Array.isArray(data.color)&&data.color.every(c=>typeof c==='string'&&/^#[a-f\d]{6}$/i.test(c))?{color:data.color}:{}),title: {text: typeof data.title === 'string' ? data.title : '关系拓扑'}, tooltip: {}, series: [{type:'graph',layout: data.layout === 'circular' ? 'circular' : 'force',roam:true,draggable:true,left:48,right:48,top:62,bottom:42,label:{show:true,position:'bottom',distance:6,width:90,overflow:'truncate'},force:{repulsion:180,edgeLength:[60,160]},data:nodes,links}]};
+    data = {...(Array.isArray(data.color)&&data.color.every(c=>typeof c==='string'&&/^#[a-f\d]{6}$/i.test(c))?{color:data.color}:{}),title: {text: typeof data.title === 'string' ? data.title : '关系拓扑'}, tooltip: {}, series: [{type:'graph',layout: data.layout === 'circular' ? 'circular' : 'force',roam:true,draggable:true,left:48,right:48,top:62,bottom:42,label:{show:true,position:'bottom',distance:6},force:{repulsion:180,edgeLength:[60,160]},data:nodes,links}]};
   }
   for (const k of Object.keys(data)) if (!rootKeys.has(k)) throw new Error('不支持的图表配置字段: ' + k);
   const series = Array.isArray(data.series) ? data.series : data.series ? [data.series] : [];
