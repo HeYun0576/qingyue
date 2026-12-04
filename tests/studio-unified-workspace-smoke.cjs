@@ -21,7 +21,8 @@ app.on('browser-window-created',(_e,win)=>win.webContents.once('did-finish-load'
  const markers=()=>run("window.qingyue.loadSession().then(s=>s?.tabs.find(t=>t.path?.endsWith('review.md'))?.bookmarks||[])");
  const drag=async forbidden=>run('('+function(forbidden,upper){
   const source=document.querySelector('[data-studio-chart-insert=bar]');
-  const to=forbidden?document.querySelector('#preview pre'):[...document.querySelectorAll('#preview p')].find(e=>e.textContent===upper);
+  const to=forbidden?document.querySelector('#preview pre'):document.querySelector('#preview p[data-qy-line="5"]');
+  if(!source||!to||(!forbidden&&![...to.childNodes].some(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim()===upper)))throw Error('Drag fixture missing source or target paragraph');
   const r=to.getBoundingClientRect(),dt=new DataTransfer();
   const fire=(el,t)=>el.dispatchEvent(new DragEvent(t,{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.bottom-1,dataTransfer:dt}));
   fire(source,'dragstart');fire(to,'dragover');
