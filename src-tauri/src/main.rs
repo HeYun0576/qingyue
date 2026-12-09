@@ -1,5 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod storage;
+#[cfg(windows)]
+mod registry;
+#[cfg(not(windows))]
+#[path="registry_stub.rs"]
 mod registry;
 use serde_json::{json,Value};
 use base64::{Engine as _,engine::general_purpose::STANDARD};
@@ -60,7 +64,7 @@ fn filter_session_grants(host:&Host,v:&mut Value){
   if let Some(p)=t["path"].as_str(){if allowed_file(host,p,false).is_err()&&t["content"].is_string(){t["path"]=Value::Null;t["dirty"]=json!(true);t["diskVersion"]=Value::Null;}}
  }}
 }
-fn queue_args(host:&Host,args:impl Iterator<Item=String>,cwd:&Path)->Vec<String>{args.filter(|s|!s.starts_with('-')).filter_map(|s|{let p=PathBuf::from(s);let p=if p.is_absolute(){p}else{cwd.join(p)};if !storage::supported(&p){return None}allow_file(host,&p).ok().map(|x|x.to_string_lossy().into_owned())}).collect()}
+fn queue_args(host:&Host,args:impl Iterator<Item=String>,cwd:&Path)->Vec<String>{args.filter(|s|!s.starts_with('-')).map(|s|if let Some(rest)=s.strip_prefix("file://"){let raw=rest.trim_start_matches("localhost");percent_encoding::percent_decode_str(raw).decode_utf8().map(|d|d.into_owned()).unwrap_or_else(|_|raw.to_owned())}else{s}).filter_map(|s|{let p=PathBuf::from(s);let p=if p.is_absolute(){p}else{cwd.join(p)};if !storage::supported(&p){return None}allow_file(host,&p).ok().map(|x|x.to_string_lossy().into_owned())}).collect()}
 fn open_url(url:&str)->Result<()>{if !["https://","http://","mailto:"].iter().any(|prefix|url.starts_with(prefix)){return Err("仅允许 HTTP(S) 或邮件链接".into())}open::that_detached(url).map_err(err)}
 fn info(host:&Host)->Value{let exe=std::env::current_exe().unwrap_or_default();json!({"version":env!("CARGO_PKG_VERSION"),"packaged":!cfg!(debug_assertions),"executablePath":exe,"portable":host.portable,"updateCapable":false,"updateChannel":"lite","installationDirectory":exe.parent(),"userDataDirectory":host.data})}
 fn import_legacy(host:&Host)->Result<Value>{
@@ -122,8 +126,8 @@ fn sync_command(host:&Host,op:&str,p:Value)->Result<Value>{
  "app_info"=>Ok(info(host)),
  "update_state"=>Ok(json!({"status":"idle","supported":false,"channel":"lite","version":null,"percent":0,"transferred":0,"total":0,"message":"预览版仅支持手动更新","installDirectory":std::env::current_exe().ok().and_then(|p|p.parent().map(Path::to_path_buf))})),
  "open_external"=>{open_url(input(&p)?)?;Ok(Value::Null)}
- "reveal_file"=>{let path=allowed_file(host,input(&p)?,false)?;std::process::Command::new("explorer.exe").arg(format!("/select,{}",path.display())).spawn().map_err(err)?;Ok(Value::Null)}
- "default_apps"=>{open::that_detached("ms-settings:defaultapps").map_err(err)?;Ok(Value::Null)}
+ "reveal_file"=>{let path=allowed_file(host,input(&p)?,false)?;if cfg!(windows){std::process::Command::new("explorer.exe").arg(format!("/select,{}",path.display())).spawn().map_err(err)?;}else{std::process::Command::new("open").arg("-R").arg(&path).spawn().map_err(err)?;}Ok(Value::Null)}
+ "default_apps"=>{if cfg!(windows){open::that_detached("ms-settings:defaultapps").map_err(err)?;Ok(Value::Null)}else{let _child=std::process::Command::new("open").arg("x-apple.systempreferences:general").spawn().map_err(err)?;Ok(Value::Null)}}
  "association_cleanup"=>registry::cleanup_stale(),
  "association_status"=>Ok(registry::status(&std::env::current_exe().map_err(err)?)),
  "association_register"=>registry::register(&std::env::current_exe().map_err(err)?),
@@ -175,14 +179,12 @@ async fn qingyue_command(window:WebviewWindow,app:tauri::AppHandle,host:tauri::S
 }
 async fn print_pdf(app:tauri::AppHandle,host:Shared,p:Value)->Result<Value>{
  use tauri::webview::PageLoadEvent;
- use webview2_com::{Microsoft::Web::WebView2::Win32::{ICoreWebView2_7,ICoreWebView2Environment6},PrintToPdfCompletedHandler};
- use windows_core::{Interface,PCWSTR};
  let destination=allowed_write(&host,field(&p,"path")?)?;
  if storage::ext(&destination)!="pdf"{return Err("PDF 目标扩展名无效".into())}let html=field(&p,"html")?;if html.len()>64*MIB{return Err("导出内容过大".into())}
  let token=format!("{}-{}",storage::stamp(),std::process::id());let label=format!("print-{token}");
  let temporary=host.data.join(format!("print-{token}.pdf"));
  host.prints.lock().map_err(err)?.insert(token.clone(),html.replace("loading=\"lazy\"","loading=\"eager\""));
- let url=format!("https://qy-print.localhost/{token}");
+ let url=if cfg!(target_os="macos"){format!("qy-print://localhost/{token}")}else{format!("https://qy-print.localhost/{token}")};
  let (tx,rx)=tokio::sync::oneshot::channel::<Result<()>>();let tx=Arc::new(Mutex::new(Some(tx)));let callback_tx=tx.clone();let output=temporary.clone();
  let print_window=WebviewWindowBuilder::new(&app,&label,WebviewUrl::External(url.parse().map_err(err)?))
   .visible(false).title("QingYue PDF export").use_https_scheme(true).data_directory(host.data.join("WebView2"))
@@ -190,39 +192,73 @@ async fn print_pdf(app:tauri::AppHandle,host:Shared,p:Value)->Result<Value>{
   .on_page_load(move|w,event|{
    if event.event()!=PageLoadEvent::Finished{return}
    let Ok(mut slot)=callback_tx.lock()else{return};let Some(tx)=slot.take()else{return};drop(slot);
-   let tx=Arc::new(Mutex::new(Some(tx)));let tx_error=tx.clone();let out=output.clone();
-   let finish=move|r:Result<()>|{if let Ok(mut slot)=tx_error.lock(){if let Some(tx)=slot.take(){let _=tx.send(r);}}};
-   let scheduled=w.with_webview(move|platform|{
-    let run=||->std::result::Result<(),windows_core::Error>{unsafe{
-     let view:ICoreWebView2_7=platform.controller().CoreWebView2()?.cast()?;
-     let env:ICoreWebView2Environment6=platform.environment().cast()?;
-     let settings=env.CreatePrintSettings()?;
-     settings.SetShouldPrintBackgrounds(true)?;
-     settings.SetShouldPrintHeaderAndFooter(false)?;
-     settings.SetPageWidth(8.2677)?;settings.SetPageHeight(11.6929)?;
-     let wide:Vec<u16>=out.to_string_lossy().encode_utf16().chain(std::iter::once(0)).collect();
-     let callback_tx=tx.clone();let callback=PrintToPdfCompletedHandler::create(Box::new(move|error,success|{
-      if let Ok(mut slot)=callback_tx.lock(){if let Some(tx)=slot.take(){let _=tx.send(error.map_err(err).and_then(|_|if success{Ok(())}else{Err("WebView2 PDF 打印失败".into())}));}}Ok(())
-     }));
-     view.PrintToPdf(PCWSTR(wide.as_ptr()),&settings,&callback)?;
-     Ok(())
-    }};
-    if let Err(e)=run(){finish(Err(err(e)));}
-   });
-   if let Err(e)=scheduled{eprintln!("PDF dispatch failed: {e}");}
+   let tx=Arc::new(Mutex::new(Some(tx)));let out=output.clone();
+   let scheduled=dispatch_pdf(&w,&out,tx.clone());
+   if let Err(e)=scheduled{eprintln!("PDF dispatch failed: {e}");pdf_done(&tx,Err(e));}
   }).build().map_err(err)?;
  let result=tokio::time::timeout(Duration::from_secs(45),rx).await.map_err(|_|"PDF 导出超时".to_owned()).and_then(|r|r.map_err(err)).and_then(|r|r);
  let _=print_window.destroy();host.prints.lock().map_err(err)?.remove(&token);
  let result=result.and_then(|_|{let bytes=storage::read_limit(&temporary,128*MIB)?;if !bytes.starts_with(b"%PDF"){return Err("PDF 内容无效".into())}storage::atomic(&destination,&bytes)?;storage::metadata(&destination)});
  let _=fs::remove_file(temporary);result
 }
+type PdfTx=Arc<Mutex<Option<tokio::sync::oneshot::Sender<Result<()>>>>>;
+fn pdf_done(tx:&PdfTx,r:Result<()>){if let Ok(mut slot)=tx.lock(){if let Some(t)=slot.take(){let _=t.send(r);}}}
+#[cfg(windows)]
+fn dispatch_pdf(w:&WebviewWindow,out:&Path,tx:PdfTx)->std::result::Result<(),String>{
+ use webview2_com::{Microsoft::Web::WebView2::Win32::{ICoreWebView2_7,ICoreWebView2Environment6},PrintToPdfCompletedHandler};
+ use windows_core::{Interface,PCWSTR};
+ let out=out.to_path_buf();
+ w.with_webview(move|platform|{
+  let run=||->std::result::Result<(),windows_core::Error>{unsafe{
+   let view:ICoreWebView2_7=platform.controller().CoreWebView2()?.cast()?;
+   let env:ICoreWebView2Environment6=platform.environment().cast()?;
+   let settings=env.CreatePrintSettings()?;
+   settings.SetShouldPrintBackgrounds(true)?;
+   settings.SetShouldPrintHeaderAndFooter(false)?;
+   settings.SetPageWidth(8.2677)?;settings.SetPageHeight(11.6929)?;
+   let wide:Vec<u16>=out.to_string_lossy().encode_utf16().chain(std::iter::once(0)).collect();
+   let callback_tx=tx.clone();let callback=PrintToPdfCompletedHandler::create(Box::new(move|error,success|{
+    pdf_done(&callback_tx,error.map_err(err).and_then(|_|if success{Ok(())}else{Err("WebView2 PDF 打印失败".into())}));Ok(())
+   }));
+   view.PrintToPdf(PCWSTR(wide.as_ptr()),&settings,&callback)?;
+   Ok(())
+  }};
+  if let Err(e)=run(){pdf_done(&tx,Err(err(e)));}
+ }).map_err(|e|e.to_string())
+}
+#[cfg(target_os="macos")]
+fn dispatch_pdf(w:&WebviewWindow,out:&Path,tx:PdfTx)->std::result::Result<(),String>{
+ use objc2_foundation::{NSData,NSError};
+ use objc2_web_kit::WKWebView;
+ let out=out.to_path_buf();
+ w.with_webview(move|platform|{
+  unsafe{
+   let view=&*(platform.inner() as *mut WKWebView);
+   let block=block2::RcBlock::new(move|data:*mut NSData,error:*mut NSError|{
+    if !error.is_null(){
+     let desc=(*error).localizedDescription();
+     pdf_done(&tx,Err(format!("WKWebView PDF export failed: {desc}")));
+    }else if data.is_null(){
+     pdf_done(&tx,Err("WKWebView PDF export returned empty data".into()));
+    }else{
+     let bytes=(*data).to_vec();
+     pdf_done(&tx,std::fs::write(&out,bytes).map_err(|e|format!("PDF write failed: {e}")));
+    }
+   });
+   view.createPDFWithConfiguration_completionHandler(None,&block);
+  }
+ }).map_err(|e|e.to_string())
+}
+#[cfg(not(any(windows,target_os="macos")))]
+fn dispatch_pdf(_w:&WebviewWindow,_out:&Path,_tx:PdfTx)->std::result::Result<(),String>{Err("当前平台暂不支持 PDF 导出".into())}
 fn media_response(host:&Host,request:tauri::http::Request<Vec<u8>>)->tauri::http::Response<Vec<u8>>{
  use tauri::http::Response;
  let run=||->Result<tauri::http::Response<Vec<u8>>>{
   if !matches!(request.method().as_str(),"GET"|"HEAD"){return Err("Method".into())}
   let raw=percent_encoding::percent_decode_str(request.uri().path().trim_start_matches('/')).decode_utf8().map_err(err)?;
   let path=allowed_file(host,&raw,true)?;use std::io::{Read,Seek,SeekFrom};let mut file=fs::File::open(&path).map_err(err)?;let size=file.metadata().map_err(err)?.len() as usize;if size>128*MIB{return Err("Media too large".into())}let mime=mime_guess::from_path(&path).first_or_octet_stream().to_string();
-  let mut builder=Response::builder().header("Content-Type",mime).header("Access-Control-Allow-Origin","https://tauri.localhost").header("X-Content-Type-Options","nosniff").header("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'").header("Accept-Ranges","bytes");
+  let origin=request.headers().get("origin").and_then(|h|h.to_str().ok()).filter(|o|o.starts_with("tauri://")||o.starts_with("http://")||o.starts_with("https://")).map(str::to_owned).unwrap_or_else(||"https://tauri.localhost".to_owned());
+  let mut builder=Response::builder().header("Content-Type",mime).header("Access-Control-Allow-Origin",origin).header("X-Content-Type-Options","nosniff").header("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'").header("Accept-Ranges","bytes");
   let body=if let Some(range)=request.headers().get("range").and_then(|x|x.to_str().ok()).and_then(|x|x.strip_prefix("bytes=")){
    let(a,b)=range.split_once('-').ok_or("Invalid range")?;let start=a.parse::<usize>().map_err(err)?;let end=if b.is_empty(){size.saturating_sub(1)}else{b.parse::<usize>().map_err(err)?.min(size.saturating_sub(1))};if start>=size||end<start{return Ok(Response::builder().status(416).header("Content-Range",format!("bytes */{size}")).body(vec![]).unwrap())}builder=builder.status(206).header("Content-Range",format!("bytes {start}-{end}/{size}")).header("Content-Length",end-start+1);
    if request.method().as_str()=="HEAD"{vec![]}else{file.seek(SeekFrom::Start(start as u64)).map_err(err)?;let mut chunk=vec![0;end-start+1];file.read_exact(&mut chunk).map_err(err)?;chunk}
@@ -242,13 +278,13 @@ fn main(){
  }
  let cwd=std::env::current_dir().unwrap_or_default();
  let portable=exe.parent().is_some_and(|p|p.join("QingYue-Portable.txt").is_file());
- let data=if portable{exe.parent().unwrap().join("QingYueLite-Tauri-Data")}else{PathBuf::from(std::env::var_os("APPDATA").expect("APPDATA")).join("QingYueLite-Tauri-Data")};
+ let data=if portable{exe.parent().unwrap().join("QingYueLite-Tauri-Data")}else if cfg!(windows){PathBuf::from(std::env::var_os("APPDATA").expect("APPDATA")).join("QingYueLite-Tauri-Data")}else{let home=PathBuf::from(std::env::var_os("HOME").expect("home directory"));if cfg!(target_os="macos"){home.join("Library/Application Support").join("QingYueLite-Tauri-Data")}else{home.join(".local/share").join("qingyue-lite-tauri")}};
  fs::create_dir_all(data.join("WebView2")).expect("create application data directory");
  let panic_data=data.clone();
  let previous_hook=std::panic::take_hook();
  std::panic::set_hook(Box::new(move|info|{startup_log(&panic_data,&format!("native-panic: {info}"));previous_hook(info);}));
  startup_log(&data,"native-start");
- match tauri::webview_version(){Ok(v)=>startup_log(&data,&format!("webview2-version: {v}")),Err(e)=>startup_log(&data,&format!("webview2-version-unavailable: {e}"))}
+ if cfg!(windows){match tauri::webview_version(){Ok(v)=>startup_log(&data,&format!("webview2-version: {v}")),Err(e)=>startup_log(&data,&format!("webview2-version-unavailable: {e}"))}}
  let host=Arc::new(Host{data,portable,grants:Mutex::new(Grants::default()),pending:Mutex::new(vec![]),ready:AtomicBool::new(false),close_allowed:AtomicBool::new(false),store_lock:Mutex::new(()),prints:Mutex::new(HashMap::new())});
  restore_grants(&host);
  *host.pending.lock().unwrap()=queue_args(&host,std::env::args().skip(1),&cwd);remember_grants(&host);
@@ -297,8 +333,21 @@ fn main(){
   .on_webview_event(|webview,event|{if webview.label()!="main"{return}if let WebviewEvent::DragDrop(DragDropEvent::Drop{paths,position})=event{
    let host=webview.state::<Shared>();let paths=paths.iter().filter_map(|p|allow_file(&host,p).ok()).collect::<Vec<_>>();let scale=webview.window().scale_factor().unwrap_or(1.0);let _=webview.emit("qy-drop",json!({"paths":paths,"x":position.x/scale,"y":position.y/scale}));
   }})
-  .run(tauri::generate_context!());
- if let Err(e)=result{startup_log(&host.data,&format!("native-startup-failed: {e}"));std::process::exit(1);}
+  .build(tauri::generate_context!());
+ match result{
+  Err(e)=>{startup_log(&host.data,&format!("native-startup-failed: {e}"));std::process::exit(1);}
+  Ok(app)=>app.run(|app,event|{
+   // macOS LaunchServices opens documents via Apple Events, not argv (mirrors the single-instance callback).
+   #[cfg(target_os="macos")]
+   if let tauri::RunEvent::Opened{urls}=event{
+    let host=app.state::<Shared>();
+    let files:Vec<String>=urls.iter().filter_map(|u|u.to_file_path().ok()).filter_map(|p|allow_file(&host,&p).ok().map(|x|x.to_string_lossy().into_owned())).collect();
+    if !files.is_empty(){if let Some(window)=app.get_webview_window("main"){let _=window.show();let _=window.unminimize();let _=window.set_focus();let mut pending=host.pending.lock().unwrap();if host.ready.load(Ordering::SeqCst){let _=window.emit("qy-open-files",files);}else{pending.extend(files);}}else{host.pending.lock().unwrap().extend(files);}}
+   }
+   #[cfg(not(target_os="macos"))]
+   {let _=(&app,&event);}
+  }),
+ }
  startup_log(&host.data,"native-exit");
 }
 

@@ -26,7 +26,8 @@
     ],
     "icon": [
       "../build/icon.ico",
-      "../build/icon.png"
+      "../build/icon.png",
+      "icons/icon.icns"
     ],
     "windows": {
       "webviewInstallMode": {
@@ -43,7 +44,69 @@
         "displayLanguageSelector": false,
         "installerHooks": "windows/hooks.nsh"
       }
-    }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "md",
+          "markdown",
+          "mdown",
+          "mkd",
+          "mdx",
+          "txt",
+          "log",
+          "json",
+          "jsonc",
+          "js",
+          "jsx",
+          "mjs",
+          "cjs",
+          "ts",
+          "tsx",
+          "css",
+          "scss",
+          "less",
+          "html",
+          "htm",
+          "xml",
+          "svg",
+          "yaml",
+          "yml",
+          "toml",
+          "ini",
+          "cfg",
+          "conf",
+          "env",
+          "py",
+          "java",
+          "c",
+          "h",
+          "cpp",
+          "hpp",
+          "cs",
+          "go",
+          "rs",
+          "php",
+          "rb",
+          "swift",
+          "kt",
+          "kts",
+          "sql",
+          "sh",
+          "bash",
+          "zsh",
+          "csv",
+          "tsv"
+        ],
+        "name": "QingYue 文本文档",
+        "description": "Markdown、代码与配置文件",
+        "role": "Viewer",
+        "rank": "Default"
+      }
+    ]
   },
   "mainBinaryName": "QingYue-Lite"
 }

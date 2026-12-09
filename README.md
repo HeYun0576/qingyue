@@ -33,14 +33,16 @@ Portable, offline Markdown & text reader/editor for Windows — split-pane editi
 - **阅读优先**：优先打开指定文件，随后恢复其他标签；关闭状态的文件夹不提前扫描文件树。
 - **界面优化**：同一水平线的工具栏和标签按钮、可滚动标签列表、单页设置和三列快捷键、右上角更新图标。
 - **安装与关联**：已验证 alpha.1 / alpha.2 原目录升级、卸载与失效关联清理。保留用户数据；不强行修改 Windows 默认应用。
+- **macOS 预览版（新增）**：Apple Silicon 原生 DMG 约 5.49 MB，需 macOS 11+；文件关联、PDF 导出、Finder 双击打开均为 macOS 原生实现。来自实验分支 `lite-macos`（[PR #7](https://github.com/HeYun0576/qingyue/pull/7)），二进制已附在 0.3.0-alpha.3 发布页。
 
-[预览版发布说明](RELEASE-lite-0.3.0-alpha.3.md) · [完整测试记录](https://github.com/HeYun0576/qingyue/actions/runs/46378888983) · [技术与迁移说明](docs/LITE-TAURI.md)
+[预览版发布说明](RELEASE-lite-0.3.0-alpha.3.md) · [完整测试记录](https://github.com/HeYun0576/qingyue/actions/runs/46378888983) · [技术与迁移说明](docs/LITE-TAURI.md) · [macOS 版说明（实验分支 lite-macos）](docs/LITE-MACOS.md)
 
 ## 下载
 
 | 版本 | 极速便携 ZIP（推荐） | 单文件便携 EXE | 安装版 EXE |
 | --- | --- | --- | --- |
 | **Lite 0.3.0-alpha.3（最新预览版）** | [下载 ZIP · 4.57 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-Portable-x64.zip) | — | [下载安装包 · 4.12 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-Setup-x64.exe) |
+| **Lite 0.3.0-alpha.3 · macOS（Apple Silicon 预览）** | [下载 DMG · 5.49 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-aarch64.dmg) | [下载 tar.gz · 5.09 MB](https://github.com/HeYun0576/qingyue/releases/download/lite-v0.3.0-alpha.3/QingYue-Lite-0.3.0-alpha.3-macOS-ARM64.tar.gz) | — |
 | 完整版 2.0.0（稳定版） | [下载 ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-2.0.0-Fast-Portable-x64.zip) | [下载 EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Portable-x64.exe) | [下载安装包](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Markdown-2.0.0-Setup-x64.exe) |
 | Lite 0.2.0（原稳定版） | [下载 ZIP](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Fast-Portable-x64.zip) | [下载 EXE](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Portable-x64.exe) | [下载安装包](https://github.com/HeYun0576/qingyue/releases/download/v2.0.0/QingYue-Lite-0.2.0-Setup-x64.exe) |
 
