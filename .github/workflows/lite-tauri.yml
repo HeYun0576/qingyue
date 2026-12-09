@@ -155,7 +155,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-tauri-macos
-          cp src-tauri/target/release/bundle/macos/*.tar.gz release-tauri-macos/
+          # Tauri emits the .app dir (tar.gz sidecar only with updater artifacts); pack it ourselves
+          (cd src-tauri/target/release/bundle/macos && tar -czf "$OLDPWD/release-tauri-macos/QingYue Lite.app.tar.gz" QingYue\ Lite.app)
           cp src-tauri/target/release/bundle/dmg/*.dmg release-tauri-macos/
           ls -lh release-tauri-macos
           (cd release-tauri-macos && shasum -a 256 * > SHA256SUMS.txt)
