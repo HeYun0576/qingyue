@@ -34,7 +34,7 @@ Portable, offline Markdown & text reader/editor for Windows — split-pane editi
 - **界面优化**：同一水平线的工具栏和标签按钮、可滚动标签列表、单页设置和三列快捷键、右上角更新图标。
 - **安装与关联**：已验证 alpha.1 / alpha.2 原目录升级、卸载与失效关联清理。保留用户数据；不强行修改 Windows 默认应用。
 
-[预览版发布说明](RELEASE-lite-0.3.0-alpha.3.md) · [完整测试记录](https://github.com/HeYun0576/qingyue/actions/runs/46378888983) · [技术与迁移说明](docs/LITE-TAURI.md)
+[预览版发布说明](RELEASE-lite-0.3.0-alpha.3.md) · [完整测试记录](https://github.com/HeYun0576/qingyue/actions/runs/46378888983) · [技术与迁移说明](docs/LITE-TAURI.md) · [macOS 版说明（实验分支 lite-macos）](docs/LITE-MACOS.md)
 
 ## 下载
 

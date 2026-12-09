@@ -1,7 +1,7 @@
 name: QingYue Lite Tauri preview
 on:
   push:
-    branches: ['2.0']
+    branches: ['2.0', 'lite-macos']
   workflow_dispatch:
 permissions:
   contents: read
@@ -127,3 +127,45 @@ jobs:
             electron-metrics.json
           if-no-files-found: ignore
           retention-days: 14
+  macos:
+    runs-on: macos-14
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm run test
+      - run: pnpm run build:tauri
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Build macOS .app and .dmg
+        run: pnpm dlx @tauri-apps/cli@2.13.0 build --bundles app dmg
+      - name: Assemble macOS artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p release-tauri-macos
+          cp src-tauri/target/release/bundle/macos/*.tar.gz release-tauri-macos/
+          cp src-tauri/target/release/bundle/dmg/*.dmg release-tauri-macos/
+          ls -lh release-tauri-macos
+          (cd release-tauri-macos && shasum -a 256 * > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QingYue-Lite-0.3.0-alpha.3-macOS-ARM64
+          path: |
+            release-tauri-macos/*.dmg
+            release-tauri-macos/*.tar.gz
+            release-tauri-macos/SHA256SUMS.txt
+            src-tauri/Cargo.lock
+          if-no-files-found: error
+          retention-days: 30

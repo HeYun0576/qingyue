@@ -1333,8 +1333,10 @@ function resolveLocalReference(baseFile: string, reference: string) {
   return `${drive}\\${normalized.join('\\')}`;
 }
 
+const nativeMac=/Mac|iPhone|iPad/.test(navigator.userAgent);
+const tauriLiteMac=__TAURI_LITE__&&nativeMac;
 function toAssetUrl(filePath: string) {
-  return __TAURI_LITE__ ? `https://qy-media.localhost/${encodeURIComponent(filePath)}` : `qingyue-file://asset/${encodeURIComponent(filePath)}`;
+  return __TAURI_LITE__ ? `${tauriLiteMac?'qy-media://localhost/':'https://qy-media.localhost/'}${encodeURIComponent(filePath)}` : `qingyue-file://asset/${encodeURIComponent(filePath)}`;
 }
 
 let nativeImageGeneration=0;
@@ -2329,6 +2331,13 @@ async function showSettings(page?:'general'|'ai',trigger?:HTMLElement){
   try {
     const [status, info, update] = await Promise.all([window.qingyue.getAssociationStatus(), window.qingyue.getAppInfo(), window.qingyue.getUpdateState()]);
     lastAppInfo = info;
+    if (tauriLiteMac) {
+      document.querySelector<HTMLElement>('#association-status')!.textContent = '由系统管理';
+      description.textContent = 'macOS 通过访达的「打开方式」管理默认应用：右键文件 →「打开方式 → 其他应用…」选择轻阅，并勾选「始终以此方式打开」。';
+      button.disabled = true;
+      document.querySelector<HTMLElement>('#default-apps-button')!.hidden = true;
+      document.querySelector<HTMLElement>('#cleanup-associations-button')?.setAttribute('hidden','');
+    } else {
     button.dataset.registered = String(status.registered);
     button.textContent = status.registered ? '移除文件关联' : '注册文件关联';
     button.classList.toggle('danger-quiet', status.registered);
@@ -2338,6 +2347,7 @@ async function showSettings(page?:'general'|'ai',trigger?:HTMLElement){
     statusLabel.textContent=status.registered?'已关联':'未关联';
     description.textContent=status.registered?'可在资源管理器中通过“打开方式”打开支持的文件。':info.packaged?'注册后可从资源管理器打开支持的文件。移动或更新程序后可重新注册。':'开发模式不能注册，请使用正式构建。';
     if(__STUDIO__){description.textContent='Studio 预览包暂不注册文件关联，避免影响 Lite 和稳定版。';button.disabled=true;}else button.disabled = !info.packaged;
+    }
     document.querySelector<HTMLElement>('#app-version')!.textContent = `${__STUDIO__ ? '轻阅studio' : __LITE__ ? '轻阅 Lite' : '轻阅'} ${info.version} · ${info.portable ? '便携运行' : info.packaged ? '安装版' : '开发模式'}`;
     renderUpdateState(update);
   } catch (error) {
@@ -5700,7 +5710,7 @@ function csvFromRows(rows: string[][]) {
 async function embedExportMedia(clone:HTMLElement){
   for (const media of clone.querySelectorAll<HTMLElement>('img[src],audio[src],source[src]')) {
     const source = media.getAttribute('src') || '';
-    if (!source.startsWith('qingyue-file:') && !source.startsWith('https://qy-media.localhost/')) continue;
+    if (!source.startsWith('qingyue-file:') && !source.startsWith('https://qy-media.localhost/') && !source.startsWith('qy-media://localhost/')) continue;
     try {
       const response = await fetch(source);
       if (!response.ok) throw new Error('资源读取失败');
