@@ -64,7 +64,7 @@ fn filter_session_grants(host:&Host,v:&mut Value){
   if let Some(p)=t["path"].as_str(){if allowed_file(host,p,false).is_err()&&t["content"].is_string(){t["path"]=Value::Null;t["dirty"]=json!(true);t["diskVersion"]=Value::Null;}}
  }}
 }
-fn queue_args(host:&Host,args:impl Iterator<Item=String>,cwd:&Path)->Vec<String>{args.filter(|s|!s.starts_with('-')).map(|s|if let Some(rest)=s.strip_prefix("file://"){let raw=rest.trim_start_matches("localhost");percent_encoding::percent_decode_str(raw).decode_utf8().map(|d|d.into_owned()).unwrap_or_else(|_|raw.to_owned())}else{s}}.filter_map(|s|{let p=PathBuf::from(s);let p=if p.is_absolute(){p}else{cwd.join(p)};if !storage::supported(&p){return None}allow_file(host,&p).ok().map(|x|x.to_string_lossy().into_owned())}).collect()}
+fn queue_args(host:&Host,args:impl Iterator<Item=String>,cwd:&Path)->Vec<String>{args.filter(|s|!s.starts_with('-')).map(|s|if let Some(rest)=s.strip_prefix("file://"){let raw=rest.trim_start_matches("localhost");percent_encoding::percent_decode_str(raw).decode_utf8().map(|d|d.into_owned()).unwrap_or_else(|_|raw.to_owned())}else{s}).filter_map(|s|{let p=PathBuf::from(s);let p=if p.is_absolute(){p}else{cwd.join(p)};if !storage::supported(&p){return None}allow_file(host,&p).ok().map(|x|x.to_string_lossy().into_owned())}).collect()}
 fn open_url(url:&str)->Result<()>{if !["https://","http://","mailto:"].iter().any(|prefix|url.starts_with(prefix)){return Err("仅允许 HTTP(S) 或邮件链接".into())}open::that_detached(url).map_err(err)}
 fn info(host:&Host)->Value{let exe=std::env::current_exe().unwrap_or_default();json!({"version":env!("CARGO_PKG_VERSION"),"packaged":!cfg!(debug_assertions),"executablePath":exe,"portable":host.portable,"updateCapable":false,"updateChannel":"lite","installationDirectory":exe.parent(),"userDataDirectory":host.data})}
 fn import_legacy(host:&Host)->Result<Value>{
@@ -126,8 +126,8 @@ fn sync_command(host:&Host,op:&str,p:Value)->Result<Value>{
  "app_info"=>Ok(info(host)),
  "update_state"=>Ok(json!({"status":"idle","supported":false,"channel":"lite","version":null,"percent":0,"transferred":0,"total":0,"message":"预览版仅支持手动更新","installDirectory":std::env::current_exe().ok().and_then(|p|p.parent().map(Path::to_path_buf))})),
  "open_external"=>{open_url(input(&p)?)?;Ok(Value::Null)}
- "reveal_file"=>{let path=allowed_file(host,input(&p)?,false)?;if cfg!(windows){std::process::Command::new("explorer.exe").arg(format!("/select,{}",path.display())).spawn().map_err(err)?}else{std::process::Command::new("open").arg("-R").arg(&path).spawn().map_err(err)?;}Ok(Value::Null)}
- "default_apps"=>{if cfg!(windows){open::that_detached("ms-settings:defaultapps").map_err(err)?;Ok(Value::Null)}else{Err("macOS 请在访达中右键文件，通过「打开方式 → 其他应用」选择轻阅并勾选「始终以此方式打开」".into())}}
+ "reveal_file"=>{let path=allowed_file(host,input(&p)?,false)?;if cfg!(windows){std::process::Command::new("explorer.exe").arg(format!("/select,{}",path.display())).spawn().map_err(err)?;}else{std::process::Command::new("open").arg("-R").arg(&path).spawn().map_err(err)?;}Ok(Value::Null)}
+ "default_apps"=>{if cfg!(windows){open::that_detached("ms-settings:defaultapps").map_err(err)?;Ok(Value::Null)}else{let _child=std::process::Command::new("open").arg("x-apple.systempreferences:general").spawn().map_err(err)?;Ok(Value::Null)}}
  "association_cleanup"=>registry::cleanup_stale(),
  "association_status"=>Ok(registry::status(&std::env::current_exe().map_err(err)?)),
  "association_register"=>registry::register(&std::env::current_exe().map_err(err)?),
@@ -194,7 +194,7 @@ async fn print_pdf(app:tauri::AppHandle,host:Shared,p:Value)->Result<Value>{
    let Ok(mut slot)=callback_tx.lock()else{return};let Some(tx)=slot.take()else{return};drop(slot);
    let tx=Arc::new(Mutex::new(Some(tx)));let out=output.clone();
    let scheduled=dispatch_pdf(&w,&out,tx.clone());
-   if let Err(e)=scheduled{pdf_done(&tx,Err(e));eprintln!("PDF dispatch failed: {e}");}
+   if let Err(e)=scheduled{eprintln!("PDF dispatch failed: {e}");pdf_done(&tx,Err(e));}
   }).build().map_err(err)?;
  let result=tokio::time::timeout(Duration::from_secs(45),rx).await.map_err(|_|"PDF 导出超时".to_owned()).and_then(|r|r.map_err(err)).and_then(|r|r);
  let _=print_window.destroy();host.prints.lock().map_err(err)?.remove(&token);
