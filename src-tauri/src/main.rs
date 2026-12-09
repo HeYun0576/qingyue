@@ -330,8 +330,21 @@ fn main(){
   .on_webview_event(|webview,event|{if webview.label()!="main"{return}if let WebviewEvent::DragDrop(DragDropEvent::Drop{paths,position})=event{
    let host=webview.state::<Shared>();let paths=paths.iter().filter_map(|p|allow_file(&host,p).ok()).collect::<Vec<_>>();let scale=webview.window().scale_factor().unwrap_or(1.0);let _=webview.emit("qy-drop",json!({"paths":paths,"x":position.x/scale,"y":position.y/scale}));
   }})
-  .run(tauri::generate_context!());
- if let Err(e)=result{startup_log(&host.data,&format!("native-startup-failed: {e}"));std::process::exit(1);}
+  .build(tauri::generate_context!());
+ match result{
+  Err(e)=>{startup_log(&host.data,&format!("native-startup-failed: {e}"));std::process::exit(1);}
+  Ok(app)=>app.run(|app,event|{
+   // macOS LaunchServices opens documents via Apple Events, not argv (mirrors the single-instance callback).
+   #[cfg(target_os="macos")]
+   if let tauri::RunEvent::Opened{urls}=event{
+    let host=app.state::<Shared>();
+    let files:Vec<String>=urls.iter().filter_map(|u|u.to_file_path().ok()).filter_map(|p|allow_file(&host,&p).ok().map(|x|x.to_string_lossy().into_owned())).collect();
+    if !files.is_empty(){if let Some(window)=app.get_webview_window("main"){let _=window.show();let _=window.unminimize();let _=window.set_focus();let mut pending=host.pending.lock().unwrap();if host.ready.load(Ordering::SeqCst){let _=window.emit("qy-open-files",files);}else{pending.extend(files);}}else{host.pending.lock().unwrap().extend(files);}}
+   }
+   #[cfg(not(target_os="macos"))]
+   {let _=(&app,&event);}
+  }),
+ }
  startup_log(&host.data,"native-exit");
 }
 
