@@ -228,21 +228,24 @@ fn dispatch_pdf(w:&WebviewWindow,out:&Path,tx:PdfTx)->std::result::Result<(),Str
 }
 #[cfg(target_os="macos")]
 fn dispatch_pdf(w:&WebviewWindow,out:&Path,tx:PdfTx)->std::result::Result<(),String>{
- use objc2::{msg_send,rc::Retained,runtime::AnyObject};
- use objc2_foundation::{NSError,NSString,NSUrl};
+ use objc2_foundation::{NSData,NSError};
+ use objc2_web_kit::WKWebView;
  let out=out.to_path_buf();
  w.with_webview(move|platform|{
   unsafe{
-   let view=platform.inner() as *mut AnyObject;
-   if view.is_null(){pdf_done(&tx,Err("WKWebView 不可用".into()));return;}
-   let path=NSString::from_str(&out.to_string_lossy());
-   let url:Retained<NSUrl>=NSUrl::fileURLWithPath(&path);
-   let done_tx=tx.clone();
-   let block=block2::Block::new(move|result:*const AnyObject,error:*const NSError|{
-    let _=result;
-    pdf_done(&done_tx,if error.is_null(){Ok(())}else{Err("WKWebView PDF 导出失败".into())});
+   let view=&*(platform.inner() as *mut WKWebView);
+   let block=block2::RcBlock::new(move|data:*mut NSData,error:*mut NSError|{
+    if !error.is_null(){
+     let desc=(*error).localizedDescription();
+     pdf_done(&tx,Err(format!("WKWebView PDF export failed: {desc}")));
+    }else if data.is_null(){
+     pdf_done(&tx,Err("WKWebView PDF export returned empty data".into()));
+    }else{
+     let bytes=(*data).to_vec();
+     pdf_done(&tx,std::fs::write(&out,bytes).map_err(|e|format!("PDF write failed: {e}")));
+    }
    });
-   let _unit:()=msg_send![view,createPDFWithURL:&*url,completionHandler:&*block];
+   view.createPDFWithConfiguration_completionHandler(None,&block);
   }
  }).map_err(|e|e.to_string())
 }
